@@ -1,4 +1,6 @@
 {
+	"图片服务未接受这张图，请检查图像内容和格式。": "The image service rejected this image. Check its content and format.",
+	"已使用占位，仍可继续游玩。": "A placeholder is in use. You can keep playing.",
 	"所选模型不支持这次请求的参数（HTTP 400）。": "The selected model doesn’t support a request parameter (HTTP 400).",
 	"服务返回：{{words}}": "Provider response: {{words}}",
 	"模型服务找不到所选模型（HTTP 400）。": "The provider couldn’t find the selected model (HTTP 400).",

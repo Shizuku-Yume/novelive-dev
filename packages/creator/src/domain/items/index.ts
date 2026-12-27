@@ -1,7 +1,7 @@
 import type { CrewItem } from '../../contract/items'
 import type { DecisionRef, ObjectRef } from '../../contract/refs'
 import type { Route } from '../../contract/routes'
-import { recoveryEntries } from '../execution'
+import { recoveryEntries, wrotePlaceholder } from '../execution'
 import { type DomainProject, DomainProjectError } from '../project'
 
 interface Row {
@@ -112,6 +112,8 @@ function mapItem(
 	let actions = JSON.parse(row.actions) as string[]
 	let sessionId = pending ? String(pending.session_id) : row.session_id
 	let executionId: string | undefined
+	let placeholder = false
+	let invalidImage = false
 	const db = project.database
 	if (ref) {
 		route.proposalId = ref.proposalId
@@ -145,7 +147,8 @@ function mapItem(
 		}
 	} else if (active && sourceKind === 'asset_failure') {
 		const attempt = db
-			.prepare(`SELECT a.session_id,a.execution_id,a.status,a.request_key FROM asset_attempt a
+			.prepare(`SELECT a.session_id,a.execution_id,(${wrotePlaceholder}) AS wrote_placeholder,
+   json_extract(s.metadata_json,'$.invalidImageAttemptId') AS invalid_image_attempt FROM asset_attempt a
    LEFT JOIN asset s USING(work_id,asset_id)
    WHERE a.work_id=? AND a.asset_id=? AND a.item_id=? AND a.attempt_id=?
    AND coalesce(s.revision,0)=? AND (a.status IN ('failed','interrupted') OR
@@ -153,9 +156,15 @@ function mapItem(
    AND NOT EXISTS(SELECT 1 FROM asset_resolution r WHERE r.failed_attempt_id=a.attempt_id)`)
 			.get(workId, target.id, itemId, row.failed_attempt_id, target.revision)
 		if (!attempt) actions = []
-		else if (!ref) {
-			executionId = String(attempt.execution_id)
-			if (attempt.session_id) sessionId = String(attempt.session_id)
+		else {
+			placeholder =
+				row.blocking_scope === 'none' && Boolean(attempt.wrote_placeholder)
+			invalidImage =
+				placeholder && attempt.invalid_image_attempt === row.failed_attempt_id
+			if (!ref) {
+				executionId = String(attempt.execution_id)
+				if (attempt.session_id) sessionId = String(attempt.session_id)
+			}
 		}
 	} else if (
 		active &&
@@ -230,6 +239,8 @@ function mapItem(
 				? String(pending.title)
 				: row.reason,
 		impact: row.impact,
+		...(placeholder && { issueKind: 'placeholder' as const }),
+		...(invalidImage && { invalidImage }),
 		ownerRoute: route,
 		actions: status === 'superseded' ? [] : actions,
 		...(sourceKind === 'gate' ? { gateId: sourceId } : {}),

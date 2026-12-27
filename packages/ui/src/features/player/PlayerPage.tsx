@@ -178,23 +178,25 @@ function Playback({
 	version,
 	chapterId,
 	position,
-	playtest = false,
+	playtest: trial = false,
 	from,
 }: {
 	workId: string
 	version?: number
 	chapterId?: string
 	position?: SentenceRef
-	/** 试玩：带未应用的草稿和制作组入口，不动读者的阅读进度。 */
-	playtest?: boolean
+	/** 普通试玩带未应用的草稿；应用后重看只读发布稿，隔离读者存档。 */
+	playtest?: boolean | 'published'
 	from?: 'script'
 }) {
 	const requestedTarget = position ?? chapterId
+	const playtest = Boolean(trial)
+	const publishedOnly = trial === 'published'
 	const { active, open, closeWork } = useSessions()
 	const producerOpen = active?.workId === id
 	const progressId =
 		id && version ? installedProgressKey(id, Number(version)) : id
-	const progressApi = window.novelive.host.progress
+	const progressApi = publishedOnly ? undefined : window.novelive.host.progress
 	const navigate = useNavigate()
 	const host = useRef<HTMLDivElement>(null)
 	const directoryRef = useRef<string>(undefined)
@@ -491,9 +493,10 @@ function Playback({
 					customMarks: Object.keys(customMarks),
 					playback: true,
 				})
-				const draft = playtest
-					? await readDraft({ workId: id, chapterId: chapter.chapterId })
-					: undefined
+				const draft =
+					trial === true
+						? await readDraft({ workId: id, chapterId: chapter.chapterId })
+						: undefined
 				if (!loadSerializer.isCurrent(generation)) return false
 				if (!result.ok) {
 					fail?.({
@@ -555,10 +558,11 @@ function Playback({
 				)
 				setEnded(false)
 				setAwaitingClick(waitForClick)
-				localStorage.setItem(
-					'novelive.recentWork',
-					version ? `package:${id}:${version}` : id,
-				)
+				if (!publishedOnly)
+					localStorage.setItem(
+						'novelive.recentWork',
+						version ? `package:${id}:${version}` : id,
+					)
 				const anchor =
 					typeof target === 'object' && containsSentence(scenes, target)
 						? target
@@ -637,7 +641,16 @@ function Playback({
 				}
 			}
 		},
-		[id, compare, progressApi, progressId, version, loadSerializer, playtest],
+		[
+			id,
+			compare,
+			progressApi,
+			progressId,
+			version,
+			loadSerializer,
+			trial,
+			publishedOnly,
+		],
 	)
 	useEffect(() => {
 		void loadProject(
@@ -779,6 +792,9 @@ function Playback({
 				chapterId: loaded.chapterId,
 				restore: loaded.restore,
 				start: loaded.start,
+				// 仅从改动处进入时重演句前停顿及其动作；跳章、读档和热更新仍按原位置恢复。
+				includeLeadingWaits:
+					publishedOnly && !!position && loaded.start === position,
 				// 缺失素材已按占位降级、播放继续（产品契约）；原因用 toast 呈现，
 				// 不用全屏错误层——那会永久挡住仍在运行的舞台与菜单。
 				onAssetFailure: (_cause, assetId) =>
@@ -828,12 +844,14 @@ function Playback({
 		progressApi,
 		progressId,
 		playtest,
+		publishedOnly,
+		position,
 		loadProject,
 		toastError,
 		toast,
 	])
 	async function save(slot: SaveSlot) {
-		const api = window.novelive.host.progress
+		const api = progressApi
 		const stage = host.current?.querySelector('.nl-player-stage')
 		if (!progressId || !api || !latest.current || !stage)
 			throw new Error(t('当前无法存档'))
@@ -853,7 +871,7 @@ function Playback({
 	// PLY-3：删除与重命名存档——同步内存进度后一次性写回，与存档同一条
 	// 持久化路径；界面更新经 redraw 与存档一致。
 	async function deleteSave(slot: SaveSlot) {
-		const api = window.novelive.host.progress
+		const api = progressApi
 		if (!progressId || !api?.deleteSlot) throw new Error(t('当前无法删除存档'))
 		// deleteSlot 宿主端已持久化（并清理孤儿缩略图），内存镜像同步即可，
 		// 不再需要整份进度回写。
@@ -862,7 +880,7 @@ function Playback({
 		redraw((value) => value + 1)
 	}
 	async function renameSave(slot: SaveSlot, label: string) {
-		const api = window.novelive.host.progress
+		const api = progressApi
 		if (!progressId || !api?.renameSlot)
 			throw new Error(t('当前无法重命名存档'))
 		const trimmed = label.trim()
@@ -1226,6 +1244,7 @@ function Playback({
 		>
 			<StageSurface
 				className="play-player-surface"
+				data-finale={complete || undefined}
 				data-chat-open={producerOpen || undefined}
 				hidden={!loaded}
 				ref={host}
@@ -1281,6 +1300,7 @@ function Playback({
 					history={progress.current.history}
 					legacySaves={packageLegacySaves}
 					workId={progressId ?? ''}
+					readOnly={publishedOnly}
 					onSave={save}
 					onDelete={deleteSave}
 					onRename={renameSave}

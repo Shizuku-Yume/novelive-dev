@@ -17,12 +17,13 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { display } from '../../format/display'
-import { humanizeError } from '../../format/errors'
+import { humanizeError, placeholderIssue } from '../../format/errors'
 import { useJob } from '../../hooks/useJob'
 import {
 	Banner,
 	Button,
 	Card,
+	Details,
 	EmptyState,
 	ErrorNotice,
 	Pane,
@@ -306,8 +307,10 @@ function Detail({
 	}
 	const terminal = processing || result || gone || error
 	const rows = processing && !latest ? [item, ...data.issues] : data.issues
+	const failure = error ? latest : !terminal ? item : undefined
+	const issue = failure && placeholderIssue(failure)
 	const message = error
-		? display(latest?.reason, t('出错'))
+		? (issue?.message ?? display(latest?.reason, t('出错')))
 		: processing
 			? t('处理中，保留上次画面')
 			: result
@@ -320,7 +323,7 @@ function Detail({
 						: t('已处理，请检查发布状态')
 				: gone
 					? t('本次处理已结束')
-					: display(item.reason, t('画师未能交付这张图'))
+					: (issue?.message ?? display(item.reason, t('画师未能交付这张图')))
 	const buttons = [
 		{
 			action: 'same',
@@ -458,6 +461,7 @@ function Detail({
 					>
 						{message}
 					</Banner>
+					{issue?.detail && <Details size="compact">{issue.detail}</Details>}
 					{candidateError ? (
 						<ErrorNotice
 							error={{ message: humanizeError(candidateError).message }}
@@ -567,7 +571,8 @@ function Detail({
 						</>
 					)}
 					<span className={s.muted}>
-						{used.join(' · ') || display(item.impact)}
+						{used.join(' · ') ||
+							(item.issueKind ? issue?.hint : display(item.impact))}
 					</span>
 				</div>
 			</Pane>

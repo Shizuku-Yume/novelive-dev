@@ -85,7 +85,9 @@ export function ChapterChain({
 	) =>
 		reviewReason && step.stepId === 'chapter_review' && step.status === 'failed'
 			? reviewReason
-			: display(step.lastResult, fallback)
+			: step.issueKind
+				? humanizeError(step.issueKind).message
+				: display(step.lastResult, fallback)
 	const focus = {
 		kind: 'chapter',
 		id: chapterId,

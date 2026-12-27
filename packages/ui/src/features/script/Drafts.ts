@@ -10,6 +10,7 @@ import {
 	restored,
 	type Scene,
 } from './document'
+import { firstChange } from './revision'
 
 const writes = new Map<string, Promise<void>>()
 const lastBase = new Map<string, number>()
@@ -33,7 +34,7 @@ export function keyFor(at: Position, revision: number): DraftKey {
 		baseRevision: revision,
 	}
 }
-export async function read(at: Position) {
+export async function read(at: Position, beforeApply?: Scene[]) {
 	const id = chapterKey(at)
 	await writes.get(id)
 	let syncPending = false
@@ -68,6 +69,10 @@ export async function read(at: Position) {
 			key: draft ? key : keyFor(at, actual),
 			base: original,
 			initial,
+			change:
+				beforeApply && !syncPending
+					? firstChange(beforeApply, base)
+					: undefined,
 		}
 	} catch (reason) {
 		await call('editor.close', { ...at, editorId: editor.editorId })
@@ -183,5 +188,5 @@ export async function prepare(at: Position, doc: Document, scenes: Scene[]) {
 		workId: at.workId,
 		draftId,
 	})
-	return { review: { draftId, impact } }
+	return { review: { draftId, impact, before: current } }
 }

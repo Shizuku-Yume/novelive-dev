@@ -395,6 +395,12 @@ test('样片 · 无模型也能看原文，设置返回后保留选段', async (
 			.getByRole('combobox', { name: '章节' })
 			.selectOption({ index: 2 })
 		await expect(original).toContainText('熄灭的灯')
+		for (const label of ['起始段落', '结束段落']) {
+			const option = sample
+				.getByRole('combobox', { name: label })
+				.locator('option:checked')
+			await expect(option).toHaveText(/^1 · 那一晚.*…$/u)
+		}
 		await original.evaluate((el) => {
 			el.scrollTop = (el.scrollHeight - el.clientHeight) / 2
 		})

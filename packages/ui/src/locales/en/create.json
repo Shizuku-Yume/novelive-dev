@@ -45,7 +45,7 @@
 	"前往模型设置": "Go to Model Settings",
 	"只用选中的原文试写。预计请求文字模型 {{turns}} 次（备料、写稿），图片 {{images}} 次。提示词和回复也计入用量，费用以供应商为准。": "Only the selected text will be used for the draft. Estimated requests: {{turns}} to the text model (preparation and writing) and {{images}} to the image model. Prompts and responses also count toward usage. Charges depend on the provider.",
 	"回看样片": "Review Sample",
-	"已选 {{paragraphs}} 段 · {{characters}} 字，最多连续 {{maxParagraphs}} 段、{{maxCharacters}} 字。": "Selected: {{paragraphs}} paragraphs · {{characters}} characters. Limit: {{maxParagraphs}} consecutive paragraphs and {{maxCharacters}} characters.",
+	"已选 {{paragraphs}} 段 · {{characters}} 字，最多连续 {{maxParagraphs}} 段、{{maxCharacters}} 字。": "Paragraphs: {{paragraphs}} · Characters: {{characters}}. Limit: {{maxParagraphs}} consecutive paragraphs and {{maxCharacters}} characters.",
 	"找不到素材": "Asset Not Found",
 	"暂停": "Pause",
 	"本次试写：输入 {{input}} · 输出 {{output}} Token": "Sample: {{input}} input · {{output}} output tokens",

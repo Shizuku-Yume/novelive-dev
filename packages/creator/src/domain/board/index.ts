@@ -1,6 +1,7 @@
 import type { SQLInputValue } from 'node:sqlite'
 import type { BoardStep } from '../../contract/board'
 import type { CommandInput } from '../../contract/commands'
+import { onlyPlaceholderFailures } from '../execution'
 import { openItems } from '../items'
 import {
 	type ChapterRecord,
@@ -264,7 +265,9 @@ export function stepRows(
 	const db = project.database
 	const { workId, chapterId } = chapter
 	const entries = db
-		.prepare(`SELECT w.*,s.last_preview,s.status AS session_status,e.status AS execution_status,e.resume_ref AS recovery
+		.prepare(`SELECT w.*,s.last_preview,s.status AS session_status,e.status AS execution_status,e.resume_ref AS recovery,
+ CASE WHEN w.status='failed' AND w.step_id='chapter_paint' AND w.output_ref IS NULL THEN
+ (${onlyPlaceholderFailures} AND i.work_id=w.work_id AND i.chapter_id=w.scope_id AND i.session_id=w.session_id) END AS placeholder
  FROM workflow_step_state w LEFT JOIN session s ON s.session_id=w.session_id LEFT JOIN task_execution e ON e.execution_id=w.execution_id
  WHERE w.work_id=? AND w.scope_id=?`)
 		.all(workId, chapterId)
@@ -306,6 +309,9 @@ export function stepRows(
 						...(r.session_id ? { sessionId: String(r.session_id) } : {}),
 						...(r.action ? { action: resolve(String(r.action)) } : {}),
 						...(last ? { lastResult: resolve(String(last)) } : {}),
+						...(state === 'failed' && r.placeholder
+							? { issueKind: 'placeholder' as const }
+							: {}),
 						...(r.recovery || r.resume_ref
 							? { resumeRef: String(r.recovery ?? r.resume_ref) }
 							: {}),

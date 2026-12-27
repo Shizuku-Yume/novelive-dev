@@ -118,16 +118,8 @@ export async function prepareScript(
 			nvs = next.get(id)
 		if (prev === nvs) continue
 		files.set(projectFiles.scene(ref, id), nvs ?? null)
-		const change = scriptChange(
-			prev ?? '',
-			nvs ?? '',
-			scriptLabeler(p, ref.workId),
-		)
-		const actual =
-			change.before === change.after
-				? { before: prev ?? '', after: nvs ?? '' }
-				: change
-		impact.diff.push({ field: id, before: actual.before, after: actual.after })
+		const change = scriptChange(prev ?? '', nvs ?? '', 'preview')
+		impact.diff.push({ field: id, before: change.before, after: change.after })
 		impact.sceneIds.push(id)
 	}
 	if (files.size)
@@ -176,8 +168,14 @@ export async function prepareScript(
 					if (!source.run(id, workId, chapterId, paragraph).changes)
 						invalid('原段已经移动，请重看出处。')
 			}
-			const left = impact.diff.map((d) => d.before).join('\n'),
-				right = impact.diff.map((d) => d.after).join('\n')
+			const label = scriptLabeler(p, workId)
+			const changes = impact.diff.map((item) =>
+				item.field === 'sceneIds'
+					? item
+					: scriptChange(item.before, item.after, label),
+			)
+			const left = changes.map((d) => d.before).join('\n'),
+				right = changes.map((d) => d.after).join('\n')
 			const { sessionId, entryId } = p.store.sessions.recordChange({
 				workId,
 				role: 'writer',

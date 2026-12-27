@@ -131,7 +131,9 @@ function QueueRow({
 	const stopped = state === 'paused' || row.manualStop
 	const failed = state === 'needs_attention' || state === 'waiting_confirm'
 	const status = stopped ? t('已停止') : label[state]
-	const reasonText = reason && t(display(reason))
+	const reasonText = row.issueKind
+		? humanizeError(row.issueKind).message
+		: reason && t(display(reason))
 	const rawDetail = unknown.length
 		? null
 		: [

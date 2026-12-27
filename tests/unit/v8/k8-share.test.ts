@@ -185,6 +185,52 @@ it('freezes only referenced tracks across catalogue removal, installation and ed
 	})
 })
 
+it('导入卡取首个可玩章的开篇，忽略剧透摘要、演出标记和 150 字后的正文', async () => {
+	const root = await tempdir('installed-excerpt-')
+	using p = await makeProject(join(root, 'book'))
+	const digest = projectFiles.digest(volumeId)
+	await p.write(digest, {
+		formatVersion: 1,
+		volumeId,
+		summary: '结局：信没寄到。',
+	})
+	const opening = '雪'.repeat(146)
+	await scene(
+		p,
+		`@sound rain\n: {em}平安夜{/em} #ca11\n: ${opening}𠮷后文 #cafe`,
+		second.chapterId,
+	)
+	expect((await publishChapter(p, second, 'production')).changed).toBe(true)
+	const preview = await previewExport({ projectRoot: p.root, scope })
+	expect(preview.entries.some((e) => e.path === digest.path)).toBe(true)
+	const destination = join(root, 'opening.novelive')
+	await exportProject({ manifestId: preview.manifestId, destination })
+	const library = await InstalledPackages.open(root, root)
+	const { packageId } = await library.inspectPackage(destination)
+	await library.install(destination, [], packageId, direct, noTrash)
+	expect((await library.outline(workId, 1)).excerpt).toBe(`平安夜${opening}…`)
+})
+
+it.each([
+	['平安夜。', '「雪が降る。」', '平安夜。「雪が降る。」'],
+	['It snowed.', '“Stay here!”', 'It snowed. “Stay here!”'],
+])('导入卡在最后一个完整句末收尾：%s', async (first, next, expected) => {
+	const root = await tempdir('installed-sentences-')
+	using p = await makeProject(join(root, 'book'))
+	await scene(
+		p,
+		`: ${first} #ca11\n: ${next} #ca12\n: ${'a'.repeat(150)} #ca13`,
+	)
+	expect((await publishChapter(p, ref, 'production')).changed).toBe(true)
+	const preview = await previewExport({ projectRoot: p.root, scope })
+	const destination = join(root, 'sentences.novelive')
+	await exportProject({ manifestId: preview.manifestId, destination })
+	const library = await InstalledPackages.open(root, root)
+	const { packageId } = await library.inspectPackage(destination)
+	await library.install(destination, [], packageId, direct, noTrash)
+	expect((await library.outline(workId, 1)).excerpt).toBe(expected)
+})
+
 it('does not repackage a music file as a visual through an edited registry', async () => {
 	using p = await makeProject(join(await tempdir('scene-visual-'), 'book'))
 	const data = silence(128)
@@ -397,7 +443,10 @@ it('C03 C40 C44 B12 S25 S46 S47 R:595–596,622 · 仅第二章有发布，冻�
 			direct,
 			noTrash,
 		)
-		expect(await library.outline(workId, 1)).toEqual(release)
+		expect(await library.outline(workId, 1)).toEqual({
+			...release,
+			excerpt: '明月。',
+		})
 		expect(await library.list()).toMatchObject([
 			{ workId, version: 1, chapters: 2, published: 1, playableCount: 1 },
 		])
@@ -450,7 +499,10 @@ it('C03 C40 C44 B12 S25 S46 S47 R:595–596,622 · 仅第二章有发布，冻�
 				'utf8',
 			),
 		).toBe('第二章可分享')
-		expect(await library.outline(workId, 1)).toEqual(release)
+		expect(await library.outline(workId, 1)).toEqual({
+			...release,
+			excerpt: '明月。',
+		})
 	})
 })
 it('C39 C42 · 真实回放占位图，按实际引用去重、统计字节，查验和另存保持封面与占位来源', async () => {
@@ -601,6 +653,7 @@ it('C41 C43 C45 S47 S48 R:623–626 · A、B 更新仅批准 A，新作 C，同�
 			(await library.inspectPackage(one)).works.map((e) => e.relation),
 		).toEqual(['current', 'current'])
 		const only = await library.outline(workB, 1)
+		expect(only.excerpt).toBeUndefined()
 		expect(only).toMatchObject({
 			playableCount: 0,
 			chapterCount: 1,

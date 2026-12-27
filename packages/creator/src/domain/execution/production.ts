@@ -12,6 +12,18 @@ import {
 
 export { pendingRequests, recoveryEntries }
 
+// 只有这次失败实际写了占位才可概括。单图重试不会写占位，原图的占位
+// 凭据仍在，但本次可能已有可续下载的结果，不能盖住它的诊断。
+export const wrotePlaceholder = `a.status='failed' AND s.placeholder_ref IS NOT NULL
+ AND s.revision=json_extract(a.input_ref,'$.assetRevision')+1`
+
+// 空集返回 NULL；混有中断、未知计费或其他失败时保留原诊断。
+export const onlyPlaceholderFailures = `SELECT min(CASE WHEN
+ i.source_kind='asset_failure' AND i.blocking_scope='none' AND ${wrotePlaceholder} THEN 1 ELSE 0 END)
+ FROM crew_item i LEFT JOIN asset_attempt a ON a.work_id=i.work_id AND a.attempt_id=i.failed_attempt_id
+ LEFT JOIN asset s ON s.work_id=a.work_id AND s.asset_id=a.asset_id
+ WHERE i.status='open'`
+
 export type ProductionDemand = {
 	workId: string
 	taskId: string
@@ -433,6 +445,14 @@ export function queueEntry(
 					: blockingItemIds.length || s.status === 'waiting_confirm'
 						? 'waiting_confirm'
 						: 'done'
+	const placeholder =
+		state === 'needs_attention' &&
+		!unknown &&
+		!s.resumeRequired &&
+		project.database
+			.prepare(`SELECT (${onlyPlaceholderFailures} AND i.work_id=:id) AS only_placeholders
+ WHERE NOT EXISTS (SELECT 1 FROM chapter WHERE work_id=:id AND participates_in_adaptation=1 AND published=0)`)
+			.get({ id: workId })?.only_placeholders
 	const detail = s.manualStop
 		? (s.reason ?? '已停止')
 		: unknown
@@ -459,6 +479,7 @@ export function queueEntry(
 		blockingItemIds,
 		resumeRefs,
 		...(detail && !eligible ? { reason: detail } : {}),
+		...(placeholder ? { issueKind: 'placeholder' as const } : {}),
 	}
 }
 

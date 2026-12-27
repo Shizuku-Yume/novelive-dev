@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 import { assert, expect, it } from 'vitest'
+import { AgentRuntimeError } from '../../../packages/creator/src/agent-runtime'
 import {
 	getAttempt,
 	listAssetCandidates,
@@ -18,6 +19,7 @@ import { textSse } from '../../fixtures/kernel-sse'
 import {
 	artTransport,
 	assistant,
+	chapterId,
 	failure,
 	inspect,
 	pending,
@@ -105,6 +107,72 @@ it('continues a verified local delivery without another model request or provide
 				?.n,
 		).toBe(1)
 	})
+})
+
+it('原样重试后已有可续下载的结果，旧占位不能盖住本次诊断', async () => {
+	const assetId = 'cg-bridge'
+	await replayScenario(
+		async (h, p) => {
+			pending(p, assetId)
+			await scene(p, '@cg cg-bridge\n: 雨落。 #aaaa')
+			await plan(h, p)
+			await start(h)
+			const first = await failure(h, assetId)
+			expect(first.item.issueKind).toBe('placeholder')
+			const retry = await h.call('workflow.asset.retry', {
+				...first.binding,
+				mode: 'same',
+			})
+			const queue = await h.idle()
+			const second = await failure(h, assetId)
+			expect(second.binding).toMatchObject({
+				failedAttemptId: retry.attemptId,
+				expectedRevision: first.binding.expectedRevision,
+			})
+			const attempt = getAttempt(p, workId, retry.attemptId)
+			assert(attempt.requestKey)
+			expect(readModelRequest(p, attempt.requestKey)?.resultRef).toBe(
+				'local-image-delivery',
+			)
+			expect(second.item.reason).toContain('不会重新生成')
+			expect(second.item.issueKind).toBeUndefined()
+			const entry = queue.entries.find((row) => row.workId === workId)
+			expect(entry?.reason).toContain('不会重新生成')
+			expect(entry?.issueKind).toBeUndefined()
+			const { steps } = await h.call('workflow.chapter.chain', {
+				workId,
+				chapterId,
+			})
+			expect(
+				steps.find((step) => step.stepId === 'chapter_paint')?.issueKind,
+			).toBeUndefined()
+		},
+		() => {
+			let first = true
+			return {
+				offlineTurn: assistant,
+				imageEngine: {
+					async renderImage(req) {
+						if (first) {
+							first = false
+							req.onRefusal?.()
+							throw new AgentRuntimeError({
+								code: 'invalid_output',
+								title: '图片生成失败',
+								message: '图片服务未接受这张图。',
+								suggestion: '请检查图片内容。',
+								actions: ['retry'],
+								retryable: false,
+							})
+						}
+						req.onAccepted('recorded-image')
+						await req.checkpoint?.({ url: 'https://offline.invalid/result' })
+						throw new Error('Download interrupted')
+					},
+				},
+			}
+		},
+	)
 })
 
 it.each(['same', 'rephrase', 'change_visual'] as const)(

@@ -26,6 +26,7 @@ export type ControlScreen =
 	| null
 
 export interface PlayerControlsProps extends ProgressControlsProps {
+	readOnly?: boolean
 	controller?: PlayerControlsController
 	surface: HTMLElement | null
 	chapters: ControlChapter[]

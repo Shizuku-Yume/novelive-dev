@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { display, displayReply } from '../../format/display'
-import { humanizeError } from '../../format/errors'
+import { humanizeError, placeholderIssue } from '../../format/errors'
 import {
 	ActionCard,
 	Button,
@@ -809,6 +809,7 @@ export function Timeline({
 				: undefined
 		const executionId = err?.execution?.executionId ?? entry.executionId
 		const attached = current.filter((item) => linked.get(item) === entry)
+		const impact = attached.find((item) => item.impact)
 		const live =
 			tailFailure === entry ||
 			(interrupted &&
@@ -951,8 +952,10 @@ export function Timeline({
 						{failure.suggestion && !textRequest && (
 							<div>{failure.suggestion}</div>
 						)}
-						{!textRequest && attached.find((item) => item.impact) && (
-							<div>{display(attached.find((item) => item.impact)?.impact)}</div>
+						{!textRequest && impact && (
+							<div>
+								{placeholderIssue(impact)?.hint ?? display(impact.impact)}
+							</div>
 						)}
 						{textRequest && (
 							<div>{t('只补中断的回复，已完成的内容会保留。')}</div>

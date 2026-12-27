@@ -70,7 +70,10 @@ export interface Novelive {
 					}
 				}[]
 			>
-			outline(workId: string, version: number): Promise<Release>
+			outline(
+				workId: string,
+				version: number,
+			): Promise<Release & { excerpt?: string }>
 			chapter(
 				workId: string,
 				version: number,

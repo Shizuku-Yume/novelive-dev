@@ -101,10 +101,14 @@ export function readableLine(line: string, label: Labeler) {
 	return `${alias?.trim() ?? label(id)}${inner ? '（独白）' : ''}：${words}`
 }
 
-// 只保留有差异的可读行，不保留 NVS 指令、行标识或可执行逆补丁。
-function editedLines(before: string, after: string, label: Labeler) {
-	const left = before.split(/\r?\n/)
-	const right = after.split(/\r?\n/)
+// 只有确认页要用原行对齐台词和演出。会话记录与学习示例仍只保留可读摘要。
+function editedLines(
+	before: string,
+	after: string,
+	label: Labeler | 'preview',
+) {
+	const left = before.split(/\r\n?|\n/)
+	const right = after.split(/\r\n?|\n/)
 	let from = 0
 	while (from < left.length && left[from] === right[from]) from++
 	let endLeft = left.length,
@@ -132,17 +136,23 @@ function editedLines(before: string, after: string, label: Labeler) {
 		}
 	}
 	const display = (lines: string[]) =>
-		lines
-			.map((line) => readableLine(line, label))
-			.filter(Boolean)
-			.join('\n')
+		label === 'preview'
+			? lines.join('\n')
+			: lines
+					.map((line) => readableLine(line, label))
+					.filter(Boolean)
+					.join('\n')
 	return {
 		before: display(left.slice(from, endLeft)),
 		after: display(right.slice(from, endRight)),
 	}
 }
 
-export function scriptChange(before: string, after: string, label: Labeler) {
+export function scriptChange(
+	before: string,
+	after: string,
+	label: Labeler | 'preview',
+) {
 	return { kind: 'text' as const, ...editedLines(before, after, label) }
 }
 

@@ -1,4 +1,5 @@
 {
+	"{{count}} / {{total}} 章可游玩": "Playable chapters: {{count}} of {{total}}",
 	"新建作品后，可以先选一段看样片，也可以直接制作整章。配图可选。": "Once you create a work, try a short sample or start producing a chapter directly. Artwork for the sample is optional.",
 	"选书无需模型。选好后可以先看样片，试写时再配置。": "Choose a book without a model. You can set one up when you try a sample.",
 	"先选一本要改编的书": "Choose a book to adapt",

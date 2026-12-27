@@ -25,6 +25,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Compare adjacent shots for a missing prop, a change of clothing or an expression that resets after an illustration. You choose whether to send the two frames for visual review.
 - Local screening can flag a long passage repeated in another scene, even when the speaker changes. You can compare both locations and keep deliberate repetitions.
 - In Enter the story, you can speak privately to someone in the scene. Different storylines keep separate records of who learned what and who holds each item.
+- Enter the story keeps the names you mention in dialogue without treating them as proof of someone’s identity. People you meet appear in the cast even without a portrait, with names instead of speaker numbers.
 - Turn a selection from one storyline into a separate, editable side story without changing the original work or your saves.
 - Crew members can look up the source, script and story notes up to a particular chapter. They can also consult examples of techniques such as planting clues, pacing a scene and composing an illustration.
 - Changes the crew suggests to a work’s rules take effect only after you approve them. You can edit a rule’s wording, role and chapter in work settings.
@@ -36,6 +37,11 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - When setting up your first sample, enter the endpoint, API key and text model ID together. Save to return to the selected passage, or leave the ID blank to fetch the provider’s list.
 - When a provider lists its models, settings flag unlisted IDs and suggest a correction for a unique spelling match. Custom IDs still work.
 - For a single chapter, review the original and confirm the outline directly. Splitting and bulk edits are still available.
+- Play chapters while artwork is unfinished or drawing is off. Missing pictures are marked as placeholders and update when you adopt the artwork. Retrying an unchanged publication no longer sends the chapter back to the writer.
+- After applying script edits, replay from the first change without moving your reading position or overwriting a save.
+- The writer and reviewer can compare recurring phrases with a short passage from the preceding chapter. The director can tell the artist which props, clothing and expressions should stay the same or change between shots.
+- Imported books show the opening passage rather than publishing progress. During playback, menus stay dark, saves put the scene first, and the ending leaves the final artwork visible.
+- Letters line up with narration and have a clearer next-line indicator. Artwork warnings now explain in your language when you can keep playing with a placeholder.
 - The writer can consult a guide to pacing dialogue and distinguishing reported events from flashbacks. The reviewer now checks who actually witnessed an event.
 - The director can briefly move in on a character’s reaction and restore the framing on the next line. Pauses and impacts are reserved for requested staging changes.
 - Characters pick up a little color from the scene, and listeners are slightly dimmer during dialogue. Turn off Character lighting to use the original colors. Switching expressions no longer makes the background show through.
@@ -91,6 +97,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 成片检查可对照姿势或插图切换前后的画面，核对手持物、衣着与神情是否接得上。是否将两帧送交视觉模型，由你决定。
 - 成片检查可以在本地找出不同场次里重复的长段台词或旁白，即使说话人换了也能对照两处位置。刻意重复的段落可以保留。
 - 在「进入故事」里，可以单独和在场的人说话。每条分支分别记录谁知道了什么、物品到了谁手里。
+- 「进入故事」保留你在对话中提到的名字，不再把提名当成认出了眼前的人。没画立绘的人也会出现在人物栏，台词署名显示称呼而不是数字。
 - 可以从一条故事线选取片段，整理成可编辑的独立番外，不修改原作和存档。
 - 制作组可以按「截至哪一章」查原文、剧本和设定，也能按需查阅伏笔、情感节奏、构图等创作方法和示例。
 - 制作组提议的规则经你确认才生效。在作品设置里可以修改规则内容、适用职务和章节。
@@ -102,6 +109,11 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 首次看样片时，在同一处填好接口地址、密钥和文字模型 ID，保存后就回到原选段。也可以留空模型 ID，先获取列表。
 - 取到供应商的模型列表后，设置会提示未列出的模型名。只有一个近似拼写时可直接改用，仍能保存自定义名称。
 - 只有一章时，可直接看原文、确认目录。仍可拆分章节，在「更多操作」里批量编辑。
+- 关闭绘制或配图还没画完时，也可以发布章节试玩。缺图处会标明占位，采用新图后更新。重试发布时，已经写好、没有改动的章节不再重写。
+- 剧本改动应用后，可以从第一处改动直接重看，不改变阅读进度，也不覆盖存档。
+- 编剧和审稿可以对照前一章的原文和台词，核对反复出现的用语。导演可以交代换镜前后哪些持物、衣着和表情要保留，哪些要变。
+- 导入作品的书库卡片展示开篇摘录，不再显示制作进度。游玩菜单保持暗色，存档优先展示场景和台词，结尾不再遮暗整幅画面。
+- 书信正文与旁白的起读位置对齐，继续标记更醒目。缺图提示会用当前界面语言说明能否先用占位图游玩。
 - 编剧可以按需查阅转述与点击节奏的写作方法。审稿时会核对谁亲历、谁转述，避免把传闻写成事实。
 - 导演可以在人物反应时推近镜头，下一句恢复原景。不再规定每场换几次表情，停顿和冲击留给主动要求的演出调整。
 - 人物会略微融入背景光色，对话时听者稍暗。关闭「角色光照」即可显示原色。切换表情时，背景不再从脸和衣服上透出来。

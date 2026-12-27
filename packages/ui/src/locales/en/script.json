@@ -1,8 +1,10 @@
 {
+	"从改动处重看": "Replay from the change",
+	"改编自第 {{n}} 段": "Based on paragraph {{n}}",
 	"对照切换前后的持物、衣着与神情": "Compare props, clothing and expressions across the cut",
 	"对照换姿势前后的手边和嘴边。若没有放下物件，换用保留物件的姿势。": "Check the hands and mouth before and after the pose changes. If the prop wasn’t put down, choose a pose that keeps it visible.",
 	"对照插图与相邻画面。若同一人的衣着、持物或神情无故改变，让后一张接续前一张；有意变化可保留。": "Compare the illustration with the adjacent shot. If a character’s clothing, props or expression changed without explanation, match the earlier shot. Keep intentional changes.",
-	"请同时勾选「切换前」和「本句完成」以便对照。": "Select both the frame before the cut and the completed line to compare.",
+	"请同时勾选「切换前」和「本句完成」以便对照。": "Select both “Before transition” and “After this line” to compare.",
 	"环境声默认关闭，可在游玩设置中开启。": "Ambience is off by default. Enable it in playback settings.",
 	"人群": "Crowd",
 	"取消静音": "Unmute",

@@ -44,6 +44,7 @@ export const boardStepSchema = obj({
 	sessionId: opt(nonEmptyId),
 	action: opt(str()),
 	lastResult: opt(str()),
+	issueKind: opt(lit('placeholder')),
 	executionId: opt(nonEmptyId),
 	planRevision: opt(str()),
 	inputRevision: opt(int()),

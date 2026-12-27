@@ -23,6 +23,21 @@ import {
 } from './support/project'
 import { onStudio } from './support/studio'
 
+async function slotLayout(page: Page) {
+	return page.locator('.play-save-grid').evaluate((grid) => {
+		const { top, height } = grid.getBoundingClientRect()
+		const frames = grid.querySelectorAll('.play-new-save, .play-save-thumb')
+		return {
+			top,
+			height,
+			frames: Array.from(frames, (frame) => {
+				const { x, y, width, height } = frame.getBoundingClientRect()
+				return { x, y, width, height }
+			}),
+		}
+	})
+}
+
 async function checkSlots(page: Page) {
 	const slots = page.locator('.play-save-slot')
 	const pages = page.getByRole('navigation', { name: '存档分页' })
@@ -129,7 +144,7 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 
 	await onStudio(
 		info,
-		async (page, fixture, shot) => {
+		async (page, fixture, shot, resize) => {
 			page.setDefaultTimeout(20000)
 			const button = (name: string) =>
 				page.getByRole('button', { name, exact: true })
@@ -172,6 +187,21 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 			await expect(history.last()).toContainText('你终于来了')
 			await shot('player-history')
 			await page.keyboard.press('Escape')
+			const narrowSlots = async (saved: boolean) => {
+				const { width, height } = await page.evaluate(() => ({
+					width: innerWidth,
+					height: innerHeight,
+				}))
+				await button('存读档').click()
+				await resize(640, 1080)
+				expect(await page.evaluate(() => innerWidth)).toBe(640)
+				await expect(button(saved ? '快速读档' : '快速存档')).toBeVisible()
+				const slots = await slotLayout(page)
+				await resize(width, height)
+				await button('返回游戏').click()
+				return slots
+			}
+			const beforeQuickSave = await narrowSlots(false)
 			await button('快存').click()
 			await expect
 				.poll(async () =>
@@ -181,6 +211,7 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 			await expect(
 				page.getByRole('status').filter({ hasText: '存档成功' }),
 			).toBeVisible()
+			expect(await narrowSlots(true)).toEqual(beforeQuickSave)
 			await button('快读').click()
 			await expect(
 				page.getByRole('status').filter({ hasText: '读档完成' }),
@@ -190,6 +221,11 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 			await expect(page.getByAltText('快速存档缩略图')).toBeVisible()
 			await expect(button('返回游戏')).toBeFocused()
 			const sixth = button('存入存档 6')
+			await expect(sixth).toHaveText('存档 6')
+			const empty = await slotLayout(page)
+			expect(empty.frames).toHaveLength(6)
+			for (const { width, height } of empty.frames)
+				expect(width / height).toBeCloseTo(16 / 9, 2)
 			await sixth.click()
 			await expect
 				.poll(async () =>
@@ -200,8 +236,42 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 				.toBe(true)
 			await button('存读档').click()
 			await expect(page.getByAltText('存档 6 缩略图')).toBeVisible()
+			expect(await slotLayout(page)).toEqual(empty)
+			const manual = page.locator('.play-save-slot').last()
+			await expect(manual.locator('.play-save-title')).toHaveText(/^你终于来了/)
+			await expect(manual.locator('.play-save-meta')).toContainText(
+				'存档 6 · 第 1 章',
+			)
+			const read = manual.getByRole('button', { name: '读取', exact: true })
+			const overwrite = manual.getByRole('button', { name: '覆盖保存' })
+			await expect(read).toBeInViewport({ ratio: 1 })
+			await expect(overwrite).toBeInViewport({ ratio: 1 })
 			await shot('player-saves', undefined, () => checkSlots(page))
-			await button('读取存档 6').press('Delete')
+			await overwrite.press('Tab')
+			const rename = manual.getByRole('button', { name: '重命名存档' })
+			await expect(rename).toBeFocused()
+			await expect(rename).toHaveCSS('opacity', '1')
+			await rename.press('Tab')
+			await expect(
+				manual.getByRole('button', { name: '删除存档' }),
+			).toBeFocused()
+			const previousSize = await page.evaluate(() => ({
+				width: innerWidth,
+				height: innerHeight,
+			}))
+			await resize(1280, 720)
+			await checkSlots(page)
+			const loadSixth = button('读取存档 6')
+			await loadSixth.press('Delete')
+			const prompt = page.getByTestId('delete-slot')
+			await expect(prompt).toContainText('删除「存档 6」？')
+			await expect(prompt).toBeInViewport({ ratio: 1 })
+			await expect(prompt.getByRole('button', { name: '取消' })).toBeFocused()
+			await page.keyboard.press('Escape')
+			await expect(prompt).toBeHidden()
+			await expect(loadSixth).toBeFocused()
+			await resize(previousSize.width, previousSize.height)
+			await page.keyboard.press('Delete')
 			await page
 				.getByTestId('delete-slot')
 				.getByRole('button', { name: '删除', exact: true })
@@ -209,7 +279,12 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 			await expect
 				.poll(async () => (await saved())?.saves.map(({ slot }) => slot))
 				.toEqual([{ kind: 'quick' }])
+			const currentPage = page
+				.getByRole('navigation', { name: '存档分页' })
+				.getByRole('button', { name: '1', exact: true })
+			await expect(currentPage).toBeFocused()
 			await expect(button('重命名存档')).toHaveCount(1)
+			await page.locator('.play-quicksave-strip').hover()
 			await button('重命名存档').click()
 			const nickname = page.getByLabel('存档名称')
 			await nickname.fill('灯下')
@@ -221,7 +296,14 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 				)
 				.toBe('灯下')
 
-			for (let index = 0; index < 10; index++) await button('下一页').click()
+			await expect(
+				page.locator('.play-quicksave-strip .play-save-title'),
+			).toHaveText('灯下')
+			const firstPage = await slotLayout(page)
+			await button('下一页').press('Enter')
+			await expect(button('存入存档 7')).toHaveText('存档 7')
+			expect(await slotLayout(page)).toEqual(firstPage)
+			for (let index = 1; index < 10; index++) await button('下一页').click()
 			await button('存入存档 61').click()
 			await expect
 				.poll(async () =>
@@ -233,6 +315,7 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 			await button('存读档').click()
 			await expect(page.locator('.play-quicksave-strip')).toContainText('灯下')
 			await button('快速读档').press('Delete')
+			await expect(prompt).toContainText('删除「快速存档」？')
 			await page
 				.getByTestId('delete-slot')
 				.getByRole('button', { name: '删除', exact: true })
@@ -240,6 +323,9 @@ test('S24 S25 · B15 · 首章试玩、后续章与安装作品', async () => {
 			await expect
 				.poll(async () => (await saved())?.saves.map((s) => s.slot))
 				.toEqual([{ kind: 'manual', slot: 61 }])
+			await expect(prompt).toBeHidden()
+			await expect(button('快速读档')).toHaveCount(0)
+			await expect(currentPage).toBeFocused()
 			await page.keyboard.press('Escape')
 			await button('设置').click()
 			const lighting = page.getByRole('switch', { name: '角色光照' })

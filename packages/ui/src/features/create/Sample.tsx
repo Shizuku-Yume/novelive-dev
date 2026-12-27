@@ -33,6 +33,11 @@ export const sampleReturnKey = 'novelive.create.sampleReturn'
 type Source = CommandOutput<'sample.open'>
 type Choice = { first: number; last: number }
 
+function paragraphOption(index: number, text: string) {
+	const clipped = /^(.{24})./su.exec(text)
+	return `${index + 1} · ${clipped ? `${clipped[1]}…` : text}`
+}
+
 function ends(source: Source, first: number) {
 	let characters = 0
 	const indices = []
@@ -510,7 +515,7 @@ export function Sample({
 													disabled={!!busy}
 													value={String(first)}
 													options={source.paragraphs.map((p, i) => ({
-														label: `${i + 1} · ${p.text.slice(0, 30)}`,
+														label: paragraphOption(i, p.text),
 														value: String(i),
 														disabled:
 															!p.eligible ||
@@ -526,7 +531,10 @@ export function Sample({
 													disabled={!!busy}
 													value={String(last)}
 													options={ends(source, first).map((i) => ({
-														label: `${i + 1} · ${source.paragraphs[i].text.slice(0, 30)}`,
+														label: paragraphOption(
+															i,
+															source.paragraphs[i].text,
+														),
 														value: String(i),
 													}))}
 													onChange={(v) => choose({ first, last: Number(v) })}
@@ -568,7 +576,7 @@ export function Sample({
 									{t(
 										'只用选中的原文试写。预计请求文字模型 {{turns}} 次（备料、写稿），图片 {{images}} 次。提示词和回复也计入用量，费用以供应商为准。',
 										{ turns: source.textTurns, images: source.imageRequests },
-									)}
+									)}{' '}
 									{t('试写后可再决定是否配图。')}
 								</p>
 								{cancelled && <p role="status">{t('已取消')}</p>}

@@ -17,6 +17,7 @@ import {
 	WorkbenchPage,
 } from '../../kit'
 import { useCueLabels } from './cueLabels'
+import { useDirectionLabels } from './DirectionLabels'
 import {
 	type Editor,
 	formatCue,
@@ -24,6 +25,7 @@ import {
 	plain,
 	readLine,
 	type Scene,
+	sourceLabel,
 } from './document'
 import s from './Script.module.css'
 
@@ -31,7 +33,15 @@ export type Impact = CommandOutput<'editor.previewImpact'>
 export type Decision = 'restart_new' | 'finish_old'
 export type Review = { impact: Impact; draftId: string }
 
-export function RenderText({ text, editor }: { text: string; editor: Editor }) {
+export function RenderText({
+	text,
+	editor,
+	cue,
+}: {
+	text: string
+	editor: Editor
+	cue?: (raw: string) => string
+}) {
 	const { t } = useTranslation('script')
 	const cueLabels = useCueLabels(editor)
 	if (!text.trim()) return <span className={s.muted}>{t('无')}</span>
@@ -58,17 +68,14 @@ export function RenderText({ text, editor }: { text: string; editor: Editor }) {
 				)
 				return (
 					<div key={key} className={s.cueLine}>
-						{t('改编自第 {{from}} 至 {{to}} 段', {
-							from: nums[0],
-							to: nums.at(-1),
-						})}
+						{sourceLabel(nums[0], nums[nums.length - 1], t)}
 					</div>
 				)
 			}
 			if (value.startsWith('@') && !value.startsWith('@caption'))
 				return (
 					<div key={key} className={s.cueLine}>
-						{formatCue(value, editor, cueLabels)}
+						{cue ? cue(value) : formatCue(value, editor, cueLabels)}
 					</div>
 				)
 			const speaker =
@@ -103,95 +110,60 @@ function pairDiffLines(beforeText: string, afterText: string): DiffEntry[] {
 		.split(/\r\n?|\n/)
 		.map((l) => l.trim())
 		.filter(Boolean)
+	// Reserve exact matches first, including repeated cues. Match edits by stable
+	// sentence ID, or by command kind and occurrence for unnumbered stage cues.
+	const match = new Map<number, number>()
+	const used = new Set<number>()
+	function pair(key: (row: string) => string) {
+		const available = new Map<string, number[]>()
+		for (let i = beforeLines.length - 1; i >= 0; i--) {
+			if (used.has(i)) continue
+			const name = key(beforeLines[i])
+			const group = available.get(name)
+			if (group) group.push(i)
+			else available.set(name, [i])
+		}
+		for (const [j, row] of afterLines.entries()) {
+			if (match.has(j)) continue
+			const i = available.get(key(row))?.pop()
+			if (i === undefined) continue
+			match.set(j, i)
+			used.add(i)
+		}
+	}
+	pair((row) => row)
+	pair(
+		(row) =>
+			LINE_ID_RE.exec(row)?.[1] ??
+			/^(?:@\S+|scene\b|source\b)/.exec(row)?.[0] ??
+			'dialogue',
+	)
+
 	const entries: DiffEntry[] = []
-	const afterById = new Map<string, number>()
-	for (let i = 0; i < afterLines.length; i += 1) {
-		const id = LINE_ID_RE.exec(afterLines[i])?.[1]
-		if (id) afterById.set(id, i)
-	}
-	const usedAfter = new Set<number>()
-	const unmatchedBefore: number[] = []
-
-	for (let i = 0; i < beforeLines.length; i += 1) {
-		const b = beforeLines[i]
-		const id = LINE_ID_RE.exec(b)?.[1]
-		const j = id ? afterById.get(id) : undefined
-		if (j !== undefined) {
-			usedAfter.add(j)
-			if (b !== afterLines[j]) {
+	let cursor = 0
+	function removals(to: number) {
+		while (cursor < to) {
+			const i = cursor++
+			if (!used.has(i))
 				entries.push({
-					key: `id:${id}:${i}`,
-					kind: 'changed',
-					before: b,
-					after: afterLines[j],
+					key: `removed:${i}`,
+					kind: 'removed',
+					before: beforeLines[i],
 				})
-			}
-		} else {
-			unmatchedBefore.push(i)
 		}
 	}
-
-	const unmatchedAfter: number[] = []
-	for (let j = 0; j < afterLines.length; j += 1) {
-		if (!usedAfter.has(j)) unmatchedAfter.push(j)
-	}
-
-	const remAfter = [...unmatchedAfter]
-	const remBefore: number[] = []
-	for (const bi of unmatchedBefore) {
-		const exactIdx = remAfter.findIndex(
-			(aj) => afterLines[aj] === beforeLines[bi],
-		)
-		if (exactIdx >= 0) {
-			remAfter.splice(exactIdx, 1)
-		} else {
-			remBefore.push(bi)
+	for (const [j, after] of afterLines.entries()) {
+		const i = match.get(j)
+		if (i === undefined) {
+			entries.push({ key: `added:${j}`, kind: 'added', after })
+			continue
 		}
+		removals(i)
+		const before = beforeLines[i]
+		if (before !== after)
+			entries.push({ key: `changed:${j}`, kind: 'changed', before, after })
 	}
-	// Pair modified lines that kept the same dialogue text (e.g. speaker/alias/mark edits)
-	const bodyOf = (raw: string) => plain(readLine(raw, [], '').body).trim()
-	const stillBefore: number[] = []
-	for (const bi of remBefore) {
-		const bBody = bodyOf(beforeLines[bi])
-		const matchIdx = bBody
-			? remAfter.findIndex((aj) => bodyOf(afterLines[aj]) === bBody)
-			: -1
-		if (matchIdx >= 0) {
-			const aj = remAfter.splice(matchIdx, 1)[0]
-			entries.push({
-				key: `body:${bi}:${aj}`,
-				kind: 'changed',
-				before: beforeLines[bi],
-				after: afterLines[aj],
-			})
-		} else {
-			stillBefore.push(bi)
-		}
-	}
-
-	const pairs = Math.min(stillBefore.length, remAfter.length)
-	for (let k = 0; k < pairs; k += 1) {
-		entries.push({
-			key: `pair:${k}`,
-			kind: 'changed',
-			before: beforeLines[stillBefore[k]],
-			after: afterLines[remAfter[k]],
-		})
-	}
-	for (let k = pairs; k < stillBefore.length; k += 1) {
-		entries.push({
-			key: `rem:${stillBefore[k]}`,
-			kind: 'removed',
-			before: beforeLines[stillBefore[k]],
-		})
-	}
-	for (let k = pairs; k < remAfter.length; k += 1) {
-		entries.push({
-			key: `add:${remAfter[k]}`,
-			kind: 'added',
-			after: afterLines[remAfter[k]],
-		})
-	}
+	removals(beforeLines.length)
 	return entries
 }
 
@@ -232,6 +204,7 @@ export function Apply({
 }) {
 	const { t } = useTranslation('script')
 	const { impact } = review
+	const { cue } = useDirectionLabels(editor.chapter.workId, editor)
 	const [choice, choose] = useState<Decision>()
 	const active = impact.affectedTasks.length
 	const count = impact.sceneIds.length
@@ -348,7 +321,11 @@ export function Apply({
 															{entry.kind === 'removed' ? t('删除') : t('原稿')}
 														</span>
 														<div className={s.diffLines}>
-															<RenderText text={entry.before} editor={editor} />
+															<RenderText
+																text={entry.before}
+																editor={editor}
+																cue={cue}
+															/>
 														</div>
 													</div>
 												)}
@@ -358,7 +335,11 @@ export function Apply({
 															{entry.kind === 'added' ? t('新增') : t('修改')}
 														</span>
 														<div className={s.diffLines}>
-															<RenderText text={entry.after} editor={editor} />
+															<RenderText
+																text={entry.after}
+																editor={editor}
+																cue={cue}
+															/>
 														</div>
 													</div>
 												)}
@@ -370,13 +351,13 @@ export function Apply({
 										<div className={s.diff} data-kind="before">
 											<span>{t('原稿')}</span>
 											<div className={s.diffLines}>
-												<RenderText text={before} editor={editor} />
+												<RenderText text={before} editor={editor} cue={cue} />
 											</div>
 										</div>
 										<div className={s.diff} data-kind="after">
 											<span>{t('修改')}</span>
 											<div className={s.diffLines}>
-												<RenderText text={after} editor={editor} />
+												<RenderText text={after} editor={editor} cue={cue} />
 											</div>
 										</div>
 									</div>

@@ -765,7 +765,7 @@ for (const failurePolicy of ['stop_and_wait', 'use_placeholder'] as const)
 					.filter((s) => /\.(?:png|webp|jpe?g)$/i.test(s))
 					.sort()
 			const before = await files()
-			await start(h)
+			const queue = await start(h)
 			expect(
 				h.requests.some((raw) => lastText(raw).includes('art_paint')),
 			).toBe(true)
@@ -777,6 +777,20 @@ for (const failurePolicy of ['stop_and_wait', 'use_placeholder'] as const)
 				)
 				.get(workId, assetId)?.placeholder_ref
 			expect(status(p, 'chapter_paint')).toBe('failed')
+			const { items } = await h.call('crew.items', { workId, status: 'open' })
+			const issue = items.find((item) => item.target.id === assetId)
+			const { steps } = await h.call('workflow.chapter.chain', {
+				workId,
+				chapterId,
+			})
+			const step = steps.find((item) => item.stepId === 'chapter_paint')
+			const kind =
+				failurePolicy === 'use_placeholder' ? 'placeholder' : undefined
+			expect(issue?.issueKind).toBe(kind)
+			expect(step?.issueKind).toBe(kind)
+			expect(
+				queue.entries.find((entry) => entry.workId === workId)?.issueKind,
+			).toBe(kind)
 			if (failurePolicy === 'stop_and_wait') {
 				expect(asset.currentContent).toBeNull()
 				expect(receipt).toBeNull()

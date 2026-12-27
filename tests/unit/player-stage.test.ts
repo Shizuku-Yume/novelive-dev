@@ -702,6 +702,8 @@ it('includes waits only for segment replay, not inspection or saved progress', a
 	}
 	vi.useFakeTimers()
 	try {
+		const reader = await stage.play({ ...params, includeLeadingWaits: false })
+		expect(reader.snapshot?.position).toEqual(position)
 		const replay = await stage.play(params)
 		expect(replay.state.camera.zoom.scale).toBe(1.2)
 		expect(replay.snapshot).toBeNull()

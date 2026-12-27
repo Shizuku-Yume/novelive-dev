@@ -49,6 +49,7 @@ export const crewQueueSnapshotSchema = obj({
 			enqueuedAt: int({ minimum: 0 }),
 			state: queuedWorkStateSchema,
 			reason: opt(str()),
+			issueKind: opt(lit('placeholder')),
 			order: int(),
 			manualStop: bool(),
 			eligible: bool(),

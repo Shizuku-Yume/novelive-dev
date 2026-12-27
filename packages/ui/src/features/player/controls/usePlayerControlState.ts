@@ -36,6 +36,7 @@ export function usePlayerControlState({
 	workTitle,
 	currentChapter,
 	progress,
+	readOnly,
 	onSave,
 	onLoad,
 	history,
@@ -95,7 +96,8 @@ export function usePlayerControlState({
 	const canGoBack = Boolean(history.cursor) && !awaitingClick
 	const canAdvance = Boolean(controller) && !awaitingClick && !ended
 	const canSave = Boolean(
-		window.novelive.host.progress &&
+		!readOnly &&
+			window.novelive.host.progress &&
 			controller?.frame().position?.chapterId === currentChapter.chapterId,
 	)
 	const hasQuickSave = progress.saves.some(

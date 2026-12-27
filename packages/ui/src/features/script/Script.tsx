@@ -5,6 +5,7 @@ import {
 	type ProposedMarkDto,
 } from '@novelive/creator/contract'
 import type { StageSnapshot } from '@novelive/format/playback'
+import type { SentenceRef } from '@novelive/player/contract'
 import {
 	Check,
 	Columns2,
@@ -28,6 +29,7 @@ import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { humanizeError } from '../../format/errors'
 import {
+	Banner,
 	Button,
 	ChapterNav,
 	EmptyState,
@@ -190,12 +192,14 @@ function Chapter(props: Place) {
 	const { t } = useTranslation('script')
 	const { at, series, back, choose } = props
 	const [doc, setDoc] = useState<Document>()
+	const beforeApply = useRef<Scene[] | undefined>(undefined)
 	const [version, refresh] = useState(0)
 	const [error, setError] = useState<string>()
 	const toast = useToast()
 	const [restore, setRestore] = useState<ReadingPosition>()
 	const [latestRevision, setLatestRevision] = useState(0)
-	const reload = useCallback((position?: ReadingPosition) => {
+	const reload = useCallback((position?: ReadingPosition, before?: Scene[]) => {
+		beforeApply.current = before
 		setRestore(position)
 		setError(undefined)
 		setDoc(undefined)
@@ -229,11 +233,12 @@ function Chapter(props: Place) {
 			)
 		const timer = setTimeout(
 			() => {
-				void read(at).then(
+				void read(at, beforeApply.current).then(
 					(result) => {
 						editorId = result.editor.editorId
-						if (live) setDoc(result)
-						else close(editorId)
+						if (!live) return close(editorId)
+						beforeApply.current = undefined
+						setDoc(result)
 					},
 					(reason) => {
 						if (live) setError(humanizeError(reason).message)
@@ -532,7 +537,7 @@ function Page({
 	latestRevision,
 }: Place & {
 	doc: Document
-	reload: (position?: ReadingPosition) => void
+	reload: (position?: ReadingPosition, before?: Scene[]) => void
 	restore?: ReadingPosition
 	latestRevision: number
 }) {
@@ -552,7 +557,8 @@ function Page({
 	const [uncertainSave, setUncertainSave] = useState<number>()
 	const { state: locationState } = useLocation()
 	const target = locationState?.position
-	const arrival = target?.chapterId === chapterId ? target : undefined
+	const arrival =
+		doc.change ?? (target?.chapterId === chapterId ? target : undefined)
 	const [sceneId, current] = useState<string>(
 		restore?.sceneId ?? arrival?.sceneId ?? initial[0]?.sceneId,
 	)
@@ -588,7 +594,7 @@ function Page({
 		setReplay(undefined)
 		select({ sceneId, fromLineId, toLineId, instruction })
 	}
-	const [review, showReview] = useState<Review>()
+	const [review, showReview] = useState<Review & { before?: Scene[] }>()
 	const [conflict, compare] = useState<Conflict>()
 	const [rewrite, showRewrite] = useState<Scene>()
 	const [initialPick, setInitialPick] = useState<string>()
@@ -602,7 +608,7 @@ function Page({
 		if (restore && viewport.current)
 			viewport.current.scrollTop = restore.scrollTop
 	}, [restore])
-	const arriving = useRef(preview || !!restore)
+	const arriving = useRef(preview || !!restore || !!doc.change)
 	useEffect(() => {
 		// 预览会自己滚到正放的那一句。
 		if (arrival?.sceneId && !arriving.current)
@@ -940,12 +946,12 @@ function Page({
 			return
 		}
 		applied(at)
-		toast(
-			receipt.publicationId
-				? t('修改已应用，播放器已更新。')
-				: t('修改已应用，等待可玩内容就绪。'),
-		)
-		reload()
+		if (receipt.publicationId && published) {
+			reload(undefined, review.before ?? base)
+		} else {
+			toast(t('修改已应用，等待可玩内容就绪。'))
+			reload()
+		}
 	}
 	async function adopt(pick: NonNullable<DraftContent['rewrite']>) {
 		const { draft } = await call('crew.draft.put', {
@@ -1044,6 +1050,10 @@ function Page({
 			/>
 		)
 
+	const published = series.volumes
+		.flatMap((v) => v.works)
+		.find((w) => w.workId === workId)
+		?.chapters.find((c) => c.chapterId === chapterId)?.published
 	if (review)
 		return (
 			<Apply
@@ -1060,10 +1070,7 @@ function Page({
 			/>
 		)
 
-	const published = series.volumes
-		.flatMap((v) => v.works)
-		.find((w) => w.workId === workId)
-		?.chapters.find((c) => c.chapterId === chapterId)?.published
+	const change = !dirty && !syncPending && !proposing && published && doc.change
 	// 试玩带着没应用的草稿；退出后回到这一句的预览。
 	function playtest() {
 		if (!active) return
@@ -1088,10 +1095,16 @@ function Page({
 						sceneId: active.sceneId,
 						sentenceId: visible.id,
 					}
+		openPlayer(position, true)
+	}
+	function openPlayer(
+		position: SentenceRef | undefined,
+		playtest: true | 'published',
+	) {
 		go('/script', { replace: true, state: { position, preview: true } })
 		go('/player', {
 			state: {
-				player: { workId, chapterId, position, playtest: true, from: 'script' },
+				player: { workId, chapterId, position, playtest, from: 'script' },
 			},
 		})
 	}
@@ -1232,6 +1245,26 @@ function Page({
 			/>
 			<Pane scroll={false} padding="none">
 				<div className={s.workspace}>
+					{change && (
+						<Banner
+							className={s.applied}
+							kind="success"
+							action={
+								<Button
+									size="sm"
+									icon={PlayCircle}
+									disabled={busy}
+									onClick={() =>
+										openPlayer({ chapterId, ...change }, 'published')
+									}
+								>
+									{t('从改动处重看')}
+								</Button>
+							}
+						>
+							{t('修改已应用，播放器已更新。')}
+						</Banner>
+					)}
 					{preview && active && (
 						<Preview
 							editor={editor}
@@ -1357,7 +1390,9 @@ function Page({
 														: active === scene
 															? (lineId ?? active.lines[0]?.id)
 															: undefined
-													: undefined
+													: change && active === scene
+														? lineId
+														: undefined
 											}
 											direct={
 												preview

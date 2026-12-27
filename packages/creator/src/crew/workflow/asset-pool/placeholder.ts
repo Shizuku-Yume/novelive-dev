@@ -23,6 +23,7 @@ export async function fallbackToPlaceholder(input: {
 	assetLabel: string
 	attempts: number
 	reason: string
+	invalidImage?: boolean
 	maxAttempts?: number
 	signal?: AbortSignal
 }): Promise<AssetPoolTaskResult> {
@@ -88,6 +89,9 @@ export async function fallbackToPlaceholder(input: {
 			...task.metadata,
 			needsAttention: true,
 			lastFailureReason: safeReason,
+			...(input.invalidImage && {
+				invalidImageAttemptId: task.currentAttemptId,
+			}),
 		},
 	})
 	input.signal?.throwIfAborted()

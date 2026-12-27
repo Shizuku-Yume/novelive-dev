@@ -1,4 +1,5 @@
 {
+	"{{count}} 项待处理": "{{count}} to review",
 	"停在「{{stage}}」，已完成的内容会保留。": "Stopped at “{{stage}}”. Completed work will be preserved.",
 	"先看样片": "Preview Sample",
 	"还没有可玩的章节。": "No playable chapters yet.",

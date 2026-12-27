@@ -184,6 +184,7 @@ export async function executeImage(
 			(task.failurePolicy ?? 'use_placeholder') !== 'use_placeholder'
 		let retryFeedback: string | undefined
 		let lastFailureReason = '出图或视觉验收未通过，请检查并重新生成。'
+		let invalidImage = false
 
 		let attempted = 0
 		for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -281,6 +282,7 @@ export async function executeImage(
 			if (!paintOutcome.ok) {
 				// 无效图片不是暂时故障；直接按本章策略处理，不原样重发。
 				if (paintOutcome.invalidImage) {
+					invalidImage = true
 					lastFailureReason =
 						paintOutcome.errorMessage ?? '图片服务未接受这张图。'
 					break
@@ -828,6 +830,7 @@ export async function executeImage(
 			attempts: attempted,
 			maxAttempts: attempted === maxAttempts ? maxAttempts : undefined,
 			reason: lastFailureReason,
+			invalidImage,
 			signal,
 		})
 		return {

@@ -16,7 +16,11 @@ import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { actionLabel } from '../../format/action'
 import { display } from '../../format/display'
-import { type HumanizedError, humanizeError } from '../../format/errors'
+import {
+	type HumanizedError,
+	humanizeError,
+	placeholderIssue,
+} from '../../format/errors'
 import { formatPreflightSummary } from '../../hooks/usePreflight'
 import {
 	Banner,
@@ -217,6 +221,7 @@ function BoardPage({
 					(other) =>
 						other.sourceKind === 'asset_failure' &&
 						other.chapterId === item.chapterId &&
+						other.issueKind === item.issueKind &&
 						other.reason === item.reason,
 				)
 			: [item]
@@ -237,6 +242,13 @@ function BoardPage({
 			publishedCount: chapters.filter((c) => c.published).length,
 			pendingCount:
 				volume.volumeId === overview.volumeId ? needs.length : undefined,
+			pendingLabel:
+				volume.volumeId === overview.volumeId &&
+				needs.some(
+					(item) => !item.proposalId || item.sourceKind === 'review_recovery',
+				)
+					? t('{{count}} 项待处理', { count: needs.length })
+					: undefined,
 		}
 	})
 	const volume = volumes.find((v) => v.volumeId === overview.volumeId)
@@ -638,6 +650,7 @@ function BoardPage({
 													: undefined
 												const review = item.sourceKind === 'review_recovery'
 												const count = alike(item).length
+												const issue = placeholderIssue(item)
 												return {
 													id: item.itemId,
 													proposalId: item.proposalId,
@@ -647,17 +660,19 @@ function BoardPage({
 														: undefined,
 													title: review
 														? reviewReason
-														: display(item.reason, t('需要处理')),
+														: (issue?.message ??
+															display(item.reason, t('需要处理'))),
 													detail: review
 														? reviewImpact
 														: count > 1
 															? t('{{count}} 张图因此停下', { count })
-															: display(
+															: (issue?.hint ??
+																display(
 																	item.impact,
 																	item.proposalId
 																		? t('打开会话查看提案并确认')
 																		: display(item.ownerRoute.focus?.label),
-																),
+																)),
 													urgent: review || Boolean(item.failedAttemptId),
 													picture:
 														count > 1
@@ -817,7 +832,11 @@ function BoardPage({
 							!needs.length &&
 							queued?.state === 'needs_attention' &&
 							queued.reason && (
-								<Banner testId="studio-reason">{display(queued.reason)}</Banner>
+								<Banner testId="studio-reason">
+									{queued.issueKind
+										? humanizeError(queued.issueKind).message
+										: display(queued.reason)}
+								</Banner>
 							)}
 						{preparing && (
 							<p className={s.preparation}>
@@ -871,10 +890,12 @@ function BoardPage({
 														: row.status === 'illustrating' && row.paint.total
 															? `${states.illustrating} ${row.paint.done} / ${row.paint.total}`
 															: states[row.status],
-											statusTone:
-												stopped && cut.has(row.chapterId)
+											statusTone: row.published
+												? 'success'
+												: (stopped && cut.has(row.chapterId)) ||
+														(!redrawing && row.status === 'needs_attention')
 													? 'danger'
-													: undefined,
+													: 'neutral',
 											excluded:
 												chapters.find((c) => c.chapterId === row.chapterId)
 													?.participatesInAdaptation === false,

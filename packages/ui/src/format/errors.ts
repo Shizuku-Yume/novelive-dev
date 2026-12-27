@@ -1,6 +1,7 @@
 import type {
 	CommandError,
 	ConfigErrorReason,
+	CrewItem,
 	ImportErrorCode,
 	IssueKind,
 	PreflightProblemKind,
@@ -28,6 +29,19 @@ export interface HumanizedError {
 	message: string
 	hint?: string
 	detail?: string
+}
+
+export function placeholderIssue(
+	item: Pick<CrewItem, 'issueKind' | 'invalidImage' | 'reason'>,
+): HumanizedError | undefined {
+	if (item.issueKind !== 'placeholder') return
+	return {
+		message: item.invalidImage
+			? t('图片服务未接受这张图，请检查图像内容和格式。')
+			: humanizeError(item.issueKind).message,
+		hint: t('已使用占位，仍可继续游玩。'),
+		detail: item.reason,
+	}
 }
 
 const modelIdleDiagnostics = new Set([

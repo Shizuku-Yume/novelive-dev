@@ -124,7 +124,7 @@ test('S14 / R618–619：原文分界、舞台、讨论、待选改写', async (
 			await compare.getByRole('textbox').fill('提灯者')
 			await compare.getByRole('button', { name: '新增场次' }).click()
 			await expect(page.getByTestId('scene')).toHaveCount(2)
-			await expect(compare).toContainText('第 1 至 1 段')
+			await expect(compare).toContainText('改编自第 1 段')
 			await button('合并下一场').click()
 			await expect(compare).toContainText('第 1 至 2 段')
 			await button('关闭对照').click()
@@ -578,7 +578,7 @@ test('第 13 项：跨原段拖动相邻两场的终点和起点，重读暂存�
 			await button('拖动终点').dragTo(paragraph(1), {
 				targetPosition: { x: 45, y: 4 },
 			})
-			await expect(compare).toContainText('第 1 至 1 段')
+			await expect(compare).toContainText('改编自第 1 段')
 			await commitBoundary(2, 1)
 			await button('第 2 场 · 屋内').click()
 			await expect(compare).toContainText('第 2 至 4 段')
@@ -587,7 +587,7 @@ test('第 13 项：跨原段拖动相邻两场的终点和起点，重读暂存�
 			await button('拖动起点').dragTo(paragraph(2), {
 				targetPosition: { x: 45, y: target.height - 4 },
 			})
-			await expect(compare).toContainText('第 4 至 4 段')
+			await expect(compare).toContainText('改编自第 4 段')
 			await commitBoundary(1, 3)
 			await expect(compare).toContainText('第 1 至 3 段')
 			await compare.getByTestId('source-link').click()
@@ -595,7 +595,7 @@ test('第 13 项：跨原段拖动相邻两场的终点和起点，重读暂存�
 			await expect(marks).toHaveText(paragraphs.slice(0, 3).map((p) => p.text))
 			await page.keyboard.press('Escape')
 			await button('第 2 场 · 屋内').click()
-			await expect(compare).toContainText('第 4 至 4 段')
+			await expect(compare).toContainText('改编自第 4 段')
 			await compare.getByTestId('source-link').click()
 			await expect(marks).toHaveText([paragraphs[3].text])
 		},

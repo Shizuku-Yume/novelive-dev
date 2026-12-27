@@ -33,13 +33,17 @@ export function generatePlaceholderWebp(
 	const portrait = kind === 'character'
 	const width = portrait ? 1024 : 1920
 	const height = portrait ? 1536 : 1080
-	const icon =
-		kind === 'character'
-			? '<circle cy="-31" r="23"/><path d="M-46 36a46 46 0 0192 0z"/>'
-			: kind === 'location'
-				? '<path d="M-56 36l38-58 22 28 18-21 34 51z"/><circle cx="30" cy="-32" r="10"/>'
-				: '<path d="M-52-37h104v74H-52z"/><path d="M-14-19l35 19-35 19z" fill="#5b5b5b"/>'
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect x="${portrait ? 80 : 0}" y="${portrait ? 80 : 0}" width="${width - (portrait ? 160 : 0)}" height="${height - (portrait ? 160 : 0)}" fill="#5b5b5b" rx="${portrait ? 40 : 0}"/><g transform="translate(${width / 2} ${height / 2 - 45})" fill="#ddd">${icon}</g><text x="50%" y="${height / 2 + 82}" text-anchor="middle" font-family="PingFang SC, Hiragino Sans GB, Microsoft YaHei, Noto Sans CJK SC, Source Han Sans SC, WenQuanYi Micro Hei, sans-serif" font-size="52" fill="#eee">需要处理</text></svg>`
+	const inset = portrait ? 80 : 0
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
+		<rect x="${inset}" y="${inset}" width="${width - 2 * inset}" height="${height - 2 * inset}" rx="${portrait ? 40 : 0}" fill="#5b5b5b"/>
+		<g transform="translate(${width / 2} ${height / 2})" fill="none" stroke="#ddd" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+			<rect x="-96" y="-76" width="192" height="152" rx="18"/>
+			<circle cx="40" cy="-32" r="14" fill="#ddd" stroke="none"/>
+			<path d="M-96 42l52-52 86 86"/>
+			<path d="M-106-96L106 96" stroke="#5b5b5b" stroke-width="34"/>
+			<path d="M-106-96L106 96"/>
+		</g>
+	</svg>`
 	return sharp(Buffer.from(svg)).webp({ quality: 90 }).toBuffer()
 }
 

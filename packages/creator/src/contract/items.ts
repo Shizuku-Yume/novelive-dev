@@ -41,6 +41,8 @@ export const crewItemSchema = obj({
 	target: objectRefSchema,
 	reason: str(),
 	impact: str(),
+	issueKind: opt(lit('placeholder')),
+	invalidImage: opt(bool()),
 	ownerRoute: routeSchema,
 	actions: arr(str()),
 	proposalId: opt(nonEmptyId),

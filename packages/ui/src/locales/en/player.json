@@ -1,4 +1,5 @@
 {
+	"删除「{{name}}」？": "Delete “{{name}}”?",
 	"取消静音": "Unmute",
 	"环境声": "Ambience",
 	"部分声音无法播放。": "Some audio couldn’t be played.",
@@ -107,7 +108,6 @@
 	"浅色纸笺": "Light paper note",
 	"演出": "Staging",
 	"确定要删除全部旧版本的存档吗？删除后无法恢复。": "Delete all saves from old versions? This cannot be undone.",
-	"空存档位": "Empty slot",
 	"立绘": "Sprite",
 	"章节": "Chapters",
 	"章节选择": "Chapter selection",
@@ -165,7 +165,6 @@
 	"手动存档": "Manual saves",
 	"播放": "Play",
 	"播放菜单": "Playback menu",
-	"新存档": "New save",
 	"游玩设置": "Playback settings",
 	"第 {{chapter}} 章 · 第 {{scene}} 场 · 第 {{line}} 句": "Chapter {{chapter}} · Scene {{scene}} · Line {{line}}",
 	"覆盖保存": "Overwrite",

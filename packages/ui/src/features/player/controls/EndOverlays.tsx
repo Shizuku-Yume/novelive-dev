@@ -132,22 +132,19 @@ export function EndOverlays({
 		if (screen) return null
 		return (
 			<div className="play-end-overlay play-finale">
-				<h3 ref={focusEnding} tabIndex={-1}>
-					{t('全书完')}
-				</h3>
-				<div className="play-finale-actions">
-					<Button
-						className="play-finale-replay"
-						variant="ghost"
-						icon={RotateCcw}
-						onClick={onReplay}
-					>
-						{t('重新播放')}
-					</Button>
-					<Button variant="ghost" icon={LibraryBig} onClick={onLibrary}>
-						{t('回到书库')}
-					</Button>
-					{storyLink}
+				<div className="play-finale-strip">
+					<h3 ref={focusEnding} tabIndex={-1}>
+						{t('全书完')}
+					</h3>
+					<div className="play-finale-actions">
+						<Button variant="ghost" icon={RotateCcw} onClick={onReplay}>
+							{t('重新播放')}
+						</Button>
+						<Button variant="ghost" icon={LibraryBig} onClick={onLibrary}>
+							{t('回到书库')}
+						</Button>
+						{storyLink}
+					</div>
 				</div>
 			</div>
 		)

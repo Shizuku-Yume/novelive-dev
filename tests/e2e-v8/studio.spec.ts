@@ -147,10 +147,14 @@ test('C08 / C21 / R608–609 / S31：真实看板、停机、队列与返工回�
 		).items.find((item) => item.failedAttemptId)
 		if (!issue?.sessionId || !issue.groupId) throw new Error('缺少真实失败项')
 		const issueSessionId = issue.sessionId
-		await expect(page.getByTestId('needs')).toContainText(issue.reason)
+		const rejection = '图片服务未接受这张图，请检查图像内容和格式。'
+		const placeholder = '无法生成图像，已先用占位图代替。'
+		await expect(page.getByTestId('needs')).toContainText(rejection)
 		await shot('studio')
-		await page.getByTestId('needs').getByText(issue.reason).click()
-		await expect(panel.getByTestId('timeline')).toContainText(issue.reason)
+		await page.getByTestId('needs').getByText(rejection).click()
+		await expect(panel.getByTestId('timeline')).toContainText(
+			'已使用占位，仍可继续游玩。',
+		)
 		await expect
 			.poll(
 				async () =>
@@ -176,19 +180,18 @@ test('C08 / C21 / R608–609 / S31：真实看板、停机、队列与返工回�
 			workId,
 			chapterId: 'ch0002',
 		})
-		const reason = chain.steps.find(
-			(step) => step.status === 'failed',
-		)?.lastResult
-		if (!reason) throw new Error('失败步骤没有可读原因')
-		await expect(page.getByTestId('chapter-chain')).toContainText(reason)
+		expect(
+			chain.steps.find((step) => step.status === 'failed')?.issueKind,
+		).toBe('placeholder')
+		await expect(page.getByTestId('chapter-chain')).toContainText(placeholder)
 		await expect(button('重试本章')).toBeEnabled()
 		await expect(button('全部重试')).toBeEnabled()
 		await shot('studio-chain', button('重试本章'))
 		await button('打开制作队列').click()
 		const row = (await queue()).find((entry) => entry.workId === workId)
-		if (!row?.reason) throw new Error('制作槽未返回停机原因')
+		expect(row?.issueKind).toBe('placeholder')
 		await expect(page.getByTestId('production-queue-page')).toContainText(
-			row.reason,
+			placeholder,
 		)
 		await shot('queue')
 		await button('去处理').click()

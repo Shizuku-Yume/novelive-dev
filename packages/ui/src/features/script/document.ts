@@ -32,6 +32,16 @@ export function formLabel(form: NarrationForm, t: (key: string) => string) {
 	}
 }
 
+export function sourceLabel(
+	from: number,
+	to: number,
+	t: (key: string, values: Record<string, number>) => string,
+) {
+	return from === to
+		? t('改编自第 {{n}} 段', { n: from })
+		: t('改编自第 {{from}} 至 {{to}} 段', { from, to })
+}
+
 export type Scene = {
 	sceneId: string
 	sourceIds: string[]

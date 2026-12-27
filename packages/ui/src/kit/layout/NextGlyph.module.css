@@ -23,6 +23,14 @@
 	color: var(--stage-accent-ink, var(--stage-frame));
 }
 
+:not([data-dialogue-style="paper"]):has(
+		[data-form="letter"],
+		[data-form="signature"]
+	)
+	~ .glyph {
+	color: var(--stage-frame);
+}
+
 @keyframes bob {
 	0%,
 	100% {
