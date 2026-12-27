@@ -1,6 +1,7 @@
 import type { ScreeningFinding } from '../../../contract'
 import { contentRevision, type DomainProject } from '../../../domain/project'
 import {
+	checkNarration,
 	checkPresence,
 	gazeExchanges,
 	readVisiblePlan,
@@ -62,6 +63,8 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 		lookIds?: string[]
 		visibleNames?: string[]
 		entrant?: boolean
+		narration?: ScreeningFinding['narration']
+		focus?: string[]
 	}
 	const groups: Group[] = []
 	const open = new Map<string, Group>()
@@ -88,7 +91,7 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 			: !input.sceneId || timeline[i].evidence.sceneId === input.sceneId
 	const plan = project
 		? readVisiblePlan(project, input.workId, input.chapterId, input.scenes)
-		: { changes: [], decisions: [], offscreen: [] }
+		: { changes: [], decisions: [], offscreen: [], narration: [] }
 	const depicted = screeningDepicted(project, input)
 	for (const {
 		index,
@@ -116,6 +119,21 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 			continue
 		}
 		groups.push({ kind, subject, visibleNames, entrant, lines: [index] })
+		hit.add(index)
+	}
+	for (const { index, reason, subjects } of checkNarration(
+		timeline,
+		plan.narration,
+		depicted,
+	)) {
+		// 用身份参与复查键，不把尚未揭示的姓名送到提示条。
+		groups.push({
+			kind: 'misattributed',
+			subject: '',
+			narration: reason,
+			focus: subjects,
+			lines: [index],
+		})
 		hit.add(index)
 	}
 	for (const { index, subject } of stateFindings(
@@ -325,6 +343,8 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 				lookIds,
 				visibleNames,
 				entrant,
+				narration,
+				focus,
 			}) => {
 				// Keep the cue and the following beat together, even at a range edge.
 				const paired = tail || kind === 'reaction'
@@ -361,6 +381,7 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 					...(comparison ? [comparison] : []),
 					...(gaze ? [gaze, lookIds] : []),
 					...(visibleNames ? [visibleNames, entrant] : []),
+					...(narration ? [narration, focus] : []),
 					...timeline
 						.slice(
 							Math.max(0, lines[0] - 1),
@@ -380,6 +401,7 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 					gaze,
 					visibleNames,
 					entrant,
+					narration,
 					sceneId,
 					from: lineId,
 					through: timeline[last].evidence.lineId,

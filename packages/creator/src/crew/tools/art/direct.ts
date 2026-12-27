@@ -71,6 +71,7 @@ import {
 type SceneArgs = DirectSceneInput & {
 	chapterId: string
 	changes?: VisibleChange[]
+	narration?: ChapterShots['narration']
 	plan?: ChapterShots
 	verify?: boolean
 	source?: string
@@ -897,6 +898,7 @@ async function directScene(
 							params.changes ?? [],
 							params,
 							cast,
+							params.narration,
 						),
 					)
 				source = formatted
@@ -1194,6 +1196,7 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 				script.map(({ sceneId, source }) => ({ sceneId, nvs: source })),
 			)
 			const changes = Map.groupBy(plan.changes, (c) => c.sceneId)
+			const narration = Map.groupBy(plan.narration, (n) => n.sceneId)
 			const scripts = new Map(
 				script.map((s, i) => [s.sceneId, { ...s, index: i }]),
 			)
@@ -1266,6 +1269,7 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 					scene.offscreen?.length ||
 					(automatic &&
 						(facts?.length ||
+							narration.has(sceneId) ||
 							target?.parsed[0]?.lines.some(
 								(l) => l.type === 'text' && l.speaker,
 							)))
@@ -1276,6 +1280,7 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 						...scene,
 						chapterId,
 						changes: facts,
+						narration: narration.get(sceneId),
 						plan: automatic ? plan : undefined,
 						verify,
 						source: target?.source,

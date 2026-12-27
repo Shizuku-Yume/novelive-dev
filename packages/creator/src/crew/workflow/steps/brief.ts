@@ -430,7 +430,7 @@ export async function directBrief(
 	for (const asset of project.store.listAssets(ref.workId))
 		known.set(asset.assetId, asset)
 	const majors = bible.character.filter((c) => c.major).map((c) => c.id)
-	const { changes, decisions, offscreen } = readVisiblePlan(
+	const { changes, decisions, offscreen, narration } = readVisiblePlan(
 		project,
 		ref.workId,
 		ref.chapterId,
@@ -465,6 +465,8 @@ export async function directBrief(
 		looks,
 		cast.size > 0 &&
 			`### 全章说话人与明确登场（按角色编号归并，不等于要求画立绘）\n${[...cast].map(([id, ids]) => `${id}：${[...ids].join('、')}`).join('\n')}`,
+		narration.length > 0 &&
+			`### 旁白焦点 narration（不是登场，不交 decisions；unseen 不得入画）\n${JSON.stringify(narration)}`,
 		changes.length > 0 &&
 			`### 审稿交接（剧本数据，每项在对应场的 decisions 回应一次；同时登场可一起入画）\n${changes.map(({ sceneId, lineId, change, entrants }) => `- 场景 ${sceneId} #${lineId}：${JSON.stringify(change)}${entrants?.length ? `（登场角色 ${entrants.join('、')}）` : ''}`).join('\n')}`,
 		(decisions.length > 0 || offscreen.length > 0) &&

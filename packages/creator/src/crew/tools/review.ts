@@ -13,12 +13,17 @@ import {
 	chapterDisplayLabel,
 	createDisplayTextResolver,
 } from '../../domain/assets'
+import { resolveInheritedBible } from '../../domain/bible'
 import {
 	type CrewRole,
 	type DomainProject,
 	DomainProjectError,
 } from '../../domain/project'
-import { type VisibleChange, visibleLineKeys } from '../../domain/screening'
+import {
+	type Narration,
+	type VisibleChange,
+	visibleLineKeys,
+} from '../../domain/screening'
 import { readSceneScript } from '../../domain/script'
 import { hasSource, paragraphCitation } from '../../domain/source'
 import {
@@ -77,6 +82,7 @@ export interface ReviewVerdictRecord {
 	summary: string
 	issues: ReviewIssue[]
 	visibleChanges?: (VisibleChange & { lineKey: string })[]
+	narration?: (Narration & { lineKey: string })[]
 	submittedAt: number
 }
 
@@ -363,6 +369,26 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 		verdict: oneOf(['pass', 'revise']),
 		summary: str({ minLength: 1 }),
 		issues: arr(issueSchema),
+		narration: opt(
+			arr(
+				obj({
+					sceneId,
+					lineId,
+					subjects: arr(entityId, {
+						minItems: 1,
+						uniqueItems: true,
+						description: '本句旁白正在介绍、描写的角色编号，不是所有提到的人。',
+					}),
+					unseen: opt(
+						arr(entityId, {
+							uniqueItems: true,
+							description:
+								'上述对象中依原文此刻不能入画的人，不因尚未登场就一律填入。',
+						}),
+					),
+				}),
+			),
+		),
 		visibleChanges: opt(
 			arr(
 				obj({
@@ -453,6 +479,55 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 						visibleChanges.push({ ...fact, change, lineKey })
 					}
 				}
+				const narration: ReviewVerdictRecord['narration'] = []
+				if (params.narration?.length) {
+					const bible = await resolveInheritedBible(ctx.project, {
+						level: 'work',
+						volumeId: ref.volumeId,
+						workId: ref.workId,
+					})
+					const actors = new Set(bible.character.map((c) => c.id))
+					for (const { parsed } of scenes)
+						for (const scene of parsed)
+							for (const line of scene.lines)
+								if (line.type === 'text' && line.speaker)
+									actors.add(line.speaker)
+					for (const { entrants } of visibleChanges)
+						for (const id of entrants ?? []) actors.add(id)
+					for (const [id, facts] of Map.groupBy(
+						params.narration,
+						(fact) => fact.sceneId,
+					)) {
+						const scene = scenes.find((item) => item.sceneId === id)
+						const keys = scene && visibleLineKeys(scene.parsed)
+						const lines = new Set(
+							scene?.parsed.flatMap((s) =>
+								s.lines.flatMap((l) =>
+									l.type === 'text' && l.kind === 'narration' ? [l.id] : [],
+								),
+							),
+						)
+						for (const fact of facts) {
+							const { lineId, subjects, unseen } = fact
+							const lineKey = keys?.[lineId]
+							if (
+								!lineKey ||
+								!lines.delete(lineId) ||
+								!subjects.length ||
+								!subjects.every((actor) => actors.has(actor)) ||
+								unseen?.some((actor) => !subjects.includes(actor))
+							) {
+								const message = `narration 中 ${id}/${lineId} 无效。每句旁白只交一项，subjects 填设定、剧本或明确登场的角色编号，unseen 只能从其中选。请重新提交完整结论。`
+								return errorResult(message, {
+									ok: false,
+									chapterId: params.chapterId,
+									errorMessage: message,
+								})
+							}
+							narration.push({ ...fact, lineKey })
+						}
+					}
+				}
 				if (unlocated >= 0)
 					fixErrors.push(
 						`第 ${unlocated + 1} 项附了 fix，但缺少 sceneId 或 lineId。`,
@@ -509,6 +584,7 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 					summary: params.summary,
 					issues,
 					visibleChanges,
+					narration,
 					submittedAt: Date.now(),
 				}
 

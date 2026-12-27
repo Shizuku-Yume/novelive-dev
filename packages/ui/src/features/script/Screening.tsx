@@ -220,6 +220,10 @@ export function Screening(props: Props) {
 		if (f.kind === 'state')
 			return t('需要处理 · 画面未变：{{change}}', { change: f.subject })
 		if (f.kind === 'misattributed') {
+			if (f.narration === 'early')
+				return t('需要处理 · 旁白介绍的人物提前入画了')
+			if (f.narration === 'other')
+				return t('需要处理 · 旁白在介绍人物，镜头却对着另一个人')
 			const names = f.visibleNames?.join(t('、'))
 			return f.entrant
 				? t('需要处理 · {{name}}登场，画面中却是{{names}}', {

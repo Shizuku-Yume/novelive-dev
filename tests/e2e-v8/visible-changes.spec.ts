@@ -54,6 +54,7 @@ alice: ${i ? '我去拿钥匙。' : '我去开门。'} #0001
 @show shen/coat/neutral center
 : ${i ? '沈默从楼梯口走来。' : '沈默走到了门口。'} #0003
 shen: ${i ? '钥匙在我这里。' : '门还锁着。'} #0004
+: 他是这层楼的管理员。 #0005
 `,
 			}
 		})
@@ -83,6 +84,11 @@ shen: ${i ? '钥匙在我这里。' : '门还锁着。'} #0004
 						verdict: 'pass',
 						summary: '两场都由沈默接替爱丽丝。',
 						issues: [],
+						narration: [first, second].map((sceneId) => ({
+							sceneId,
+							lineId: '0005',
+							subjects: ['shen'],
+						})),
 						visibleChanges: [first, second].flatMap((sceneId, i) => [
 							{
 								sceneId,
@@ -127,7 +133,11 @@ shen: ${i ? '钥匙在我这里。' : '门还锁着。'} #0004
 		await expect(exit).toContainText('需要处理 · 画面未变')
 		await expect(exit).toContainText('第 2 场 · 走廊 · 第 2 行')
 		await expect(state.filter({ hasText: '第 1 场' })).toHaveCount(0)
-		await expect(risk).toHaveCount(2)
+		const narration = risk.filter({
+			hasText: '旁白在介绍人物，镜头却对着另一个人',
+		})
+		await expect(risk).toHaveCount(3)
+		await expect(narration).toContainText('第 2 场 · 走廊 · 第 5 行')
 		await expect(arrival).toContainText('第 2 场 · 走廊 · 第 3 行')
 		await expect(speech).toContainText('第 2 场 · 走廊 · 第 4 行')
 		await expect(panel.getByTestId('screening-away')).toHaveCount(0)
@@ -138,6 +148,7 @@ shen: ${i ? '钥匙在我这里。' : '门还锁着。'} #0004
 		for (const [clue, index, line, name] of [
 			[exit, 1, '爱丽丝走出了走廊。', 'visible-state'],
 			[arrival, 2, '沈默从楼梯口走来。', 'visible-entrant'],
+			[narration, 4, '他是这层楼的管理员。', 'visible-narration'],
 			[speech, 3, '钥匙在我这里。', 'visible-speaker'],
 		] as const) {
 			await resize(1280, 800)

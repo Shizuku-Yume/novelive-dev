@@ -55,6 +55,7 @@ const problem = obj({
 	subject: str(),
 	visibleNames: opt(arr(text)),
 	entrant: opt(bool()),
+	narration: opt(oneOf(['early', 'other'])),
 	gaze: opt(
 		obj({
 			left: text,

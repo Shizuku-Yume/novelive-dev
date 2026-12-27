@@ -4,9 +4,11 @@ import { join } from 'node:path'
 import { formatVersion, projectFiles } from '@novelive/format/model'
 import { expect, it, onTestFinished } from 'vitest'
 import { createArtDirectTool } from '../../../packages/creator/src/crew/tools/art/direct'
+import { screenDraft } from '../../../packages/creator/src/crew/tools/art/screening'
 import { DirectDelivery } from '../../../packages/creator/src/crew/workflow/plan/dispatch'
 import { directPrompt } from '../../../packages/creator/src/crew/workflow/steps/direct'
 import {
+	type Narration,
 	readVisiblePlan,
 	type VisibleChange,
 	visibleLineKeys,
@@ -31,6 +33,7 @@ const guest = {
 async function fixture(
 	bodies: Record<string, string>,
 	facts: VisibleChange[] = [],
+	narration: Narration[] = [],
 ) {
 	const root = await mkdtemp(join(tmpdir(), 'nl-direct-visible-'))
 	const project = await makeProject(join(root, 'project'), workId, 1)
@@ -69,7 +72,7 @@ async function fixture(
 			origin: 'pipeline',
 			title: role,
 		}).sessionId
-	if (facts.length)
+	if (facts.length || narration.length)
 		project.store.appendSessionEntry({
 			sessionId: session('reviewer'),
 			kind: 'tool',
@@ -83,6 +86,10 @@ async function fixture(
 						ok: true,
 						record: {
 							chapterId,
+							narration: narration.map((fact) => ({
+								...fact,
+								lineKey: keys.get(fact.sceneId)?.[fact.lineId],
+							})),
 							visibleChanges: facts.map((fact) => ({
 								...fact,
 								lineKey: keys.get(fact.sceneId)?.[fact.lineId],
@@ -526,4 +533,88 @@ it('没有真实变化时不接受空泛的演出指令或空理由，保留手�
 	expect(result.isError).not.toBeTruthy()
 	expect(await h.source()).toBe(before)
 	expect((await h.plan()).decisions[0].reason).toContain('水面不在画内')
+})
+
+it('只介绍未到场的人时不让旁人代替，不因缺少素材而要求出图；成片检查使用当前草稿', async () => {
+	const narration = ['aaaa', 'bbbb'].map((lineId) => ({
+		sceneId,
+		lineId,
+		subjects: ['eve'],
+		unseen: ['eve'],
+	}))
+	const h = await fixture(
+		{ [sceneId]: ': 店主有个徒弟。 #aaaa\n: 她年纪虽轻，手艺却好。 #bbbb' },
+		[],
+		narration,
+	)
+	expect(await h.prompt()).toContain(JSON.stringify(narration))
+	const original = await h.source()
+	const wrong = await h.submit({
+		sceneId,
+		directives: [bg, show, { ...show, asset: ben, slot: 'right' }],
+	})
+	expect(wrong.isError).toBe(true)
+	expect(wrong.content[0]).toMatchObject({
+		text: expect.stringContaining('#bbbb'),
+	})
+	expect(await h.source()).toBe(original)
+	const early = await h.submit({
+		sceneId,
+		directives: [bg, { ...show, asset: eve }],
+		newAssets: [guest],
+	})
+	expect(early.content[0]).toMatchObject({
+		text: expect.stringContaining('尚不能入画'),
+	})
+	expect(h.project.store.getAsset(workId, eve)).toBeFalsy()
+	expect(
+		(await h.submit({ sceneId, directives: [bg] })).isError,
+	).not.toBeTruthy()
+	const registry = await h.project.read(
+		projectFiles.assetRegistry({ level: 'work', volumeId, workId }),
+	)
+	const check = (nvs: string) =>
+		screenDraft(
+			{
+				workId,
+				chapterId,
+				paragraphIds: ['p0001'],
+				customMarks: [],
+				speakerNames: { ada: '客人', eve: '客人' },
+				registry,
+				scenes: [{ sceneId, nvs }],
+			},
+			h.project,
+		).findings.filter((f) => f.kind === 'misattributed')
+	const neutral = await h.source()
+	expect(check(neutral)).toEqual([])
+	const draft = neutral.replace(': 店主', `@show ${ada} center\n: 店主`)
+	expect(check(draft)).toMatchObject([
+		{ from: 'aaaa', narration: 'other', subject: '' },
+		{ from: 'bbbb', narration: 'other', subject: '' },
+	])
+	expect(check(draft.replace('手艺却好', '才刚入门'))).toMatchObject([
+		{ from: 'aaaa' },
+	])
+})
+
+it('前场补交改变后场继承的画面时，纯旁白场也要重新核对', async () => {
+	const h = await fixture(
+		{ [sceneId]: ': 门口。 #aaaa', [next]: ': 那位旅人一向独来独往。 #aaaa' },
+		[],
+		[{ sceneId: next, lineId: 'aaaa', subjects: ['ben'] }],
+	)
+	await h.submit(
+		{ sceneId, directives: [{ op: 'hide', atLineId: '' }] },
+		{ sceneId: next, directives: [bg] },
+	)
+	expect(h.direction.remaining).toEqual(new Set([sceneId]))
+	await h.submit({ sceneId, directives: [bg, show] })
+	expect(h.resume().remaining).toEqual(new Set([next]))
+	const repair = await h.submit({
+		sceneId: next,
+		directives: [{ ...show, asset: ben, slot: 'right' }],
+	})
+	expect(repair.isError, JSON.stringify(repair.content)).not.toBeTruthy()
+	expect(h.resume().remaining.size).toBe(0)
 })

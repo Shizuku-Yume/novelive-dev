@@ -1,6 +1,7 @@
 import { formatVersion } from '@novelive/format/model'
 import { expect, it } from 'vitest'
 import {
+	checkNarration,
 	type ScreeningDraft,
 	screeningTimeline,
 } from '../../../packages/creator/src/domain/screening'
@@ -254,4 +255,106 @@ kong: 在。 #0004`,
 	expect(screen(input)).toMatchObject([
 		{ kind: 'solo', lineId: '0002', characterId: 'guest' },
 	])
+})
+
+it('介绍尚未露面的人，不能让同框的另一个人顶替；已经露面的一方可以独处', () => {
+	const sceneId = '31c8e279'
+	const input = draft({
+		[sceneId]: `@show general/coat/neutral left
+@show guest/coat/neutral right
+: 客人在将军家遇见了他。 #ca3b
+: 他比客人年长七岁。 #a8da
+@hide general
+: 客人记下了他的姓名。 #1000
+@show general/coat/neutral left
+: 客人与将军相视而笑。 #1001`,
+	})
+	const narration = ['ca3b', 'a8da', '1000'].map((lineId) => ({
+		sceneId,
+		lineId,
+		subjects: ['guest', 'ma'],
+		unseen: ['ma'],
+	}))
+	expect(
+		checkNarration(
+			screeningTimeline(input).timeline,
+			[
+				...narration,
+				{ sceneId, lineId: '1001', subjects: ['guest', 'general'] },
+			],
+			screeningDepicted(undefined, input),
+		).map((issue) => issue.lineId),
+	).toEqual(['ca3b', 'a8da'])
+})
+it('旁白分清介绍、转述、只闻其声与真正露面，认同一身份而非同名或底层立绘', () => {
+	const sceneId = '11223344'
+	const input = draft({
+		[sceneId]: `@show father/coat/neutral left
+: 旅人在这里遇见了他。 #0001
+@show guest/coat/neutral right
+: 店主的弟子来自远方。 #0002
+: 比这位旅人年轻许多。 #0003
+@hide father
+@hide guest
+: 这才看清对面的人。 #0004
+@cg cg-bar
+: 他吃饭时仍抱着行李。 #0005
+@fg cg-army
+: 那人肩头落满雪。 #0006
+@fg none
+@cg none
+@show reinforcement/coat/neutral left
+@show guest/coat/neutral right
+: 二人同岁。 #0007
+@zoom 1.2 right
+: 他是旅人的师父。 #0008
+@move left right
+@move right left
+: 白发的师父。 #0009`,
+		'55667788': `@camera reset
+: 旅人问起门外的那一位。 #0002
+ma as 师父: 那天他裹着头巾来的。 #0003
+: 门外传来熟悉的嗓音。 #0004
+: 若是他来了就好了。 #0005
+: 那晚他们曾在床边低声说话。 #0006
+@show man/coat/neutral center
+: 门槛下露出一张脸。 #0007`,
+	})
+	input.speakerNames.father = input.speakerNames.guest
+	const facts = [
+		{ sceneId, lineId: '0001', subjects: ['guest', 'kong'], unseen: ['kong'] },
+		...['0002', '0003'].map((lineId) => ({
+			sceneId,
+			lineId,
+			subjects: ['ma'],
+			unseen: ['ma'],
+		})),
+		...['0004', '0005', '0006'].map((lineId) => ({
+			sceneId,
+			lineId,
+			subjects: ['kong'],
+		})),
+		{ sceneId, lineId: '0007', subjects: ['ma', 'guest'] },
+		{ sceneId, lineId: '0008', subjects: ['ma'] },
+		{ sceneId, lineId: '0009', subjects: ['ma'] },
+		{ sceneId: '55667788', lineId: '0007', subjects: ['man'] },
+	]
+	const check = () =>
+		checkNarration(
+			screeningTimeline(input).timeline,
+			facts,
+			screeningDepicted(undefined, input),
+		)
+	expect(check().map((f) => [f.sceneId, f.lineId, f.reason])).toEqual(
+		['0001', '0002', '0003', '0006', '0008'].map((id) => [
+			sceneId,
+			id,
+			'other',
+		]),
+	)
+	input.scenes[0].nvs = input.scenes[0].nvs.replace(
+		'@show father/coat/neutral left',
+		'@cg cg-bar',
+	)
+	expect(check()[0]).toMatchObject({ lineId: '0001', reason: 'early' })
 })

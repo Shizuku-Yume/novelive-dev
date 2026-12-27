@@ -9,6 +9,7 @@ import { contentRevision } from '../project'
 import type { ScreeningDraft } from './gaze'
 
 export { gazeExchanges, type ScreeningDraft } from './gaze'
+export { checkNarration, type Narration } from './narration'
 export { checkPresence, screeningDepicted, visibleCast } from './presence'
 export { provesDecision, stateFindings } from './state'
 export {

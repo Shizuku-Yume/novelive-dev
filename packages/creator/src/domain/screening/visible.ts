@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { parseScript, type Scene } from '@novelive/format/script'
 import { contentRevision, type DomainProject } from '../project'
+import type { Narration } from './narration'
 
 export interface VisibleChange {
 	sceneId: string
@@ -57,6 +58,7 @@ export function readVisiblePlan(
 	scenes: readonly { sceneId: string; nvs: string }[],
 ) {
 	const changes: VisibleChange[] = []
+	const narration: Narration[] = []
 	const decisions: VisibleDecision[] = []
 	const offscreen: VoiceOff[] = []
 	const directed = new Map<string, SceneReceipt>()
@@ -75,13 +77,29 @@ export function readVisiblePlan(
 			AND json_extract(e.content_json,'$.message.details.record.chapterId')=?)
 			OR (s.role='director' AND json_extract(e.content_json,'$.message.toolName')='art_direct'))
 		ORDER BY e.rowid`)
-	let reviewed: (VisibleChange & { lineKey: string })[] = []
+	type Fact = VisibleChange & { lineKey: string }
+	let byScene = new Map<string, Fact[]>()
+	let focus: (Narration & { lineKey: string })[] = []
 	for (const row of receipts.iterate(workId, chapterId, chapterId, chapterId)) {
 		const details = JSON.parse(String(row.details))
 		if (row.role === 'reviewer') {
-			const facts = details.record.visibleChanges ?? []
-			if (!isDeepStrictEqual(reviewed, facts)) directed.clear()
-			reviewed = facts
+			const facts: Fact[] = details.record.visibleChanges ?? []
+			const next = Map.groupBy(facts, (fact) => fact.sceneId)
+			// 复审可能只改一句；别让另一场已确认的画外音或留白重新变成问题。
+			for (const [id, scene] of directed) {
+				const previous = byScene.get(id)
+				const current = next.get(id)
+				if (isDeepStrictEqual(previous, current)) continue
+				const changed = (lineId: string) =>
+					!isDeepStrictEqual(
+						previous?.find((item) => item.lineId === lineId),
+						current?.find((item) => item.lineId === lineId),
+					)
+				scene.decisions = scene.decisions?.filter((d) => !changed(d.lineId))
+				scene.offscreen = scene.offscreen?.filter((v) => !changed(v.lineId))
+			}
+			byScene = next
+			focus = details.record.narration ?? []
 			continue
 		}
 		for (const scene of (details.scenes ?? []) as SceneReceipt[]) {
@@ -92,12 +110,15 @@ export function readVisiblePlan(
 				for (const { sceneId } of scene.reopen) directed.delete(sceneId)
 		}
 	}
-	const byScene = Map.groupBy(reviewed, (fact) => fact.sceneId)
+	const subjects = Map.groupBy(focus, (fact) => fact.sceneId)
 	for (const { sceneId, nvs } of scenes) {
 		const scene = directed.get(sceneId)
 		const facts = byScene.get(sceneId)
-		if (!facts && !scene?.lineKeys) continue
+		const descriptions = subjects.get(sceneId)
+		if (!facts && !descriptions && !scene?.lineKeys) continue
 		const keys = visibleLineKeys(nvs)
+		for (const { lineKey, ...fact } of descriptions ?? [])
+			if (lineKey && keys[fact.lineId] === lineKey) narration.push(fact)
 		const current = new Set<string>()
 		for (const { lineKey, ...fact } of facts ?? []) {
 			if (!lineKey || keys[fact.lineId] !== lineKey) continue
@@ -116,5 +137,5 @@ export function readVisiblePlan(
 				offscreen.push({ ...voice, sceneId })
 		}
 	}
-	return { changes, decisions, offscreen }
+	return { changes, decisions, offscreen, narration }
 }

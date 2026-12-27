@@ -3,7 +3,9 @@ import type { StageState } from '@novelive/format/playback'
 import type { Scene } from '@novelive/format/script'
 import type { AssetRegistryEntry } from '../../../domain/assets'
 import {
+	checkNarration,
 	checkPresence,
+	type Narration,
 	provesDecision,
 	type VisibleChange,
 	type VisibleDecision,
@@ -114,6 +116,7 @@ export function allocateShots<
 }
 
 export interface ChapterShots {
+	narration: Narration[]
 	changes: VisibleChange[]
 	decisions: VisibleDecision[]
 	offscreen: VoiceOff[]
@@ -135,6 +138,7 @@ export function verifyFollowing(
 	if (!remaining) return
 	const affected = new Set<string>()
 	const changes = Map.groupBy(plan.changes, (c) => c.sceneId)
+	const narration = Map.groupBy(plan.narration, (n) => n.sceneId)
 	let last = index
 	for (let i = index + 1; i < chapter.scenes.length; i++) {
 		const { sceneId, parsed } = chapter.scenes[i]
@@ -142,6 +146,7 @@ export function verifyFollowing(
 			remaining.has(sceneId) ||
 			!(
 				changes.has(sceneId) ||
+				narration.has(sceneId) ||
 				parsed[0]?.lines.some((l) => l.type === 'text' && l.speaker)
 			)
 		)
@@ -181,6 +186,7 @@ export function verifyFollowing(
 					offscreen: offscreen.get(sceneId),
 				},
 				depicted,
+				narration.get(sceneId),
 			)
 		} catch (error) {
 			if (!(error instanceof ShotError)) throw error
@@ -197,6 +203,7 @@ export function verifyShots(
 	changes: readonly VisibleChange[],
 	{ decisions = [], offscreen = [] }: ScenePlan,
 	depicted: (id: string) => readonly string[] | undefined,
+	narration: readonly Narration[] = [],
 ) {
 	if (!selection) throw new Error('本场缺少正文句编号，无法核对演出。')
 	// 只需要上一场最后一拍来验证跨场衔接，避免每场重复检查此前全章。
@@ -288,6 +295,17 @@ export function verifyShots(
 				errors.add(
 					`#${lineId} 请让 ${entrant} 在登场当句首次入画，或明确标为 offscreen。`,
 				)
+	}
+	for (const { lineId, reason, subjects, visible } of checkNarration(
+		rows,
+		narration,
+		depicted,
+	)) {
+		errors.add(
+			reason === 'early'
+				? `#${lineId} 旁白介绍的对象尚不能入画，请移除提前出现的人物，用已有空景承接。`
+				: `#${lineId} 旁白在介绍 ${subjects.join('、')}，镜头却指向 ${visible.join('、')}。请用本人、能认出本人的合景或已有空景，不要为介绍安排进场或新画。`,
+		)
 	}
 	const firstSeen = new Map<string, StageState>()
 	for (const item of checkPresence(rows, {

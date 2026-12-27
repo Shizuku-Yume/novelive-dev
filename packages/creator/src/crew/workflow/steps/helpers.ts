@@ -594,7 +594,7 @@ export async function computeWorkflowStepHash(
 				}))
 				baseParts.dialogueHash = hashUtf8(JSON.stringify(nonActionContent))
 				// 交接变化需要重新编排；导演自己的回执不能使同轮续交失效。
-				const { changes } = readVisiblePlan(
+				const { changes, narration } = readVisiblePlan(
 					project,
 					workId,
 					chapterId,
@@ -604,6 +604,7 @@ export async function computeWorkflowStepHash(
 					})),
 				)
 				if (changes.length) baseParts.visibleChanges = changes
+				if (narration.length) baseParts.narration = narration
 			} catch {
 				baseParts.dialogueHash = null
 			}

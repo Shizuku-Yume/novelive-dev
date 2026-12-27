@@ -8,6 +8,7 @@ import { createAllCrewTools } from '../../../packages/creator/src/crew'
 import { DomainProject } from '../../../packages/creator/src/domain/project'
 import {
 	checkPresence,
+	type Narration,
 	readVisiblePlan,
 	type VisibleChange,
 	visibleLineKeys,
@@ -95,7 +96,10 @@ it('重开按场和原句读取审稿、分镜补交；换人或改字局部失�
 		}).sessionId
 	const reviewer = session('reviewer')
 	const director = session('director')
-	async function review(visibleChanges: VisibleChange[]) {
+	async function review(
+		visibleChanges: VisibleChange[],
+		narration: Narration[] = [],
+	) {
 		const submit = createAllCrewTools({
 			...ref,
 			project,
@@ -109,6 +113,7 @@ it('重开按场和原句读取审稿、分镜补交；换人或改字局部失�
 			summary: '核对完毕。',
 			issues: [],
 			visibleChanges,
+			narration,
 		})
 		await persistAgentMessage(project, reviewer, {
 			role: 'toolResult',
@@ -156,7 +161,21 @@ it('重开按场和原句读取审稿、分镜补交；换人或改字局部失�
 			source: nvs,
 		})
 		const before = await draft(project)
-		expect((await review([first, second])).details).toMatchObject({ ok: true })
+		const focus = {
+			sceneId: second.sceneId,
+			lineId: 'aaaa',
+			subjects: ['guest', 'companion'],
+		}
+		const facts = [first, second]
+		expect((await review(facts, [focus])).details).toMatchObject({ ok: true })
+		for (const invalid of [
+			[focus, focus],
+			[{ ...focus, lineId: 'bbbb' }],
+			[{ ...focus, subjects: ['invented'] }],
+			[{ ...focus, unseen: ['invented'] }],
+		])
+			expect((await review(facts, invalid)).isError).toBe(true)
+		expect((await plan()).narration).toEqual([focus])
 		expect(await draft(project)).toEqual(before)
 		const lineKeys = visibleLineKeys(nvs)
 		const voice = { lineId: 'bbbb', characterId: 'guest' }
@@ -180,7 +199,7 @@ it('重开按场和原句读取审稿、分镜补交；换人或改字局部失�
 			{ sceneId, errorMessage: '本场未写入。' },
 		])
 		// 复审没有改变交接，导演步骤会复用上次的成果。
-		expect((await review([first, second])).details).toMatchObject({ ok: true })
+		expect((await review(facts, [focus])).details).toMatchObject({ ok: true })
 		expect((await review([first, first])).isError).toBe(true)
 		project.close()
 		project = await DomainProject.open(root)
@@ -219,6 +238,7 @@ it('重开按场和原句读取审稿、分镜补交；换人或改字局部失�
 			},
 		])
 		expect(reopened).toEqual({
+			narration: [focus],
 			changes: [first, second],
 			decisions: [
 				{ sceneId, ...text },
@@ -243,12 +263,30 @@ it('重开按场和原句读取审稿、分镜补交；换人或改字局部失�
 				.replace('推门进来', '已经离开'),
 		})
 		expect(await plan()).toEqual({
+			narration: [],
 			changes: [first],
 			decisions: [{ sceneId, ...text }],
 			offscreen: [],
 		})
-		await review([{ ...first, change: '雨停了。' }])
-		expect((await plan()).decisions).toEqual([])
+		await saveSceneScript(project, {
+			ref,
+			sceneId: second.sceneId,
+			source: nvs,
+		})
+		expect((await plan()).narration).toEqual([focus])
+		await review(facts)
+		expect((await plan()).narration).toEqual([])
+		const revised = { ...first, change: '雨停了。' }
+		await review([revised, second])
+		expect(await plan()).toMatchObject({
+			decisions: [{ sceneId: second.sceneId, ...enter }],
+			offscreen: [{ sceneId: second.sceneId, ...voice }],
+		})
+		await review([revised])
+		expect(await plan()).toMatchObject({
+			decisions: [],
+			offscreen: [{ sceneId: second.sceneId, ...voice }],
+		})
 		await review([])
 		expect((await plan()).changes).toEqual([])
 	} finally {
