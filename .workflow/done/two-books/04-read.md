@@ -7,9 +7,10 @@
 **Files:** .workflow/specs/two-books.md
 **Read first:** .workflow/specs/two-books.md，.workflow/standards.md
 **Check:** `pnpm test tests/unit/player-stage.test.ts` → 专项通过 (on base: passes)
+**Base commit:** 3b7f43a36f1b1162a453f82d89d3b7f57970b934
 
-- [ ] 两名未参制的评审分开回答是否继续、最出戏和最好看的时刻。合并重复项，给出按影响和频率排序的十项实证问题与修正顺序。
-- [ ] 留存可复核的本地计量和界面证据，明确证明范围和未完成部分。
+- [x] 两名未参制的评审分开回答是否继续、最出戏和最好看的时刻。合并重复项，给出按影响和频率排序的十项实证问题与修正顺序。
+- [x] 留存可复核的本地计量和界面证据，明确证明范围和未完成部分。
 
 ## Progress
 
@@ -53,3 +54,9 @@
 - 发布后编剧仍显示「出错」已核实：同一章试写依次出错、成功，正式写稿也成功；三项门禁均解决，但摘要会把历史错误排在最新成功前。两本目录都只有一章，主确认按钮可见，旁边仍有批量、合并、拆分与整理操作；没观察到因此无法继续。首笔供应商错误的原始消息被当时的计量工具丢弃，不能断言参数不兼容。
 
 - Check before: 88469bc2c，`.workflow/evidence/two-books/baseline.log`，六个文件 46 项。
+- Check after: `pnpm test tests/unit/player-stage.test.ts` 通过。
+- Review: pass (base 3b7f43a36f1b1162a453f82d89d3b7f57970b934, reviewer oracle)
+
+## Findings
+
+两名读者从开头同序看到两篇末句。原位 28 处、十类、总分 68。逐读者原始意见和独立帧在本地 reader-story 和 reader-visual；评分为合并基线，不追造逐人独立打分表。

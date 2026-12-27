@@ -7,9 +7,10 @@
 **Files:** .workflow/specs/two-books.md
 **Read first:** .workflow/specs/two-books.md，.workflow/standards.md
 **Check:** `pnpm test tests/unit/v8/expression-planning.test.ts` → 专项通过 (on base: passes)
+**Base commit:** 3b7f43a36f1b1162a453f82d89d3b7f57970b934
 
-- [ ] 最多一位主要角色、同造型同机位。原站姿对照两种情境手势，记录身份、一致性、额外请求与采用率；未净胜不扩展，不复制为近似角色。
-- [ ] 留存可复核的本地计量和界面证据，明确证明范围和未完成部分。
+- [x] 最多一位主要角色、同造型同机位。原站姿对照两种情境手势，记录身份、一致性、额外请求与采用率；未净胜不扩展，不复制为近似角色。
+- [x] 留存可复核的本地计量和界面证据，明确证明范围和未完成部分。
 
 ## Progress
 
@@ -18,3 +19,9 @@
 - 两部制作已用 23 张，原账本封存。新一轮单独 40 张硬上限，先给此对照两张，不为误差自动重试；若现有立绘不适合局部改姿，保留原版。
 
 - Check before: 88469bc2c，`.workflow/evidence/two-books/baseline.log`，六个文件 46 项。
+- Check after: `pnpm test tests/unit/v8/expression-planning.test.ts` 通过。
+- Review: pass (base 3b7f43a36f1b1162a453f82d89d3b7f57970b934, reviewer oracle)
+
+## Findings
+
+本地 acting/pairs/p1–p3 的次序各自打乱。怀表 B 明确胜，抽臂 A 小胜（单独不能交代原先的挽臂），静止对照平；两张新增图均采用，未见身份、服装、手指、表链或轮廓漂移。原动作外不改；将接触的前因交给 07。

@@ -8,10 +8,9 @@
 **Read first:** .workflow/specs/two-books.md，.workflow/standards.md
 **Check:** `pnpm test tests/unit/v8/k8-usage.test.ts` → 专项通过 (on base: passes)
 **Base commit:** 7935ac2bbf4f81635c39cf6c5caf8d5ccebf28b4
-**Status:** active
 
-- [ ] 共用持久化额度；生成和编辑在发出前预占，不重复发送未明结果，任何密钥和连接都不出现在报告。
-- [ ] 留存可复核的本地计量和界面证据，明确证明范围和未完成部分。
+- [x] 共用持久化额度；生成和编辑在发出前预占，不重复发送未明结果，任何密钥和连接都不出现在报告。
+- [x] 留存可复核的本地计量和界面证据，明确证明范围和未完成部分。
 
 ## Progress
 
@@ -20,3 +19,9 @@
 - 计时口径：阶段耗时按实际工作流执行起止和章步骤完成时间，不含等待人工确认。样片按请求耗时，含首笔拒绝，不含界面操作。请求数按实际发送时所处阶段计，含制片通报；并行请求不相加为用户等待时间。证据见本地 `times.json`、`requests.json`、`observation.json`。
 
 - Check before: 88469bc2c，`.workflow/evidence/two-books/baseline.log`，六个文件 46 项。
+- Check after: `pnpm test tests/unit/v8/k8-usage.test.ts` 通过。
+- Review: pass (base 7935ac2bbf4f81635c39cf6c5caf8d5ccebf28b4, reviewer oracle)
+
+## Findings
+
+首轮 97 个文本请求、23 个图片请求，均能在持久化账本核对，未知 0；服务端首次 400 的原文被中转吞掉，不能追认具体原因。按预占时刻记数，独立回执不含出站先后时间戳，不能回推排队时间。原始核算见 two-books/observation.json 与 times.json。新一轮另立账本，40 张硬上限。
