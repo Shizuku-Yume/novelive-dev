@@ -109,6 +109,8 @@ const characterFields = {
 					name: opt(str()),
 					description: str(),
 					fromChapter: opt(entityId),
+					/** 只在特定事件中出现，不画常态立绘。 */
+					eventOnly: opt(bool()),
 				},
 				open,
 			),

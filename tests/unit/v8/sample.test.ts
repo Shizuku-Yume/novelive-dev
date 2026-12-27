@@ -570,8 +570,21 @@ it('取消保留在途回图，单项失败可补画，断线未知不重发；�
 				{ id: 'lin', name: '林凛', aliases: ['阿凛'], status: 'confirmed' },
 			],
 		})
+		await project.write(projectFiles.character(scope, 'patient'), {
+			formatVersion: 1,
+			entries: [
+				{
+					id: 'patient',
+					name: '病人',
+					aliases: [],
+					status: 'confirmed',
+					costumes: [{ id: 'wrap', description: '旧毯', eventOnly: true }],
+				},
+			],
+		})
 		const afterText =
 			script.replace('lin as', 'visitor as') +
+			'\npatient as 病人: 是谁？ #ffff' +
 			'\nmei as 梅: 是。 #cccc\nli as 李: 真的？ #dddd\nvisitor as 阿凛: 嗯。 #eeee'
 		const run = () =>
 			runSample(
@@ -714,7 +727,10 @@ it('取消保留在途回图，单项失败可补画，断线未知不重发；�
 					status: 'confirmed',
 					major: true,
 					firstSeenChapter: chapterId,
-					costumes: [{ id: 'coat', description: '新外衣' }],
+					costumes: [
+						{ id: 'coat', description: '新外衣' },
+						{ id: 'wrap', description: '裹被', eventOnly: true },
+					],
 				},
 			],
 		})
