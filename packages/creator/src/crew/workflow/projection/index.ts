@@ -128,7 +128,7 @@ export async function executeProjected(
 							? 'failed'
 							: 'completed'
 		sessionId = result.session?.sessionId ?? sessionId
-		save(status, result.haltOutcome?.detail)
+		save(status, result.haltOutcome?.detail ?? result.detail)
 		return result
 	} catch (error) {
 		save(

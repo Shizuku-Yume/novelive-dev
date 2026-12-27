@@ -18,7 +18,7 @@ import {
 	unverifiedImageRequests,
 } from '../../../domain/execution'
 import { adaptationChapters } from '../../../domain/outline'
-import { DomainProjectError } from '../../../domain/project'
+import { type ChapterRecord, DomainProjectError } from '../../../domain/project'
 import {
 	currentPublicationId,
 	publishChapter,
@@ -392,6 +392,60 @@ export async function executeAssetBatch(
 	})
 }
 
+async function publishAfterPainting(
+	ctx: StepExecutionContext,
+	chapter: ChapterRecord,
+	revision: number,
+	signal?: AbortSignal,
+) {
+	const result = await publishChapter(
+		ctx.project,
+		chapter,
+		'asset',
+		revision,
+		signal,
+	)
+	if (result.changed)
+		ctx.emit({
+			type: 'chapter_published',
+			workId: chapter.workId,
+			chapterId: chapter.chapterId,
+			seq: chapter.seq,
+			publication: result.publication,
+		})
+	return result
+}
+
+// 后面的章画好了共用素材，只更新仍对应当前稿的占位发布。未发稿、改稿和待确认的章走自己的流程。
+async function refreshSharedPictures(
+	ctx: StepExecutionContext,
+	chapter: ChapterRecord,
+	approved: string[],
+	signal?: AbortSignal,
+) {
+	if (!approved.length) return
+	const { project } = ctx
+	const { workId, chapterId } = chapter
+	const targets = project.database
+		.prepare(`SELECT DISTINCT c.chapter_id, c.revision FROM chapter_asset_ref r
+			JOIN chapter c USING(work_id,chapter_id)
+			JOIN chapter_publication p ON p.publication_id=c.publication_id
+			WHERE r.work_id=? AND r.chapter_id<>? AND r.asset_id IN (SELECT value FROM json_each(?))
+			AND c.published=1 AND c.participates_in_adaptation=1 AND c.status IN ('published','needs_attention')
+			AND p.chapter_revision=c.revision AND r.chapter_revision=c.revision
+			AND r.asset_id IN (SELECT value FROM json_each(p.placeholder_ids))
+			AND NOT EXISTS (SELECT 1 FROM crew_item i WHERE i.work_id=c.work_id
+				AND i.chapter_id=c.chapter_id AND i.source_kind='review_recovery' AND i.status IN ('open','in_progress'))
+			AND NOT EXISTS (SELECT 1 FROM workflow_gate g WHERE g.work_id=c.work_id
+				AND g.scope_id=c.chapter_id AND g.status='waiting')`)
+		.all(workId, chapterId, JSON.stringify(approved))
+	for (const target of targets) {
+		const previous = project.store.getChapter(workId, String(target.chapter_id))
+		if (previous)
+			await publishAfterPainting(ctx, previous, Number(target.revision), signal)
+	}
+}
+
 // 每次领单只运行一个目标；不从章序重启制作，也不重试结果不明的调用。
 export async function runSingleAsset(
 	ctx: StepExecutionContext,
@@ -484,24 +538,9 @@ export async function runSingleAsset(
 			chapterId === input.chapterId
 				? Number(input.inputChapterRevision)
 				: chapter.revision
-		const result = await publishChapter(
-			project,
-			chapter,
-			'asset',
-			revision,
-			signal,
-		)
+		const result = await publishAfterPainting(ctx, chapter, revision, signal)
 		if (result.publication.missingRefs.length) missingRequired = true
-		if (result.changed) {
-			gate = reviewPublication(chapterId) ?? gate
-			ctx.emit({
-				type: 'chapter_published',
-				workId,
-				chapterId,
-				seq: chapter.seq,
-				publication: result.publication,
-			})
-		}
+		if (result.changed) gate = reviewPublication(chapterId) ?? gate
 	}
 	if (gate) return gate
 	// 单图只交付本目标。门禁、尚未发布的章和其余制作需求独立于这张图。
@@ -792,6 +831,8 @@ export const paintStepExecutor: StepExecutor = {
 					ran: true,
 				}
 			}
+
+			await refreshSharedPictures(ctx, chapter, batch.approvedAssetIds, signal)
 
 			if (batch.unsupportedAssetIds.length > 0) {
 				const detail = `章节「${chapter.title}」存在当前出图模型不支持的资产：${batch.unsupportedAssetIds.map((id) => workAssetLabel(ctx.project, workId, id)).join('、')}。`

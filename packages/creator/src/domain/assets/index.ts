@@ -76,5 +76,6 @@ export {
 	convertToStandardWebp,
 	DomainAssetError,
 	type DomainAssetErrorCode,
+	generatePlaceholderWebp,
 	type WebpConversionResult,
 } from './webp'

@@ -191,7 +191,7 @@ export interface CrewWorkflowSchedulerOptions {
 	) => Promise<AssetPoolInspectVerdict>
 	stepExecutors?: readonly StepExecutor[]
 	onRework?: (batch: import('../../../contract/rework').Batch) => void
-	onEvent?: (event: SchedulerEvent) => void
+	onEvent?: (event: SchedulerEvent, localOnly?: boolean) => void
 }
 
 export interface StepRunRoleTurnInput {
@@ -269,6 +269,7 @@ export interface StepExecutionContext {
 	productionTaskId?: string
 	appliedReview?: AppliedReview
 	reuseReviewedWrite?: boolean
+	publicationRetry?: { only?: boolean }
 	project: DomainProject
 	runtime: RoleSessionRuntime
 	assetPool: ConcurrentAssetPool

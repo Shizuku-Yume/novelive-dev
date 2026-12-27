@@ -21,6 +21,7 @@ import {
 import type { Publication } from '../../contract/publication'
 import {
 	contentRefForBytes,
+	generatePlaceholderWebp,
 	plannedAssetName,
 	resolveInheritedAssetRegistry,
 	workAssetLabel,
@@ -154,6 +155,59 @@ function projection(
 		)
 }
 type Policy = 'inspect' | 'production' | 'text' | 'draft' | 'asset'
+
+// 导演登记的待绘图还不在素材文件里。只给发布快照补图，不动原图、候选和绘制任务。
+function pendingPictures(
+	db: DatabaseSync,
+	workId: string,
+	registry: AssetRegistry,
+	policy: Policy,
+	previous?: Publication,
+) {
+	const entries = new Map(registry.entries.map((entry) => [entry.id, entry]))
+	const pending = new Set<string>()
+	if (policy !== 'production' && !previous?.placeholderIds.length)
+		return { entries, pending }
+	// 已经交给创作者处理的失败、审核和未决请求不能用自动占位绕过。
+	const rows = db
+		.prepare(`SELECT asset_id,kind,file_path FROM asset a
+			WHERE work_id=? AND status='pending' AND current_content_json IS NULL
+			AND kind IN ('character','expression','location','variant','cg')
+			AND NOT EXISTS (SELECT 1 FROM asset_attempt t WHERE t.work_id=a.work_id
+				AND t.asset_id=a.asset_id AND t.status<>'superseded')`)
+		.all(workId)
+	for (const row of rows) {
+		const id = String(row.asset_id)
+		if (policy !== 'production' && !previous?.placeholderIds.includes(id))
+			continue
+		const entry = entries.get(id)
+		if (entry && (entry.status !== 'pending' || entry.type !== row.kind))
+			continue
+		if (!entry)
+			entries.set(id, {
+				id,
+				type: row.kind as FrozenAsset['type'],
+				path: String(row.file_path),
+				status: 'pending',
+				aliases: [],
+			})
+		pending.add(id)
+	}
+	return { entries, pending }
+}
+
+const placeholderImages = new Map<'character' | 'location', Buffer>()
+async function placeholderBytes(type: FrozenAsset['type']) {
+	const kind =
+		type === 'character' || type === 'expression' ? 'character' : 'location'
+	let bytes = placeholderImages.get(kind)
+	if (!bytes) {
+		bytes = await generatePlaceholderWebp(kind)
+		placeholderImages.set(kind, bytes)
+	}
+	return bytes
+}
+
 export type PublishedChapter = Publication & { publicationId: string }
 type PublishResult =
 	| { changed: false; publication: Publication; problem?: string }
@@ -239,18 +293,29 @@ export async function publishChapter(
 					.all(workId)
 					.map((x) => String(x.asset_id)),
 			)
+			const { entries, pending } = pendingPictures(
+				db,
+				workId,
+				registry,
+				policy,
+				old,
+			)
+			for (const id of pending)
+				if (entries.get(id)?.type === 'cg') undrawn.add(id)
 			const held: Use[] = []
 			const scenes = parsed.scenes.map((scene, i) => ({
 				...scene,
 				lines: scene.lines.filter((line) => {
 					if (line.type !== 'action') return true
 					const assetId = String(line.args.asset)
-					if (line.name === 'fg') return !skipped.has(assetId)
-					if (line.name !== 'cg' || !undrawn.has(assetId)) return true
+					if (line.name === 'fg') {
+						if (skipped.has(assetId)) return false
+						if (!pending.has(assetId)) return true
+					} else if (line.name !== 'cg' || !undrawn.has(assetId)) return true
 					held.push({
 						assetId,
 						sceneId: chapter.sceneIds[i],
-						usage: 'cg',
+						usage: line.name,
 						required: false,
 					})
 					return false
@@ -302,7 +367,7 @@ export async function publishChapter(
 				musicIds: new Set(catalogue.map((track) => track.id)),
 				paragraphIds: chapter.paragraphIds,
 				sceneIds: chapter.sceneIds,
-				assets: registry.entries,
+				assets: pending.size ? [...entries.values()] : registry.entries,
 				speakers,
 				customMarks: marks,
 			})
@@ -334,13 +399,34 @@ export async function publishChapter(
 						),
 					)
 				: scenes.flatMap((scene, i) => sceneRefs(scene, chapter.sceneIds[i]))
-			const entries = new Map(registry.entries.map((e) => [e.id, e]))
 			const files = new Map<string, Uint8Array>()
 			const assets: FrozenAsset[] = []
-			const placeholderIds = [...new Set(held.map((use) => use.assetId))]
+			const placeholders = new Set(held.map((use) => use.assetId))
 			for (const assetId of new Set(uses.map((u) => u.assetId))) {
 				const entry = entries.get(assetId)
 				const asset = project.store.getAsset(workId, assetId)
+				if (entry && pending.has(assetId)) {
+					if (policy === 'inspect') {
+						const frozen = current?.assets.find((a) => a.id === assetId)
+						if (!frozen || !(await project.exists(frozen.path)))
+							missing.add(assetId)
+						continue
+					}
+					const bytes = await placeholderBytes(entry.type)
+					const { contentId } = contentRefForBytes(entry.path, bytes)
+					const path = `volumes/${volumeId}/works/${workId}/published/${contentId}.webp`
+					if (!files.has(path) && !(await project.exists(path)))
+						files.set(path, bytes)
+					placeholders.add(assetId)
+					assets.push({
+						...entry,
+						status: 'placeholder',
+						path,
+						contentId,
+						revision: asset?.revision ?? 0,
+					})
+					continue
+				}
 				const marker = db
 					.prepare(
 						'SELECT placeholder_ref FROM asset WHERE work_id=? AND asset_id=?',
@@ -376,7 +462,7 @@ export async function publishChapter(
 					missing.add(assetId)
 					continue
 				}
-				if (placeholder) placeholderIds.push(assetId)
+				if (placeholder) placeholders.add(assetId)
 				const path = `volumes/${volumeId}/works/${workId}/published/${contentId}.webp`
 				if (policy !== 'inspect' && !(await project.exists(path)))
 					files.set(path, bytes)
@@ -417,6 +503,7 @@ export async function publishChapter(
 				const frozen = textOnly && isDeepStrictEqual(assets, current?.assets)
 				if (hasDownstream(db, ref, frozen ? [] : assets)) return unchanged()
 			}
+			const placeholderIds = [...placeholders]
 			const scene: FrozenChapter = {
 				...(music.length ? { music } : {}),
 				chapter,
@@ -429,6 +516,7 @@ export async function publishChapter(
 				current &&
 				old?.chapterRevision === revision &&
 				isDeepStrictEqual(scene, current.scene) &&
+				isDeepStrictEqual(placeholderIds, old.placeholderIds) &&
 				isDeepStrictEqual(assets, current.assets)
 			)
 				return unchanged()

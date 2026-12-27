@@ -3,7 +3,6 @@ import type { FailureBinding, Publication } from '../../contract'
 import {
 	createContentPolicyProposal,
 	extractTextFromAssistantMessage,
-	generatePlaceholderWebp,
 	toPlaceholderKind,
 } from '../../crew'
 import {
@@ -12,6 +11,7 @@ import {
 	type DomainProject,
 	DomainProjectError,
 	failureTarget,
+	generatePlaceholderWebp,
 	getAssetCandidate,
 	getAttempt,
 	replaceAssetWithLocalUpload,

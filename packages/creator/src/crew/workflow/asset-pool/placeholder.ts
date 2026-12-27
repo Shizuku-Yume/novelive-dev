@@ -1,13 +1,11 @@
 import type { UiCardField } from '../../../agent-runtime'
 import {
+	generatePlaceholderWebp,
 	requireCurrentAttempt,
 	writeAssetPlaceholder,
 } from '../../../domain/assets'
 import type { DomainProject, SessionRecord } from '../../../domain/project'
-import {
-	findOrCreateProducerSession,
-	generatePlaceholderWebp,
-} from '../../tools'
+import { findOrCreateProducerSession } from '../../tools'
 import { writePainterCard } from './cards'
 import {
 	sanitizeChineseFeedback,

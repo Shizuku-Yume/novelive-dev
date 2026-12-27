@@ -350,9 +350,10 @@ export class CrewAppRuntime {
 					type: 'crew.reworkChanged',
 					payload: batch,
 				}),
-			onEvent: (event) => {
+			onEvent: (event, localOnly) => {
 				this.schedulerEvents.handleEvent(event)
-				this.producerVoice.handle(this.runtimes.get(event.workId), event)
+				if (!localOnly)
+					this.producerVoice.handle(this.runtimes.get(event.workId), event)
 				this.emitItemDeltas()
 			},
 		})

@@ -387,6 +387,12 @@ export class CrewWorkflowScheduler {
 				? activeReviewRecovery(project, workId, task.taskId)
 				: undefined
 		if (recovery) stepCtx.appliedReview = appliedReview(project, recovery)
+		// 仅从原稿续发时照常发界面事件，但不另请制片调用模型播报。
+		if (
+			!recovery &&
+			(!task || task.kind === 'production' || task.kind === 'repair')
+		)
+			stepCtx.publicationRetry = {}
 
 		try {
 			if (task?.kind === 'return' || task?.kind === 'visual') {
@@ -668,18 +674,24 @@ export class CrewWorkflowScheduler {
 				const detail =
 					problems.join('') ||
 					'章节已做完并可以试玩，还有几张图暂用占位图，等你处理。'
-				this.emit({ type: 'work_needs_attention', workId, detail })
+				this.emit(
+					{ type: 'work_needs_attention', workId, detail },
+					stepCtx.publicationRetry?.only,
+				)
 				return {
 					status: 'needs_attention',
 					detail,
 					...(unfinished ? {} : { disposition: 'awaiting_assets' as const }),
 				}
 			}
-			this.emit({
-				type: 'work_completed',
-				workId,
-				needsAttention: false,
-			})
+			this.emit(
+				{
+					type: 'work_completed',
+					workId,
+					needsAttention: false,
+				},
+				stepCtx.publicationRetry?.only,
+			)
 			return { status: 'done' }
 		} catch (error) {
 			return handleWorkRunFailure({
@@ -796,6 +808,26 @@ export class CrewWorkflowScheduler {
 				volumeId,
 				chapterId,
 			})
+			// 只卡在发布、原稿和流程都没动：不要因为后续章节改变了上下文又从编剧开始。
+			if (
+				!finished.length &&
+				ctx.publicationRetry &&
+				!plan.stepMap.chapter_paint.enabled &&
+				chapter.status === 'needs_attention' &&
+				ctx.project.database
+					.prepare(`SELECT 1 FROM workflow_step_state s JOIN work w USING(work_id)
+						WHERE work_id=? AND scope_id=? AND step_id='chapter_publish' AND s.status='failed'
+						AND input_revision=? AND plan_revision=? AND settings_revision=w.revision`)
+					.get(workId, chapterId, chapter.revision, plan.planRevision)
+			) {
+				ctx.publicationRetry.only ??= true
+				return {
+					needsAttention: false,
+					haltOutcome: undefined,
+					retryPublication: true,
+				}
+			}
+			if (ctx.publicationRetry) ctx.publicationRetry.only = false
 			if (review && plan.stepMap.chapter_review?.enabled !== true)
 				throw new DomainProjectError('conflict', '请先启用本章的审稿步骤。')
 			const step = phaseSteps(plan, phase).find((s) => !done.has(s.stepId))
@@ -931,6 +963,8 @@ export class CrewWorkflowScheduler {
 		)
 		if (visual.haltOutcome) return visual
 		chapterNeedsAttention = visual.needsAttention
+		if (visual.retryPublication)
+			ctx = { ...ctx, emit: (event) => this.emit(event, true) }
 		const publishResult = await this.executeStep(ctx, {
 			stepId: 'chapter_publish',
 			workId,
@@ -1406,9 +1440,9 @@ export class CrewWorkflowScheduler {
 		})
 	}
 
-	private emit(event: SchedulerEvent): void {
+	private emit(event: SchedulerEvent, localOnly?: boolean): void {
 		try {
-			this.options.onEvent?.(event)
+			this.options.onEvent?.(event, localOnly)
 		} catch {
 			// Ignore event listener errors to preserve scheduler stability.
 		}

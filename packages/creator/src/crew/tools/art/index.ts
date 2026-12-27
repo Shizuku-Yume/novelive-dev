@@ -37,10 +37,7 @@ export {
 	buildPortraitNote,
 	compileArtPrompt,
 } from './prompt'
-export {
-	generatePlaceholderWebp,
-	runDeterministicImageChecks,
-} from './technical-check'
+export { runDeterministicImageChecks } from './technical-check'
 export type {
 	ArtImageEngine,
 	ArtImageRenderRequest,

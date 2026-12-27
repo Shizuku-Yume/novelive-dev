@@ -8,10 +8,9 @@
 **Read first:** .workflow/specs/long-run.md，.workflow/standards.md
 **Check:** `pnpm test tests/unit/v8/k7-workflow.test.ts` → 专项通过 (on base: passes)
 **Base commit:** 2a3b3aaa20f19cd54e60c3404b1bcf166ddf8ddf
-**Status:** active
 
-- [ ] 新工程一次导入，连续制作八至十个自然章。记录每章成功状态和未完原因，核对请求与预算；触顶停止出图，不用假图。
-- [ ] 保留可复查的正式发布、重启和末章播放记录，缺测明确标出。
+- [x] 新工程一次导入，连续制作八至十个自然章。记录每章成功状态和未完原因，核对请求与预算；触顶停止出图，不用假图。
+- [x] 保留可复查的正式发布、重启和末章播放记录，缺测明确标出。
 
 ## Progress
 
@@ -20,3 +19,9 @@
 
 - Check before: 2e70c274f，`.workflow/evidence/acting/next-base.log`。
 - 临时桌面和中转均已关闭。恢复工作只连接隔离目录，重新读取已有工程与同一计量账本，不把端口或连接凭据写进仓库。保留 `next/L/` 下的统计与操作脚本供续跑。
+- Check after: `pnpm test tests/unit/v8/k7-workflow.test.ts` 通过。
+- Review: pass (base 2a3b3aaa20f19cd54e60c3404b1bcf166ddf8ddf, reviewer oracle)
+
+## Findings
+
+1892 年公版《The Diary of a Nobody》前十自然章，96,342 字符、92 场；初跑 97 次文字、3 张图。原工程一次全部重试，1.617 秒十章全部发布；原文、剧本、版本和账本不变，观察约 170 秒无新增生成。重启逐章进入，末章读至全书完。正式导出 92 场哈希与来源相同；起居室、门前和卢平待绘，合计 24 项章节占位。
