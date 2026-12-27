@@ -8,14 +8,14 @@
 **Read first:** .workflow/specs/unattended-books.md，.workflow/standards.md
 **Check:** `pnpm test tests/unit/v8/screening.test.ts` → 专项通过 (on base: passes)
 **Base commit:** 102536b8d943eb58fc660e84fc0bc1856be105bf
-**Status:** active
 
-- [ ] 只对至少两本均有独立证据的同一问题提出共性修复。保留单本和读者分歧，不能计作通过或以样例硬编码。
-- [ ] 每个候选列出书、实际位置和原因，区分共同上游缺陷与仅症状相似。确认后再拆修复任务，不先修同一本。
+- [x] 只对至少两本均有独立证据的同一问题提出共性修复。保留单本和读者分歧，不能计作通过或以样例硬编码。
+- [x] 每个候选列出书、实际位置和原因，区分共同上游缺陷与仅症状相似。确认后再拆修复任务，不先修同一本。
 
 ## Progress
 
 - Check before: 913c269db，`.workflow/evidence/unattended/base.log`。
+- Review: pass (base 102536b8d9, reviewer oracle)
 - Check after: `pnpm test tests/unit/v8/screening.test.ts` 通过。见 `.workflow/evidence/unattended/screening-ref.log`、`reading/overall-score.json`、`trial.json`。
 
 ## Findings

@@ -1,6 +1,6 @@
 import type { AgentToolResult } from '@earendil-works/pi-agent-core'
 import { arr, int, obj, oneOf, opt, str } from '@earendil-works/pi-schema'
-import { projectFiles } from '@novelive/format/model'
+import { entityId, lineId, projectFiles, sceneId } from '@novelive/format/model'
 import {
 	defineCrewTool,
 	persistUiCard,
@@ -18,6 +18,7 @@ import {
 	type DomainProject,
 	DomainProjectError,
 } from '../../domain/project'
+import { type VisibleChange, visibleLineKeys } from '../../domain/screening'
 import { readSceneScript } from '../../domain/script'
 import { hasSource, paragraphCitation } from '../../domain/source'
 import {
@@ -75,6 +76,7 @@ export interface ReviewVerdictRecord {
 	verdict: 'pass' | 'revise'
 	summary: string
 	issues: ReviewIssue[]
+	visibleChanges?: (VisibleChange & { lineKey: string })[]
 	submittedAt: number
 }
 
@@ -361,6 +363,20 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 		verdict: oneOf(['pass', 'revise']),
 		summary: str({ minLength: 1 }),
 		issues: arr(issueSchema),
+		visibleChanges: opt(
+			arr(
+				obj({
+					sceneId,
+					lineId,
+					change: str({
+						minLength: 1,
+						description:
+							'本句明确发生的可见变化，保留画外或暂不揭示身份的语境。',
+					}),
+					entrants: opt(arr(entityId, { uniqueItems: true })),
+				}),
+			),
+		),
 	})
 
 	const reviewSubmitTool = defineCrewTool<
@@ -408,7 +424,35 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 				const unlocated = params.issues.findIndex(
 					(issue) => issue.fix && !(issue.sceneId && issue.lineId),
 				)
-				const fixErrors = await checkLineFixes(ctx.project, ref, lineFixes)
+				const { errors: fixErrors, scenes } = await checkLineFixes(
+					ctx.project,
+					ref,
+					lineFixes,
+				)
+				// 只绑定审稿实际看到的原句，不能把旧事实套在随后写入的改法上。
+				const visibleChanges: ReviewVerdictRecord['visibleChanges'] = []
+				for (const [id, facts] of Map.groupBy(
+					params.visibleChanges ?? [],
+					(fact) => fact.sceneId,
+				)) {
+					const scene = scenes.find((item) => item.sceneId === id)
+					const keys = scene && visibleLineKeys(scene.parsed)
+					const seen = new Set<string>()
+					for (const fact of facts) {
+						const lineKey = keys?.[fact.lineId]
+						const change = fact.change.trim()
+						if (!lineKey || !change || seen.has(fact.lineId)) {
+							const message = `visibleChanges 中 ${id}/${fact.lineId} 无效。请核对本章场号和正文行号，同句合为一条非空变化，重新提交完整结论。`
+							return errorResult(message, {
+								ok: false,
+								chapterId: params.chapterId,
+								errorMessage: '请核对画面变化对应的原句。',
+							})
+						}
+						seen.add(fact.lineId)
+						visibleChanges.push({ ...fact, change, lineKey })
+					}
+				}
 				if (unlocated >= 0)
 					fixErrors.push(
 						`第 ${unlocated + 1} 项附了 fix，但缺少 sceneId 或 lineId。`,
@@ -464,6 +508,7 @@ export function createReviewTools(ctx: ReviewToolsContext) {
 					verdict: params.verdict,
 					summary: params.summary,
 					issues,
+					visibleChanges,
 					submittedAt: Date.now(),
 				}
 

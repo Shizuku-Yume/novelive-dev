@@ -9,6 +9,15 @@ import { contentRevision } from '../project'
 import type { ScreeningDraft } from './gaze'
 
 export { gazeExchanges, type ScreeningDraft } from './gaze'
+export { checkPresence, screeningDepicted, visibleCast } from './presence'
+export { provesDecision, stateFindings } from './state'
+export {
+	readVisiblePlan,
+	type VisibleChange,
+	type VisibleDecision,
+	type VoiceOff,
+	visibleLineKeys,
+} from './visible'
 
 /** Keep one timeline across scene boundaries. Includes compiler-inserted clear/exit actions. */
 export function screeningTimeline(input: ScreeningDraft) {
