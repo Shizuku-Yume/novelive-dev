@@ -3,6 +3,7 @@ import type { CrewWorkflowSchedulerOptions, SchedulerEvent } from '../../crew'
 import { createDisplayTextResolver, type DomainProject } from '../../domain'
 import { chapterHeading } from '../../domain/assets'
 import { referencedChapters } from '../../domain/publication'
+import { savePictureForecast } from '../../domain/usage'
 import type { CrewAssetCache } from './asset-cache'
 import {
 	CREW_TOOL_DISPLAY_OPTIONS,
@@ -162,6 +163,8 @@ export function createSchedulerEventService(
 				}
 				break
 			case 'step_completed':
+				if (proj && event.stepId === 'chapter_direct')
+					savePictureForecast(proj, event.workId, 'direction', event.chapterId)
 				if (
 					proj &&
 					(event.role === 'painter' || event.role === 'art_supervisor')

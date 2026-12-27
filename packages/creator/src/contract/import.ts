@@ -41,7 +41,7 @@ const start = int({ minimum: 0 })
 export const pictureRangeSchema = obj({ min: start, max: start })
 
 // 每卷共用定调与首批造型。切换预设只需重组本地估算，不重新读原文。
-export const setupPictures = { min: 3, max: 8 }
+export const setupPictures = { min: 3, max: 6 }
 export function plannedPictureRange(
 	full: Static<typeof pictureRangeSchema>,
 	steps: readonly { stepId: string; enabled: boolean }[] | undefined,

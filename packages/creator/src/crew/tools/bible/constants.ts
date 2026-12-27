@@ -37,7 +37,8 @@ export const BIBLE_WRITE_FIELDS: Record<
 		'description、plantedChapter（埋设处章节编号）；可选 resolvedChapter',
 	style: 'description（画法，不写剧情）；可选 narration',
 	glossary: 'original、written、category；可选 pronunciation、note',
-	outline: 'overview、chapters（每章一个 {chapterId, progress}）、summary',
+	outline:
+		'overview、chapters（每章一个 {chapterId, progress, actionScenes}；actionScenes 为原文中需要连续表现动作变化的场面数，没有填 0，无法判断时省略）、summary',
 }
 
 export const BIBLE_WRITE_DESCRIPTION = [

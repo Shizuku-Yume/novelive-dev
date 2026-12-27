@@ -54,10 +54,10 @@ export function seedPreferences(
 	steps: readonly WorkflowStep[],
 	visualIdea?: VisualIdea,
 ) {
-	const initialPictures = plannedPictureRange(
-		originalPictureRange(database, workId),
-		steps,
-	)
+	const initialPictures =
+		options.participatesInAdaptation === false
+			? { min: 0, max: 0 }
+			: plannedPictureRange(originalPictureRange(database, workId), steps)
 	const overrides = {
 		...options.creation,
 		...(options.language ? { language: options.language } : {}),
@@ -70,6 +70,7 @@ export function seedPreferences(
 			JSON.stringify({
 				settingsRevision: 1,
 				initialPictures,
+				initialDrawn: 0,
 				settingOverrides: overrides,
 				visualIdea,
 				participatesInAdaptation: options.participatesInAdaptation,

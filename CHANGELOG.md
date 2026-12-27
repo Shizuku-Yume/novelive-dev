@@ -35,7 +35,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### Changed
 
-- Before you start, you can see roughly how many images the book may need. The studio shows how many have been drawn and updates the estimate as scenes take shape. If production runs well over the initial estimate, it lets you know once without stopping.
+- Compare the initial image estimate with the estimates after outline approval and storyboarding. The studio keeps the current total and images drawn in view. If production runs well over the initial estimate, it lets you know once without stopping.
 - Books using the same image model and account share up to four simultaneous requests. If the provider’s queue fills up, Novelive sends fewer at a time.
 - You can expand a failed drawing’s details to see the provider’s error code, type and message, even after reopening the book.
 - Sample previews show when the writer is preparing notes or writing. The first ordinary line appears at once. If a provider can’t list its models, you can still enter a model ID and return to the same passage.
@@ -114,7 +114,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### 改进
 
-- 开始制作前可以看到预计出图范围。制作台显示已画张数，并随分镜更新预计总量。明显超出最初预估时，制作台只提醒一次，不中断制作。
+- 制作台显示已画张数和当前预计总量。打开估算详情，可以对照导入时、确认目录后和分镜完成时的三次预估。明显超出首估时只提醒一次，不中断制作。
 - 多本作品共用同一账号和图片模型时，最多同时画四张图。服务商队列拥堵时会减少同时绘制的张数。
 - 图片绘制失败后，可以展开详情查看服务商返回的错误代码、类型和原文。重新打开作品后仍可查看。
 - 样片会显示编剧正在备料还是写稿，普通首句初次播放时直接显示。取不到模型列表时，可手动填入模型名并回到原选段。

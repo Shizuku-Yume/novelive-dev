@@ -2,7 +2,7 @@
 .tipShell {
 	position: fixed;
 	width: max-content;
-	max-width: calc(100% - var(--space-5));
+	max-width: min(var(--pane-w-420), calc(100% - var(--space-5)));
 	z-index: 200;
 	transform: translateX(-50%);
 	pointer-events: none;
@@ -17,6 +17,6 @@
 	box-shadow: var(--shadow-pop);
 	color: var(--color-on-primary);
 	font-size: var(--text-13);
-	white-space: normal;
+	white-space: pre-line;
 	animation: fade-up var(--dur-fast) var(--ease-out);
 }

@@ -95,10 +95,33 @@ function Studio({
 
 function PictureCount({ pictures }: { pictures: Board['pictures'] }) {
 	const { t } = useTranslation('studio')
-	const { drawn, initial, min, max } = pictures
-	const hint = t('含未采用和重画的图片，不含原文插图和复用的图片。')
+	const { drawn, initial, initialDrawn, outline, direction, min, max } =
+		pictures
+	const history = [t('含未采用和重画的图片，不含原文插图和复用的图片。')]
+	if (initialDrawn !== undefined)
+		history.push(
+			t('导入时按原文粗估 {{min}}–{{max}} 张，已画 {{drawn}} 张。', {
+				...initial,
+				drawn: initialDrawn,
+			}),
+		)
+	if (outline)
+		history.push(
+			t(
+				'确认目录后按人物、造型和地点估计 {{min}}–{{max}} 张，已画 {{drawn}} 张。',
+				outline,
+			),
+		)
+	if (direction)
+		history.push(
+			t(
+				'分镜完成后按去重的待画清单估计 {{min}}–{{max}} 张，已画 {{drawn}} 张。',
+				direction,
+			),
+		)
+	const hint = history.join('\n')
 	const parts = [t('已画 {{drawn}} 张', { drawn })]
-	if (drawn > initial.max) parts.push(t('最初预计 {{min}}–{{max}} 张', initial))
+	if (max > initial.max) parts.push(t('最初预计 {{min}}–{{max}} 张', initial))
 	if (max > drawn) parts.push(t('预计共 {{min}}–{{max}} 张', { min, max }))
 	return (
 		<span className={`${s.pictures} ${s.preparation} tabular-nums`}>
@@ -129,7 +152,7 @@ function BoardPage({
 	const toast = useToast()
 	const pictures = data?.pictures
 	useEffect(() => {
-		if (!pictures?.overrun) return
+		if (!pictures?.overrun || pictures.max <= pictures.drawn) return
 		const key = `novelive.pictureOverrun.${workId}`
 		if (localStorage.getItem(key)) return
 		toast(

@@ -101,19 +101,16 @@ async function screeningPrompt(
 }
 
 /** 大纲骨架和分卷摘要均已落盘且非空，才能打开目录确认卡。 */
-async function hasPersistedOutline(
-	project: DomainProject,
-	volumeId: string,
-): Promise<boolean> {
+async function persistedOutline(project: DomainProject, volumeId: string) {
 	const [skeleton, digest] = await Promise.all([
 		project.readOptional(projectFiles.skeleton(volumeId)),
 		project.readOptional(projectFiles.digest(volumeId)),
 	])
-	return Boolean(
-		skeleton &&
-			digest?.summary.trim() &&
-			(skeleton.overview.trim() || skeleton.chapters.length > 0),
-	)
+	return skeleton &&
+		digest?.summary.trim() &&
+		(skeleton.overview.trim() || skeleton.chapters.length > 0)
+		? skeleton
+		: undefined
 }
 
 async function executeOutlineStep(
@@ -138,7 +135,7 @@ async function executeOutlineStep(
 		gateParts(ctx.project, prior).some(
 			(p) => p.kind === 'outline' && p.status === 'accepted',
 		) &&
-		(await hasPersistedOutline(ctx.project, volumeId))
+		(await persistedOutline(ctx.project, volumeId))
 	) {
 		signal?.throwIfAborted()
 		await importArchivistScreening(ctx.project, workId, volumeId, signal)
@@ -248,7 +245,7 @@ async function executeOutlineStep(
 	// 每次读取返回后、补派 step_started、写 needs_attention 或开
 	// 确认卡之前都先核对中止信号，保证硬停止后不再写入也不推进。
 	let outlineReused = outlineResult.reused
-	let outlinePersisted = await hasPersistedOutline(ctx.project, volumeId)
+	let outlinePersisted = await persistedOutline(ctx.project, volumeId)
 	signal?.throwIfAborted()
 	if (!back && !outlinePersisted) {
 		ctx.emit({
@@ -281,7 +278,7 @@ async function executeOutlineStep(
 			session: archivistSession,
 		}
 	}
-	outlinePersisted = await hasPersistedOutline(ctx.project, volumeId)
+	outlinePersisted = await persistedOutline(ctx.project, volumeId)
 	signal?.throwIfAborted()
 	if (!outlinePersisted) {
 		const detail =
@@ -349,7 +346,7 @@ async function executeOutlineStep(
 		outlineReused,
 	)
 	const gateOutcome = reviewGate(
-		ctx,
+		{ ...ctx, skeleton: outlinePersisted },
 		workId,
 		plan,
 		'outline',

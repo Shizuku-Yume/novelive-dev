@@ -1,7 +1,7 @@
 import type { CommandInput, CommandOutput } from '../../contract'
 import type { ProductionUsage } from '../../contract/usage'
 
-export { pictureForecast } from './picture-forecast'
+export { pictureForecast, savePictureForecast } from './picture-forecast'
 export { inspectPictureRange, originalPictureRange } from './picture-range'
 
 type Report = CommandOutput<'usage.list'>

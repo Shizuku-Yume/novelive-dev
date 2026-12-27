@@ -1,7 +1,16 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import {
+	formatVersion,
+	projectFiles,
+	type VolumeSkeleton,
+} from '@novelive/format/model'
 import { expect, test } from '@playwright/test'
+import {
+	evaluateWorkflowPlan,
+	reviewGate,
+} from '../../packages/creator/src/crew'
 import { DomainProject } from '../../packages/creator/src/domain/project'
 import { readLocale } from '../../tools/i18n/locales'
 import { picture } from './support/pictures'
@@ -14,6 +23,7 @@ import { changeLanguage, namedButton, visit } from './support/render-audit'
 import {
 	launchV8Electron,
 	resizeV8Window,
+	setTheme,
 	waitFontsAndImages,
 } from './support/shoot'
 
@@ -99,10 +109,12 @@ test('图量：桌面更换原文、离线制作、退稿、切书及超量后�
 				)
 				await page.getByText(labels['拖入原文，或点击选择文件']).click()
 				await expect(preview).toHaveText(
-					`首卷预计生成 ${brief.min}–${brief.max} 张图`,
+					`按原文粗估，首卷需生成 ${brief.min}–${brief.max} 张图`,
 				)
 				await namedButton(page, '拖动排序').last().press('Alt+ArrowUp')
-				await expect(preview).toHaveText(`首卷预计生成 ${baseline} 张图`)
+				await expect(preview).toHaveText(
+					`按原文粗估，首卷需生成 ${baseline} 张图`,
+				)
 				await capture('zh-CN-import-first-volume')
 			}
 		}
@@ -132,7 +144,19 @@ test('图量：桌面更换原文、离线制作、退稿、切书及超量后�
 		})
 		expect(rejected.state).toBe('rejected')
 		const forecast = await callCreator(page, 'crew.pictureForecast', { workId })
-		expect(forecast).toMatchObject({ drawn, initial })
+		expect(forecast).toMatchObject({
+			drawn,
+			initial,
+			initialDrawn: 0,
+			outline: { drawn: 0 },
+		})
+		expect(forecast).toMatchObject({ min: 6, max: 7 })
+		await expect(studio).toHaveText(`已画 ${drawn} 张 · 预计共 6–7 张`)
+		const { outline, direction } = forecast
+		if (!outline || !direction) throw new Error('缺少目录或分镜估算')
+		expect(direction.drawn).toBeLessThan(drawn)
+		for (const stage of [initial, outline, direction])
+			expect(stage.max).toBeLessThanOrEqual(2 * stage.min)
 		console.log('offline', {
 			returned: drawn,
 			forecast,
@@ -143,22 +167,99 @@ test('图量：桌面更换原文、离线制作、退稿、切书及超量后�
 			await visit(page, '/studio')
 			await expect(studio).toContainText(String(drawn))
 			await capture(`${locale}-studio`)
+			await studio.locator('..').getByRole('button').focus()
+			const history = page.getByRole('tooltip')
+			for (const stage of [initial, outline, direction])
+				await expect(history).toContainText(
+					new RegExp(`${stage.min}[–～]${stage.max}`),
+				)
+			await expect(history.locator('span')).toHaveCSS('white-space', 'pre-line')
+			expect(
+				await history.evaluate((el) => el.getBoundingClientRect().width),
+			).toBeLessThanOrEqual(420)
+			await capture(`${locale}-forecast-history`)
+			if (locale === 'zh-CN') {
+				await setTheme(page, 'dark')
+				await capture(`${locale}-forecast-history-dark`)
+				await setTheme(page, 'light')
+			}
+			await page.keyboard.press('Tab')
 		}
 		await changeLanguage(page, 'zh-CN')
 		await visit(page, '/studio')
+		// 另一卷只确认目录和设定，尚未出图就能看出新估算超过首估。
+		await callCreator(page, 'workflow.applyPreset', {
+			workId: secondWorkId,
+			preset: 'full_auto',
+		})
+		{
+			using project = await DomainProject.open(projectDir)
+			const chapters = project.store.listChapters(secondWorkId)
+			const { volumeId } = chapters[0]
+			const skeleton: VolumeSkeleton = {
+				formatVersion,
+				volumeId,
+				overview: '海港',
+				chapters: chapters.map(({ chapterId }) => ({
+					chapterId,
+					progress: '船员集合。',
+				})),
+			}
+			await project.write(projectFiles.skeleton(volumeId), skeleton)
+			for (const [i, name] of [
+				'船长',
+				'领航员',
+				'医生',
+				'木匠',
+				'厨师',
+				'水手',
+			].entries()) {
+				const id = `crew_${i}`
+				await project.write(
+					projectFiles.character(
+						{ level: 'work', volumeId, workId: secondWorkId },
+						id,
+					),
+					{
+						formatVersion,
+						entries: [
+							{ id, name, aliases: [], status: 'confirmed', major: true },
+						],
+					},
+				)
+			}
+			const plan = evaluateWorkflowPlan(project, {
+				workId: secondWorkId,
+				volumeId,
+			})
+			reviewGate(
+				{ project, skeleton, emit() {} },
+				secondWorkId,
+				plan,
+				'outline',
+				'outline',
+			)
+		}
 		await page
 			.getByTestId('studio')
 			.getByRole('button', { name: /海港灯影/ })
 			.click()
-		await expect(studio).toContainText('已画 0 张')
-		expect(
-			(
-				await callCreator(page, 'crew.pictureForecast', {
-					workId: secondWorkId,
-				})
-			).drawn,
-		).toBe(0)
+		const early = await callCreator(page, 'crew.pictureForecast', {
+			workId: secondWorkId,
+		})
+		expect(early.drawn).toBe(0)
+		expect(early.outline?.max).toBeGreaterThan(early.initial.max)
+		expect(early.min).toBe(early.outline?.min)
+		expect(early.max).toBe(early.outline?.max)
+		await expect(studio).toHaveText(
+			`已画 0 张 · 最初预计 ${early.initial.min}–${early.initial.max} 张 · 预计共 ${early.min}–${early.max} 张`,
+		)
+		await studio.locator('..').getByRole('button').focus()
+		await expect(page.getByRole('tooltip')).toContainText('确认目录后')
+		await capture('zh-CN-before-overrun')
+		await page.keyboard.press('Tab')
 		// 仅在隔离测试书中追加回执，跨过提醒线；不再请求离线模型。
+		const total = initial.max * 2
 		{
 			using project = await DomainProject.open(projectDir)
 			project.store.recordUsage({
@@ -168,14 +269,14 @@ test('图量：桌面更换原文、离线制作、退稿、切书及超量后�
 				role: 'painter',
 				model: 'offline',
 				connection: 'local',
-				imageCount: 16,
+				imageCount: total - drawn,
 			})
 		}
 		await page
 			.getByTestId('studio')
 			.getByRole('button', { name: /雾港夜色/ })
 			.click()
-		await expect(studio).toContainText(`已画 ${drawn + 16} 张`)
+		await expect(studio).toContainText(`已画 ${total} 张`)
 		const warning = page.getByText(`超过最初预计的 ${baseline} 张`)
 		await expect(warning).toBeVisible()
 		await capture('zh-CN-overrun')
@@ -186,7 +287,7 @@ test('图量：桌面更换原文、离线制作、退稿、切书及超量后�
 				await visit(page, '/studio')
 			}
 			await expect(studio).toHaveText(
-				new RegExp(`${drawn + 16}.*${range}.*\\d+[–～]\\d+`),
+				new RegExp(`${total}.*${range}.*\\d+[–～]\\d+`),
 			)
 			await expect(page.locator('[data-toast-stack]')).not.toContainText(
 				new RegExp(range),
@@ -259,9 +360,14 @@ test('图量：桌面更换原文、离线制作、退稿、切书及超量后�
 			expectedRevision: failure.target.revision,
 			dataBase64: (await picture('old-lighthouse')).toString('base64'),
 		})
-		const complete = `已画 ${drawn + 16} 张 · 最初预计 ${baseline} 张`
+		const complete = `已画 ${total} 张 · 最初预计 ${baseline} 张`
 		await expect(studio).toHaveText(complete)
 		await capture('zh-CN-studio-complete')
+		// 模拟第一次打开的已完工作品，不能再提示制作会继续。
+		await page.evaluate(
+			(id) => localStorage.removeItem(`novelive.pictureOverrun.${id}`),
+			workId,
+		)
 		await app.close()
 		desktop = await launch()
 		await enter()
@@ -269,6 +375,15 @@ test('图量：桌面更换原文、离线制作、退稿、切书及超量后�
 			complete,
 		)
 		await waitFontsAndImages(desktop.page)
+		expect(
+			await callCreator(desktop.page, 'crew.pictureForecast', { workId }),
+		).toMatchObject({
+			initial,
+			initialDrawn: 0,
+			outline,
+			direction,
+			drawn: total,
+		})
 		await expect(desktop.page.getByText(/超过最初预计/)).toHaveCount(0)
 	} finally {
 		await desktop.app.close()

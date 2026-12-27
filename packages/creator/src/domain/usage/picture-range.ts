@@ -10,9 +10,8 @@ const words =
 	/[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Arabic}]+/gu
 const dialogue = /[「『“]|^\s*[—–]/g
 const quotes = /"/g
-// 人物走动、视线切换与地点词是换景的弱信号，不据此推断确切的地名或角色。
-const staging =
-	/[行走跑飛飞來来去入進进出歸归到至轉转起落奔退跳見见望看戰战門门樓楼室堂府館馆店院屋房橋桥河海山路林園园村市鎮镇街寺城]|\b(?:saw|see|came|went|come|go|run|ran|open|opened|stood|looked|walked|took|returned|turned|heard|left|fell|jumped|moved|inside|outside|house|road|street|city|room|door|hall|kitchen|bedroom|garden|yard|window|stairs|building|gate|doorway)\b/gi
+// 只量句内分节的密度，不按人名、地点或动词猜情节。连续标点只算一次。
+const breaks = /[，、,;；:：]+/gu
 
 function count(text: string, pattern: RegExp) {
 	let n = 0
@@ -20,7 +19,7 @@ function count(text: string, pattern: RegExp) {
 	return n
 }
 
-class PictureEstimate {
+export class PictureEstimate {
 	units = 0
 	turns = 0
 	changes = 0
@@ -28,21 +27,51 @@ class PictureEstimate {
 	add(text: string) {
 		this.units += count(text, eastAsian) + 1.5 * count(text, words)
 		this.turns += count(text, dialogue) + count(text, quotes) / 2
-		this.changes += count(text, staging)
+		this.changes += count(text, breaks)
+	}
+
+	// 密集短分句只能提示可能需要更多动作图。每十字以内多出的四处分节
+	// 暂计一张，最多每百字一张、每章六张，防止标点和对白撑大估值。
+	motion(chapters: number) {
+		return Math.min(
+			6 * chapters,
+			Math.floor(this.units / 100),
+			Math.ceil(Math.max(0, this.changes - this.units / 10) / 4),
+		)
 	}
 
 	range(chapters: number) {
-		// 先按章和约 750 字一场打底。密集对话增加表情与造型，频繁转场增加
-		// 背景、动作和事件图，两项都按篇幅封顶，避免重复标点或词语放大估值。
+		// 每章先留背景、表情和事件图，篇幅与对话轮次分别补场景和表情。
 		const scenes =
-			chapters +
-			Math.floor(this.units / 750) +
-			Math.floor(Math.min(this.turns / 35, this.units / 1200)) +
-			Math.floor(Math.min(this.changes / 75, this.units / 1000))
+			3 * chapters +
+			Math.floor(this.units / 500) +
+			Math.floor(Math.min(this.turns / 25, this.units / 100)) +
+			this.motion(chapters)
 		return {
-			min: setupPictures.min + Math.floor(scenes * 1.5),
-			max: setupPictures.max + Math.ceil(scenes * 3.25),
+			min: setupPictures.min + scenes,
+			max: setupPictures.max + 2 * scenes,
 		}
+	}
+
+	outline(
+		chapters: number,
+		characters: number,
+		locations: number,
+		motion = this.motion(chapters),
+	) {
+		// 已知场所、主要人物的表情和每章事件图，另留长场景与动作变体。
+		return (
+			chapters + characters + locations + Math.floor(this.units / 700) + motion
+		)
+	}
+}
+
+// 待画清单已去重，保留返工余量。已收到的图不再参与放大。
+export function plannedTotal(drawn: number, pending: number, estimated = 0) {
+	return {
+		drawn,
+		min: drawn + pending + estimated,
+		max: drawn + Math.ceil(pending * 1.25 + estimated * 2),
 	}
 }
 
@@ -51,13 +80,14 @@ const chapterStats = new WeakMap<
 	DomainProject,
 	Map<string, { revision: number; chapters: Map<string, PictureEstimate> }>
 >()
-export function unplannedPictureRange(
+export function chapterEstimate(
 	project: DomainProject,
 	workId: string,
 	chapterIds: string[],
+	basis?: { revision: number; actions?: Record<string, number> },
 ) {
-	if (!chapterIds.length) return { min: 0, max: 0 }
 	const revision = outlineRevision(project, workId)
+	const actions = basis?.revision === revision ? basis.actions : undefined
 	let works = chapterStats.get(project)
 	if (!works) {
 		works = new Map()
@@ -69,6 +99,7 @@ export function unplannedPictureRange(
 		works.set(workId, cache)
 	}
 	const total = new PictureEstimate()
+	let motion = 0
 	let read: StatementSync | undefined
 	for (const id of chapterIds) {
 		let chapter = cache.chapters.get(id)
@@ -80,15 +111,16 @@ export function unplannedPictureRange(
 			for (const row of read.iterate(workId, id)) chapter.add(String(row.body))
 			cache.chapters.set(id, chapter)
 		}
+		if (actions) {
+			// 一场动作暂留关键姿势、事件和结果三张。明确为零时不再从标点推估。
+			const scenes = Object.hasOwn(actions, id) ? actions[id] : undefined
+			motion += scenes === undefined ? chapter.motion(1) : 3 * scenes
+		}
 		total.units += chapter.units
 		total.turns += chapter.turns
 		total.changes += chapter.changes
 	}
-	const range = total.range(chapterIds.length)
-	return {
-		min: range.min - setupPictures.min,
-		max: range.max - setupPictures.max,
-	}
+	return { source: total, motion: actions ? motion : undefined }
 }
 
 export function inspectPictureRange(

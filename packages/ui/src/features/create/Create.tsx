@@ -523,8 +523,14 @@ function ImportForm({ go, back, onSelectWork }: Navigation) {
 									{!pictures.max
 										? t('此预设不生成图片')
 										: parsed && parsed.volumes.length > 1
-											? t('首卷预计生成 {{min}}–{{max}} 张图', pictures)
-											: t('预计生成 {{min}}–{{max}} 张图', pictures)}
+											? t(
+													'按原文粗估，首卷需生成 {{min}}–{{max}} 张图',
+													pictures,
+												)
+											: t(
+													'按原文粗估，整书需生成 {{min}}–{{max}} 张图',
+													pictures,
+												)}
 								</p>
 							)}
 							<div className={s.fileActions}>

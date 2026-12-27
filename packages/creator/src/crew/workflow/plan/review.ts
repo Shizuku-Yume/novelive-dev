@@ -1,3 +1,4 @@
+import type { VolumeSkeleton } from '@novelive/format/model'
 import {
 	persistUiCard,
 	sanitizeCardText,
@@ -40,6 +41,7 @@ import {
 	DomainProjectError,
 } from '../../../domain/project'
 import { currentPublicationId } from '../../../domain/publication'
+import { savePictureForecast } from '../../../domain/usage'
 import { findOrCreateProducerSession } from '../../tools'
 import { defaultAssetFilePath } from '../asset-pool/shared'
 import {
@@ -55,6 +57,7 @@ import type { SchedulerEvent } from '../steps/types'
 import { manualChecks, revisionOf } from './policy'
 
 type ReviewContext = {
+	skeleton?: VolumeSkeleton
 	project: DomainProject
 	emit: (event: SchedulerEvent) => void
 	sourceEdit?: { rebase?: number; resubmits?: string }
@@ -397,6 +400,8 @@ export function reviewGate(
 				label,
 				summary,
 			})
+			if (outline.status === 'accepted' && !policy.outline)
+				savePictureForecast(project, workId, 'outline', ctx.skeleton)
 			const images = illustrationSources(project, workId)
 			if (outline.status === 'accepted' && images.length) {
 				offer({

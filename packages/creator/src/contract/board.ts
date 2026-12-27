@@ -83,12 +83,20 @@ const row = obj({
 	/** 最能代表这一章的一张：本章的事件图，其次用到的地点。 */
 	thumbnail: opt(obj({ assetId: nonEmptyId, cachePath: nonEmptyId })),
 })
+const pictureSnapshot = obj({
+	min: int({ minimum: 0 }),
+	max: int({ minimum: 0 }),
+	drawn: int({ minimum: 0 }),
+})
 export const boardCommands = {
 	'crew.pictureForecast': {
 		input: obj({ workId }),
 		output: obj({
 			drawn: int({ minimum: 0 }),
 			initial: pictureRangeSchema,
+			initialDrawn: opt(int({ minimum: 0 })),
+			outline: opt(pictureSnapshot),
+			direction: opt(pictureSnapshot),
 			min: int({ minimum: 0 }),
 			max: int({ minimum: 0 }),
 			overrun: bool(),

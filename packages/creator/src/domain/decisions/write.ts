@@ -28,6 +28,7 @@ import {
 } from '../project'
 import { approveBatch } from '../rework'
 import { discardAcceptedMarks, discardMark, type ProposedMark } from '../script'
+import { savePictureForecast } from '../usage'
 import type { Decision, QueueEffect, RuleChange } from './types'
 import { conflict, payloadFor, proposalFor } from './validate'
 
@@ -402,6 +403,26 @@ export async function writeDecision(
 		selection && 'baseRevisions' in selection
 			? (options.prepared ?? (await prepareOutline(project, workId, selection)))
 			: undefined
+	// 回看修订没有门禁，不能把修订时的用量当作首次确认时的读数。
+	const confirmOutline =
+		ref.gateId && decision === 'approve' && ref.decisionKind === 'outline'
+	const skeleton = confirmOutline
+		? await project.readOptional(
+				projectFiles.skeleton(
+					(project.store.getWork(workId) ?? conflict()).volumeId,
+				),
+			)
+		: undefined
+	const plan = outline?.plans.get(workId)
+	if (skeleton && plan) {
+		// 只沿用整批调整后仍保有相同原段的章。改名、重排和前章拆分不改变本章的动作数。
+		const unchanged = new Set(plan.before.map((c) => c.chapterId))
+		for (const { old, structural } of plan.effects)
+			if (structural) unchanged.delete(old.chapterId)
+		skeleton.chapters = skeleton.chapters.filter((c) =>
+			unchanged.has(c.chapterId),
+		)
+	}
 	const adopt = selection && 'candidateId' in selection ? selection : undefined
 	const markFiles = new Map<string, string | null>()
 	if (decision === 'approve' && p.actionKind === 'propose_marks') {
@@ -441,6 +462,8 @@ export async function writeDecision(
 		else if (decision === 'approve' && !outline)
 			recordOrdinary(project, row, p, writes, effect)
 		if (outline) adjustOutline(project, writes)
+		if (confirmOutline)
+			savePictureForecast(project, workId, 'outline', skeleton)
 		if (decision !== 'approve') {
 			if (p.actionKind === 'propose_marks') {
 				const payload = payloadFor(p)
