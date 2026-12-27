@@ -308,8 +308,21 @@ export function applyDirectivesToScene(
 ) {
 	const anchored = new Map<string, number>()
 	let start = scene.lines.length
+	// @filter none 也可能是手写模糊或泛黄的结束，只有紧跟亮度的复位才随亮度替换。
+	let lighting: Set<StageAction> | undefined
+	let brightness = false
 	scene.lines.forEach((line, index) => {
-		if (line.type === 'action') return
+		if (line.type === 'action') {
+			if (replaceScene && line.name === 'filter') {
+				const { effect } = line.args
+				if (effect === 'brightness' || (brightness && effect === 'none')) {
+					lighting ??= new Set()
+					lighting.add(line)
+				}
+				brightness = effect === 'brightness'
+			}
+			return
+		}
 		if (start === scene.lines.length) start = index
 		if (line.id) anchored.set(line.id.toLowerCase(), index)
 	})
@@ -320,13 +333,21 @@ export function applyDirectivesToScene(
 	for (const directive of directives) {
 		const lineId = directive.atLineId.trim().replace(/^#/, '').toLowerCase()
 		const found = lineId === '' ? start : anchored.get(lineId)
-		if (directive.op === 'shadow' && found === undefined)
-			throw new Error(`遮光指令的句子 #${lineId} 不在本场，不能推测揭示时机。`)
+		if (
+			(directive.op === 'shadow' || directive.op === 'filter') &&
+			found === undefined
+		)
+			throw new Error(`光线指令的句子 #${lineId} 不在本场，不能推测揭示时机。`)
 		if (found === undefined) misplaced += 1
 		const at = found ?? previous
 		previous = at
 		let args: StageAction['args']
-		if (directive.op === 'shadow') {
+		if (directive.op === 'filter') {
+			args =
+				directive.value === 1
+					? { effect: 'none' }
+					: { effect: 'brightness', value: directive.value ?? 1 }
+		} else if (directive.op === 'shadow') {
 			const { target, mode } = directive
 			if (!target || !mode || !actionSpec('shadow').required[0].read(target))
 				throw new Error('遮光目标必须是单个角色编号。')
@@ -371,7 +392,7 @@ export function applyDirectivesToScene(
 			if (line.type !== 'action' || retained.has(line)) break
 			if (
 				replaceScene
-					? !REPLACEABLE[line.name]
+					? !REPLACEABLE[line.name] && !lighting?.has(line)
 					: line.name === 'zoom' || line.name === 'shake'
 			)
 				continue
@@ -421,7 +442,7 @@ export function applyDirectivesToScene(
 			if (
 				replaceScene &&
 				old.type === 'action' &&
-				REPLACEABLE[old.name] &&
+				(REPLACEABLE[old.name] || lighting?.has(old)) &&
 				!retained.has(old)
 			)
 				cleared++

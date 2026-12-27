@@ -43,6 +43,7 @@ export function visibleLineKeys(nvs: string | readonly Scene[]) {
 interface SceneReceipt {
 	sceneId: string
 	errorMessage?: string
+	reopen?: { sceneId: string }[]
 	lineKeys?: Record<string, string>
 	decisions?: Omit<VisibleDecision, 'sceneId'>[]
 	offscreen?: Omit<VoiceOff, 'sceneId'>[]
@@ -84,7 +85,11 @@ export function readVisiblePlan(
 			continue
 		}
 		for (const scene of (details.scenes ?? []) as SceneReceipt[]) {
-			if (!scene.errorMessage) directed.set(scene.sceneId, scene)
+			if (scene.errorMessage) continue
+			directed.set(scene.sceneId, scene)
+			// 前场补排改变了继承舞台，后场原本成立的安排可能需要重交。
+			if (scene.reopen)
+				for (const { sceneId } of scene.reopen) directed.delete(sceneId)
 		}
 	}
 	const byScene = Map.groupBy(reviewed, (fact) => fact.sceneId)

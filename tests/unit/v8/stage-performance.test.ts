@@ -45,7 +45,7 @@ const cleanup: (() => Promise<void>)[] = []
 afterEach(async () => {
 	for (const close of cleanup.splice(0)) await close()
 })
-async function fixture(body: string, previous?: string, reactionOnly = false) {
+async function fixture(body: string, previous?: string, automatic = false) {
 	const root = await mkdtemp(join(tmpdir(), 'nl-art-direct-'))
 	const project = await makeProject(join(root, 'work'), workId, 1)
 	cleanup.push(async () => {
@@ -96,7 +96,7 @@ async function fixture(body: string, previous?: string, reactionOnly = false) {
 			chapterId,
 			remaining: new Set([sceneId]),
 			revising: true,
-			reactionOnly,
+			automatic,
 		},
 	})
 	type Input = Parameters<typeof tool.execute>[1]['scenes'][number]

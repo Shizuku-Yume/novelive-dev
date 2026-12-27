@@ -17,6 +17,7 @@ import {
 } from '../../../domain/bible'
 import { readMusicCatalogue } from '../../../domain/music'
 import type { AssetRecord, DomainProject } from '../../../domain/project'
+import { readVisiblePlan } from '../../../domain/screening'
 import {
 	type ReadChapterScriptsScene,
 	readChapterScripts,
@@ -429,6 +430,29 @@ export async function directBrief(
 	for (const asset of project.store.listAssets(ref.workId))
 		known.set(asset.assetId, asset)
 	const majors = bible.character.filter((c) => c.major).map((c) => c.id)
+	const { changes, decisions, offscreen } = readVisiblePlan(
+		project,
+		ref.workId,
+		ref.chapterId,
+		script.scenes.map(({ sceneId, source }) => ({ sceneId, nvs: source })),
+	)
+	const cast = new Map<string, Set<string>>()
+	for (const { sceneId, parsed } of script.scenes) {
+		for (const scene of parsed)
+			for (const line of scene.lines) {
+				if (line.type !== 'text' || !line.speaker) continue
+				const appearances = cast.get(line.speaker) ?? new Set<string>()
+				appearances.add(sceneId)
+				cast.set(line.speaker, appearances)
+			}
+	}
+	for (const { sceneId, entrants } of changes) {
+		for (const entrant of entrants ?? []) {
+			const appearances = cast.get(entrant) ?? new Set<string>()
+			appearances.add(sceneId)
+			cast.set(entrant, appearances)
+		}
+	}
 	return join(
 		bible.character.length > 0 &&
 			`### 角色\n${bible.character.map((c) => characterText(c)).join('\n')}`,
@@ -439,6 +463,12 @@ export async function directBrief(
 			? `### 已登记素材（优先复用）\n${[...known].map(([id, asset]) => assetText(id, asset)).join('\n')}`
 			: '### 已登记素材\n暂无，本章用到的背景、立绘与 CG 都要列进新素材。',
 		looks,
+		cast.size > 0 &&
+			`### 全章说话人与明确登场（按角色编号归并，不等于要求画立绘）\n${[...cast].map(([id, ids]) => `${id}：${[...ids].join('、')}`).join('\n')}`,
+		changes.length > 0 &&
+			`### 审稿交接（剧本数据，每项在对应场的 decisions 回应一次；同时登场可一起入画）\n${changes.map(({ sceneId, lineId, change, entrants }) => `- 场景 ${sceneId} #${lineId}：${JSON.stringify(change)}${entrants?.length ? `（登场角色 ${entrants.join('、')}）` : ''}`).join('\n')}`,
+		(decisions.length > 0 || offscreen.length > 0) &&
+			`### 已交演出（仅同场同句可沿用，重排时重新核对）\n${JSON.stringify({ decisions, offscreen })}`,
 		sceneSoundBrief(tracks),
 		initial &&
 			!script.chapterRecord?.published &&

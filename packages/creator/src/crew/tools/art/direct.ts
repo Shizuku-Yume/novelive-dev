@@ -1,14 +1,4 @@
 import { isDeepStrictEqual } from 'node:util'
-import {
-	arr,
-	bool,
-	map,
-	obj,
-	oneOf,
-	opt,
-	type Static,
-	str,
-} from '@earendil-works/pi-schema'
 import type { Character } from '@novelive/format/model'
 import {
 	ambientSounds,
@@ -34,13 +24,26 @@ import {
 import { eventOnlyLook, resolveInheritedBible } from '../../../domain/bible'
 import { readMusicCatalogue } from '../../../domain/music'
 import {
+	readVisiblePlan,
+	type VisibleChange,
+	visibleLineKeys,
+} from '../../../domain/screening'
+import {
 	DomainScriptError,
 	readChapterScripts,
 	saveSceneScript,
 	validateSceneScript,
 } from '../../../domain/script'
 import { roleDisplayName } from '../crew-sync'
-import { type Cut, continuitySchema, sceneContinuity } from './continuity'
+import { type Cut, sceneContinuity } from './continuity'
+import {
+	type ArtDirectDetails,
+	directReceipt,
+	feedback,
+	type SceneDetails,
+	type SceneResult,
+} from './direct-receipt'
+import { artDirectSchema, type DirectSceneInput } from './direct-schema'
 import {
 	applyDirectivesToScene,
 	assetPrefixOf,
@@ -53,149 +56,24 @@ import {
 	resolveLocationBaseAssetId,
 	workScope,
 } from './helpers'
-import { localEditSchema, validateLocalEdits } from './local-edit'
-import {
-	performanceSchema,
-	performScene,
-	type SceneSelection,
-	selectScene,
-} from './performances'
+import { validateLocalEdits } from './local-edit'
+import { performScene, type SceneSelection, selectScene } from './performances'
 import { stagingAdvice, stagingDoubts } from './staging'
 import type { ArtToolsContext, ExistingAssetCandidate } from './types'
+import {
+	allocateShots,
+	type ChapterShots,
+	type ScenePlan,
+	verifyFollowing,
+	verifyShots,
+} from './visible'
 
-const directiveItemSchema = obj({
-	atLineId: str({
-		description:
-			'从哪一句开始生效：这一句显示出来时，画面已经换好。生气地说一句话，就填那句话自己的编号。填该句行尾的 4 位编号（如 "a1b2"），不填正文；填 "" 表示场景开头。',
-	}),
-	op: oneOf(['bg', 'show', 'hide', 'face', 'costume', 'cg', 'shadow'] as const),
-	mode: opt(
-		oneOf(['on', 'off'] as const, {
-			description:
-				'仅 shadow 必填：target 填已登场的角色编号，on 暂时遮住面容，off 恢复原色。不填素材。',
-		}),
-	),
-	asset: opt(str()),
-	slot: opt(oneOf(['left', 'center', 'right'] as const)),
-	target: opt(str()),
-})
-
-const plannedAssetItemSchema = obj({
-	continuity: opt(continuitySchema),
-	outfits: opt(
-		map(str({ minLength: 1 }), {
-			description:
-				'事件插画里与舞台不同的衣着，按角色编号填造型编号。仅用于事件的造型写在这里，不登记立绘。',
-		}),
-	),
-	characterId: opt(str({ minLength: 1 })),
-	locationId: opt(str({ minLength: 1 })),
-	characters: opt(
-		arr(str({ minLength: 1 }), {
-			description:
-				'CG 必填：画面里露出来的角色编号（只露手也算）；没有人物填空数组。',
-		}),
-	),
-	id: str({ minLength: 1 }),
-	kind: oneOf(
-		['character', 'expression', 'location', 'variant', 'cg'] as const,
-		{
-			description:
-				'character 一套造型的常态立绘（新造型、变身也用它，编号以 neutral 结尾）；expression 同一造型的其他表情；location 地点；variant 同一地点换时间或状态，只用于地点；cg 事件插画。',
-		},
-	),
-	name: str({
-		minLength: 1,
-		description:
-			'给创作者看的中文短名，如「水果店老板」「王都小巷 · 白天」「昴之死」。',
-	}),
-	description: str({ minLength: 1 }),
-	reason: opt(str()),
-	base: opt(str({ minLength: 1 })),
-	pose: opt(
-		bool({
-			description:
-				'仅主要角色的关键动作差分填 true，kind 用 expression。全作每人至多两张额外姿势，不是配额。base 选同造型原站姿或表情，description 写清手、道具和视线；用 face 切入，动作结束再切回。',
-		}),
-	),
-	localEdit: opt(localEditSchema),
-})
-
-const sceneSchema = obj({
-	sceneId: str({ minLength: 1 }),
-	directives: arr(directiveItemSchema),
-	sound: opt(
-		oneOf([...ambientSounds, 'none'] as const, {
-			description:
-				'本场开头的环境声：雨、风、人群、炉火、夜虫，或 none 停止。省略则不改。',
-		}),
-	),
-	music: opt(
-		str({
-			minLength: 1,
-			description:
-				'只填本作配乐清单里的曲目编号，或 none 停止。没有清单不选曲，省略则不改。',
-		}),
-	),
-	performances: opt(
-		arr(performanceSchema, {
-			maxItems: 16,
-			description: '仅在要求编排动作时填写。静止就省略，不为动作登记新图。',
-		}),
-	),
-	replaceScene: opt(
-		bool({
-			description:
-				'重排画面时填 true：先清掉这一场原有的画面调度再写，directives 为空就是清空；不填则追加。只改声音时不要填。',
-		}),
-	),
-	newAssets: opt(
-		arr(plannedAssetItemSchema, {
-			description:
-				'这一场第一次用到、要新画的素材；后面各场直接用。重排时若要修改本场待绘图的现场状态，按原编号重交该条，省略 continuity 表示清除。',
-		}),
-	),
-	merges: opt(map(str({ minLength: 1 }))),
-})
-
-const artDirectSchema = obj({
-	chapterId: str({ minLength: 1 }),
-	summary: str({
-		minLength: 1,
-		description: '给创作者的一两句话，说明本次演出的重点和安排理由。',
-	}),
-	scenes: arr(sceneSchema, {
-		minItems: 1,
-		description:
-			'按剧情顺序列出要排的各场，整章一次交齐，不要一场一场分开调用。',
-	}),
-})
-
-type SceneArgs = Static<typeof sceneSchema> & { chapterId: string }
-
-interface SceneDetails {
+type SceneArgs = DirectSceneInput & {
 	chapterId: string
-	sceneId: string
-	directivesApplied: number
-	sceneUpdated: boolean
-	plannedAssetIds: string[]
-	mergedExpressions: Record<string, string>
-	errorMessage?: string
-	warning?: string
-}
-
-interface ArtDirectDetails extends Omit<SceneDetails, 'sceneId'> {
-	summary: string
-	chapterRevision?: number
-	revising?: boolean
-	scenes: Pick<
-		SceneDetails,
-		| 'sceneId'
-		| 'directivesApplied'
-		| 'sceneUpdated'
-		| 'errorMessage'
-		| 'warning'
-	>[]
+	changes?: VisibleChange[]
+	plan?: ChapterShots
+	verify?: boolean
+	source?: string
 }
 
 /**
@@ -347,19 +225,27 @@ function registerMissing(
 
 /** 给路人登记立绘时另起了编号：显示名对得上本章说话人的，换成说话人的编号。 */
 function useSpeakerIds(
-	scenes: readonly Static<typeof sceneSchema>[],
+	scenes: readonly DirectSceneInput[],
 	script: readonly Scene[],
 	characters: readonly Character[],
 	existing: readonly string[],
-): Static<typeof sceneSchema>[] {
+): DirectSceneInput[] {
 	const listed = new Set(characters.map((c) => c.id))
-	const extras = new Map<string, string>()
+	const extras = new Map<string, string | null>()
 	const speakers = new Set<string>()
 	for (const line of script.flatMap((scene) => scene.lines)) {
 		if (line.type !== 'text' || !line.speaker) continue
 		speakers.add(line.speaker)
-		if (line.alias && !listed.has(line.speaker))
-			extras.set(line.alias, line.speaker)
+		if (line.alias) {
+			const other = extras.get(line.alias)
+			extras.set(
+				line.alias,
+				listed.has(line.speaker) ||
+					(other !== undefined && other !== line.speaker)
+					? null
+					: line.speaker,
+			)
+		}
 	}
 	const heads = new Map<string, string>()
 	for (const { id, kind, name } of scenes.flatMap((s) => s.newAssets ?? [])) {
@@ -386,6 +272,14 @@ function useSpeakerIds(
 			...d,
 			asset: rename(d.asset),
 			target: rename(d.target),
+		})),
+		decisions: scene.decisions?.map((d) => ({
+			...d,
+			target: rename(d.target),
+		})),
+		offscreen: scene.offscreen?.map((v) => ({
+			...v,
+			characterId: rename(v.characterId) ?? v.characterId,
 		})),
 		performances: scene.performances?.map((op) =>
 			op.target ? { ...op, target: rename(op.target) } : op,
@@ -448,15 +342,16 @@ function samePlace<
 	})
 }
 
-/** 第一句台词之前没有交代背景；写明 none 的黑屏不算漏。 */
+/** 到第一句露出舞台的正文才需要背景；全场插画和明确写出的黑场都不算漏。 */
 function opensBlack({ lines }: Scene) {
-	const first = lines.findIndex((line) => line.type === 'text')
-	return (
-		first >= 0 &&
-		!lines
-			.slice(0, first)
-			.some((line) => line.type === 'action' && line.name === 'bg')
-	)
+	let covered = false
+	for (const line of lines) {
+		if (line.type === 'text' && !covered) return true
+		if (line.type !== 'action') continue
+		if (line.name === 'bg') return false
+		if (line.name === 'cg') covered = line.args.asset !== 'none'
+	}
+	return false
 }
 
 async function lastBackground(ctx: ArtToolsContext, chapterId: string) {
@@ -515,11 +410,7 @@ async function directScene(
 	params: SceneArgs,
 	signal: AbortSignal | undefined,
 	onSaved?: (details: SceneDetails, revision?: number) => void,
-): Promise<{
-	content: { type: 'text'; text: string }[]
-	details: SceneDetails
-	isError?: boolean
-}> {
+): Promise<SceneResult> {
 	const newAssets = params.newAssets ?? []
 	for (const asset of newAssets) {
 		const idError = validatePlannedAssetId(asset.id, asset.kind)
@@ -584,6 +475,27 @@ async function directScene(
 				mergedExpressions: {},
 				errorMessage: '舞台隐藏指令缺少必填的目标参数。',
 			})
+		}
+		if (directive.op === 'filter') {
+			if (
+				directive.value !== undefined &&
+				!directive.asset &&
+				!directive.target &&
+				!directive.slot &&
+				!directive.mode
+			)
+				continue
+			return artError<SceneDetails>(
+				'校色只填 filter 和亮度 value，1 恢复原色。',
+				{
+					chapterId: params.chapterId,
+					sceneId: params.sceneId,
+					directivesApplied: 0,
+					sceneUpdated: false,
+					plannedAssetIds: [],
+					mergedExpressions: {},
+				},
+			)
 		}
 		if (directive.op === 'shadow') {
 			if (
@@ -767,6 +679,7 @@ async function directScene(
 	const plannedAssetIds: string[] = []
 	const cuts = new Map<string, Cut>()
 	let saved: SceneDetails | undefined
+	let reopen: ScenePlan['reopen']
 	let clearedDirectives = 0
 	let appliedDirectives = 0
 	let notes: string[] = []
@@ -794,7 +707,9 @@ async function directScene(
 		revisions.length > 0 || merged.newAssets.some((a) => a.continuity)
 	const visual = arrange || !!params.performances?.length
 	let audioChanged = false
+	let source = params.source
 	if (
+		params.verify ||
 		visual ||
 		hasCuts ||
 		params.sound !== undefined ||
@@ -811,7 +726,8 @@ async function directScene(
 				(s) => s.sceneId === params.sceneId,
 			)
 			const target = chapter.scenes[index]
-			if (hasCuts && !target) throw new Error('请核对现场状态所属的场景编号。')
+			if ((params.verify || hasCuts) && !target)
+				throw new Error('请核对现场状态所属的场景编号。')
 			if (target) {
 				// 章节通读不带作品的自定义标签。不能拿有解析错误的残稿覆盖原文。
 				const parsed = target.diagnostics.some((d) => d.code.startsWith('E_'))
@@ -821,6 +737,17 @@ async function directScene(
 				if (parsed?.errors.length || scenes.length !== 1)
 					throw new Error('本场剧本无法完整读取，请先检查正文和自定义标签。')
 				const baseScene = scenes[0]
+				if (
+					ctx.direction?.automatic &&
+					!ctx.direction.revising &&
+					!ctx.direction.reopened?.has(params.sceneId) &&
+					params.replaceScene &&
+					baseScene.lines.some((l) => l.type === 'action' && !isAudioAction(l))
+				) {
+					throw new Error(
+						'本场已有画面调度，请保留原指令，不填 replaceScene，只补缺少的演出。',
+					)
+				}
 				const placement = applyDirectivesToScene(
 					baseScene,
 					merged.directives,
@@ -894,6 +821,7 @@ async function directScene(
 							castAfter(staged, known),
 							undefined,
 							speakersOnStage(staged, known),
+							params.verify,
 						),
 						bible.character,
 						arranged,
@@ -926,14 +854,13 @@ async function directScene(
 						formatted,
 						assets,
 					))
+				const cast = (id: string) =>
+					merged.newAssets.find((a) => a.id === id)?.characters ??
+					existingRecords.find((a) => a.assetId === id)?.depicts?.characters ??
+					registered.get(id)?.depicts?.characters
 				if (hasCuts) {
 					const lines =
 						select()?.lines.filter((l) => l.line.type === 'text') ?? []
-					const cast = (id: string) =>
-						merged.newAssets.find((a) => a.id === id)?.characters ??
-						existingRecords.find((a) => a.assetId === id)?.depicts
-							?.characters ??
-						registered.get(id)?.depicts?.characters
 					const scene = sceneContinuity(lines, cast)
 					for (const asset of merged.newAssets) {
 						if (asset.continuity)
@@ -959,10 +886,32 @@ async function directScene(
 					if (result) {
 						formatted = result.source
 						performed = result.count
+						selection = undefined
 					}
 				}
+				if (params.verify)
+					notes.push(
+						...verifyShots(
+							params.sceneId,
+							select(),
+							params.changes ?? [],
+							params,
+							cast,
+						),
+					)
+				source = formatted
 				signal?.throwIfAborted()
 				if (formatted !== original) {
+					if (visual && params.plan)
+						reopen = verifyFollowing(
+							ctx,
+							chapter,
+							index,
+							formatted,
+							assets,
+							cast,
+							params.plan,
+						)
 					await saveSceneScript(ctx.project, {
 						ref,
 						expectedRevision: chapter.chapterRecord?.revision,
@@ -1116,6 +1065,10 @@ async function directScene(
 			sceneUpdated,
 			plannedAssetIds,
 			mergedExpressions: merged.appliedMerges,
+			lineKeys: source ? visibleLineKeys(source) : undefined,
+			decisions: params.decisions,
+			offscreen: params.offscreen,
+			reopen,
 			...(warnings.length
 				? { warning: `场景 ${params.sceneId}：${warnings.join('')}` }
 				: {}),
@@ -1233,68 +1186,32 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 				bible.character,
 				ctx.project.store.listAssets(ctx.workId).map((a) => a.assetId),
 			)
-			const results: Awaited<ReturnType<typeof directScene>>[] = []
-			const entryId =
-				direction &&
-				ctx.project.database
-					.prepare(
-						`SELECT tail_entry_id FROM task_execution WHERE session_id=? AND status='running' AND task_kind IS NULL ORDER BY rowid DESC LIMIT 1`,
-					)
-					.get(ctx.sessionId)?.tail_entry_id
-			const batch = (
-				done: SceneDetails[],
-				chapterRevision?: number,
-			): ArtDirectDetails => ({
+			const automatic = direction && direction.automatic !== false
+			const plan = readVisiblePlan(
+				ctx.project,
+				ctx.workId,
+				chapterId,
+				script.map(({ sceneId, source }) => ({ sceneId, nvs: source })),
+			)
+			const changes = Map.groupBy(plan.changes, (c) => c.sceneId)
+			const scripts = new Map(
+				script.map((s, i) => [s.sceneId, { ...s, index: i }]),
+			)
+			if (automatic) {
+				scenes.sort(
+					(a, b) =>
+						(scripts.get(a.sceneId)?.index ?? Infinity) -
+						(scripts.get(b.sceneId)?.index ?? Infinity),
+				)
+				allocateShots(scenes, scripts)
+			}
+			const { results, batch, checkpoint } = directReceipt(
+				ctx,
+				toolCallId,
 				chapterId,
 				summary,
-				chapterRevision,
-				revising: direction?.revising,
-				directivesApplied: done.reduce((n, d) => n + d.directivesApplied, 0),
-				sceneUpdated: done.some((d) => d.sceneUpdated),
-				plannedAssetIds: [...new Set(done.flatMap((d) => d.plannedAssetIds))],
-				mergedExpressions: Object.assign(
-					{},
-					...done.map((d) => d.mergedExpressions),
-				),
-				scenes: done.map(
-					(
-						{ sceneId, directivesApplied, sceneUpdated, warning, errorMessage },
-						i,
-					) => ({
-						sceneId,
-						directivesApplied,
-						sceneUpdated,
-						warning,
-						...(results[i]?.isError
-							? { errorMessage: errorMessage ?? '这一场没有写入。' }
-							: {}),
-					}),
-				),
-			})
-			const checkpoint = entryId
-				? (scene: SceneDetails, revision?: number) => {
-						const details = batch(
-							[...results.map((r) => r.details), scene],
-							revision,
-						)
-						const unfinished = scenes
-							.slice(results.length + 1)
-							.map((s) => s.sceneId)
-						ctx.project.store.updateSessionStatus(ctx.sessionId, 'running', {
-							progress: {
-								partialTool: {
-									entryId,
-									toolCallId,
-									text: `中断前已交付：${details.scenes
-										.filter((s) => !s.errorMessage)
-										.map((s) => s.sceneId)
-										.join('、')}。`,
-									details: { ...details, unfinished },
-								},
-							},
-						})
-					}
-				: undefined
+				scenes,
+			)
 			// 补交时即使模型重发整批，也不再写已交付场次。创作者插话和整章复查可重排。
 			const targets = new Set(
 				script.filter((s) => s.parsed.length).map((s) => s.sceneId),
@@ -1336,31 +1253,61 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 					continue
 				}
 				signal?.throwIfAborted()
+				const target = scripts.get(sceneId)
+				const facts = changes.get(sceneId)
+				const preserve =
+					!scene.replaceScene &&
+					!scene.directives.length &&
+					!scene.decisions &&
+					!scene.offscreen &&
+					!automatic
+				const verify = !!(
+					scene.decisions?.length ||
+					scene.offscreen?.length ||
+					(automatic &&
+						(facts?.length ||
+							target?.parsed[0]?.lines.some(
+								(l) => l.type === 'text' && l.speaker,
+							)))
+				)
 				const result = await directScene(
 					ctx,
-					{ ...scene, chapterId },
+					{
+						...scene,
+						chapterId,
+						changes: facts,
+						plan: automatic ? plan : undefined,
+						verify,
+						source: target?.source,
+						...(preserve && {
+							decisions: plan.decisions
+								.filter((d) => d.sceneId === sceneId)
+								.map(({ sceneId: _, ...d }) => d),
+							offscreen: plan.offscreen
+								.filter((v) => v.sceneId === sceneId)
+								.map(({ sceneId: _, ...v }) => v),
+						}),
+					},
 					signal,
 					checkpoint,
 				)
 				results.push(result)
 				if (result.isError) direction?.remaining.add(sceneId)
-				else direction?.remaining.delete(sceneId)
+				else if (direction) {
+					direction.remaining.delete(sceneId)
+					direction.reopened?.delete(sceneId)
+					for (const item of result.details.reopen ?? []) {
+						direction.remaining.add(item.sceneId)
+						direction.reopened?.set(item.sceneId, item.message)
+					}
+				}
 			}
 			const failed = results.filter((r) => r.isError)
 			const details = batch(
 				results.map((r) => r.details),
 				ctx.project.store.getChapter(ctx.workId, chapterId)?.revision,
 			)
-			const text = results
-				.map((r, i) => {
-					const said = r.content
-						.map((c) => (c.type === 'text' ? c.text : ''))
-						.join('')
-					return r.isError
-						? `场景 ${scenes[i].sceneId} 没有写入：${said}`
-						: said
-				})
-				.join('\n')
+			const text = results.map(feedback).join('\n')
 			if (failed.length === results.length)
 				return artError<ArtDirectDetails>(text, {
 					...details,
@@ -1372,7 +1319,10 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 						type: 'text',
 						text: [
 							text,
-							failed.length && '只需改正并补交没有写入的场景。',
+							failed.length && '请改正并补交没有写入的场景。',
+							...[...(direction?.reopened ?? [])].map(
+								([id, message]) => `前场调度改变，请补交场景 ${id}：${message}`,
+							),
 							text.includes('的背景画的是') &&
 								'逐场核对：背景画的不是这场戏发生的地方，就登记新背景，把那一场带 replaceScene 重交；说明里只写真正换了的。',
 						]

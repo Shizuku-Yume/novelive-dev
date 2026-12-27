@@ -94,13 +94,14 @@ export function requireCapability(
 export class DirectDelivery {
 	readonly remaining: Set<string>
 	readonly warnings = new Map<string, string>()
+	readonly reopened = new Map<string, string>()
 	revising = false
 	private readonly targets: readonly string[]
 
 	constructor(
 		readonly chapterId: string,
 		targets: readonly string[],
-		readonly reactionOnly = false,
+		readonly automatic = false,
 	) {
 		this.targets = targets
 		this.remaining = new Set(targets)
@@ -118,6 +119,13 @@ export class DirectDelivery {
 				if (!isPlainRecord(scene) || typeof scene.sceneId !== 'string') continue
 				if (!receipt.failed && !scene.errorMessage) {
 					this.remaining.delete(scene.sceneId)
+					this.reopened.delete(scene.sceneId)
+					if (Array.isArray(scene.reopen))
+						for (const item of scene.reopen) {
+							if (!this.targets.includes(item.sceneId)) continue
+							this.remaining.add(item.sceneId)
+							this.reopened.set(item.sceneId, item.message)
+						}
 					if (typeof scene.warning === 'string')
 						this.warnings.set(scene.sceneId, scene.warning)
 					else this.warnings.delete(scene.sceneId)
@@ -128,7 +136,13 @@ export class DirectDelivery {
 	}
 
 	get reminder() {
-		return `本章（${this.chapterId}）只缺这些场次：${[...this.remaining].join('、')}。请用 art_direct 只补交这些场次，不要重复已完成的操作。沿用原舞台也要列出该场，填 directives: []。`
+		return [
+			`本章（${this.chapterId}）只缺这些场次：${[...this.remaining].join('、')}。请用 art_direct 只补交这些场次，不要重复已完成的操作。沿用原舞台也要列出该场，填 directives: []。`,
+			...[...this.reopened].map(
+				([id, message]) =>
+					`前场调度改变，请复核场景 ${id}（可用 replaceScene 重排）：${message}`,
+			),
+		].join('\n')
 	}
 
 	verify() {

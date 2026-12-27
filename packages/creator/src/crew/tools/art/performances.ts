@@ -114,7 +114,7 @@ export async function performScene(
 		async function conflict(op: Performance, at: number) {
 			const { line, actions, stage } = lines[at]
 			if (
-				ctx.direction?.reactionOnly &&
+				ctx.direction?.automatic &&
 				(op.op !== 'focus' || lines[at + 1]?.lineId !== op.untilLineId)
 			)
 				return '自动编排只在反应当句推近，下一句恢复'

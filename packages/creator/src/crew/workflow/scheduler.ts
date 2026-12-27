@@ -1264,11 +1264,15 @@ export class CrewWorkflowScheduler {
 					reviewed = true
 					const doubts = [
 						...direction.warnings.values(),
-						...(await chapterStagingReview(project, {
-							workId,
-							volumeId,
-							chapterId: direction.chapterId,
-						})),
+						...(await chapterStagingReview(
+							project,
+							{
+								workId,
+								volumeId,
+								chapterId: direction.chapterId,
+							},
+							input.stepId === 'chapter_direct',
+						)),
 					]
 					if (!doubts.length) return
 					direction.revising = true

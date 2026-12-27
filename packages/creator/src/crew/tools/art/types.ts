@@ -196,8 +196,10 @@ export interface ArtToolsContext {
 	direction?: {
 		chapterId: string
 		remaining: Set<string>
+		reopened?: Map<string, string>
 		revising: boolean
-		reactionOnly?: boolean
+		/** 自动制作验收整章交接；创作者要求的局部返工尊重原调度。 */
+		automatic?: boolean
 	}
 	/** 仅创作者的对话提供：把候选图登记为正在使用，并更新受影响的章节。 */
 	adoptCandidate?(
@@ -225,7 +227,8 @@ export interface ArtToolsContext {
 export interface DirectiveInputItem {
 	/** 从这一句起生效：写在它前面。空串是场景开头。 */
 	atLineId: string
-	op: 'bg' | 'show' | 'hide' | 'face' | 'costume' | 'cg' | 'shadow'
+	op: 'bg' | 'show' | 'hide' | 'face' | 'costume' | 'cg' | 'shadow' | 'filter'
+	value?: number
 	mode?: 'on' | 'off'
 	asset?: string
 	slot?: 'left' | 'center' | 'right'

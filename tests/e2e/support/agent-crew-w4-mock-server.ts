@@ -734,6 +734,18 @@ export async function startW4OfflineModelServer(
 									},
 								]
 							: []
+					const smileArt = smile.length
+						? [
+								{
+									id: 'alice/casual/smile',
+									kind: 'expression',
+									characterId: 'alice',
+									base: 'alice/casual/neutral',
+									name: '爱丽丝微笑表情差分',
+									description: '爱丽丝微笑表情差分',
+								},
+							]
+						: []
 					if (chapterId === 'ch0001') {
 						writeSseToolCalls(res, [
 							{
@@ -767,14 +779,7 @@ export async function startW4OfflineModelServer(
 													name: '爱丽丝雨夜提灯常服基准立绘',
 													description: '爱丽丝雨夜提灯常服基准立绘',
 												},
-												{
-													id: 'alice/casual/smile',
-													kind: 'expression',
-													characterId: 'alice',
-													base: 'alice/casual/neutral',
-													name: '爱丽丝微笑表情差分',
-													description: '爱丽丝微笑表情差分',
-												},
+												...smileArt,
 												{
 													id: 'corridor/day',
 													kind: 'location',
@@ -806,7 +811,16 @@ export async function startW4OfflineModelServer(
 												op: 'bg',
 												asset: 'corridor/day',
 											},
-											...smile,
+											...(smile.length
+												? smile
+												: [
+														{
+															atLineId: lineId,
+															op: 'show',
+															asset: 'alice/casual/neutral',
+															slot: 'center',
+														},
+													]),
 											...(staging.requiredCG
 												? [
 														{
@@ -818,9 +832,11 @@ export async function startW4OfflineModelServer(
 												: []),
 										],
 										newAssets: [
+											...smileArt,
 											{
 												id: 'cg-ch0002-dawn',
 												kind: 'cg',
+												characters: ['alice'],
 												name: '晨光庭院钟楼事件 CG',
 												description: '晨光庭院钟楼事件 CG',
 											},

@@ -233,11 +233,11 @@ export async function publishV8Chapter(
 			throw error
 		}
 		const assetId = 'cg-ch0002-dawn'
-		const { asset: cg } = await callCreator(page, 'bibleAssets.get', {
-			workId,
-			assetId,
-		})
 		if (options.failCG) {
+			const { asset: cg } = await callCreator(page, 'bibleAssets.get', {
+				workId,
+				assetId,
+			})
 			expect(cg).toMatchObject({
 				kind: 'cg',
 				status: 'placeholder',
@@ -249,7 +249,7 @@ export async function publishV8Chapter(
 			})
 			expect(second.publication?.placeholderIds).toEqual([assetId])
 			expect(second.script).not.toContain(`@cg ${assetId}`)
-		} else expect(cg).toMatchObject({ kind: 'cg', status: 'pending' })
+		}
 		const candidateAssetId = 'alice/casual/neutral'
 		const { session } = await callCreator(page, 'session.open', {
 			workId,

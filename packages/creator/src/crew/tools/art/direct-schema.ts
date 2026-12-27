@@ -1,0 +1,143 @@
+import {
+	arr,
+	bool,
+	map,
+	num,
+	obj,
+	oneOf,
+	opt,
+	type Static,
+	str,
+} from '@earendil-works/pi-schema'
+import { ambientSounds } from '@novelive/format/script'
+import { continuitySchema } from './continuity'
+import { localEditSchema } from './local-edit'
+import { performanceSchema } from './performances'
+import { decisionsSchema, offscreenSchema } from './visible'
+
+const directiveItemSchema = obj({
+	atLineId: str({
+		description:
+			'从哪一句开始生效：这一句显示出来时，画面已经换好。生气地说一句话，就填那句话自己的编号。填该句行尾的 4 位编号（如 "a1b2"），不填正文；填 "" 表示场景开头。',
+	}),
+	op: oneOf([
+		'bg',
+		'show',
+		'hide',
+		'face',
+		'costume',
+		'cg',
+		'shadow',
+		'filter',
+	] as const),
+	value: opt(
+		num({
+			minimum: 0,
+			description: '仅 filter 填亮度。1 恢复原色，0 黑场；不填素材。',
+		}),
+	),
+	mode: opt(
+		oneOf(['on', 'off'] as const, {
+			description:
+				'仅 shadow 必填：target 填已登场的角色编号，on 暂时遮住面容，off 恢复原色。不填素材。',
+		}),
+	),
+	asset: opt(str()),
+	slot: opt(oneOf(['left', 'center', 'right'] as const)),
+	target: opt(str()),
+})
+
+const plannedAssetItemSchema = obj({
+	continuity: opt(continuitySchema),
+	outfits: opt(
+		map(str({ minLength: 1 }), {
+			description:
+				'事件插画里与舞台不同的衣着，按角色编号填造型编号。仅用于事件的造型写在这里，不登记立绘。',
+		}),
+	),
+	characterId: opt(str({ minLength: 1 })),
+	locationId: opt(str({ minLength: 1 })),
+	characters: opt(
+		arr(str({ minLength: 1 }), {
+			description:
+				'CG 必填：画面里露出来的角色编号（只露手也算）；没有人物填空数组。',
+		}),
+	),
+	id: str({ minLength: 1 }),
+	kind: oneOf(
+		['character', 'expression', 'location', 'variant', 'cg'] as const,
+		{
+			description:
+				'character 一套造型的常态立绘（新造型、变身也用它，编号以 neutral 结尾）；expression 同一造型的其他表情；location 地点；variant 同一地点换时间或状态，只用于地点；cg 事件插画。',
+		},
+	),
+	name: str({
+		minLength: 1,
+		description:
+			'给创作者看的中文短名，如「水果店老板」「王都小巷 · 白天」「昴之死」。',
+	}),
+	description: str({ minLength: 1 }),
+	reason: opt(str()),
+	base: opt(str({ minLength: 1 })),
+	pose: opt(
+		bool({
+			description:
+				'仅主要角色的关键动作差分填 true，kind 用 expression。全作每人至多两张额外姿势，不是配额。base 选同造型原站姿或表情，description 写清手、道具和视线；用 face 切入，动作结束再切回。',
+		}),
+	),
+	localEdit: opt(localEditSchema),
+})
+
+const sceneSchema = obj({
+	sceneId: str({ minLength: 1 }),
+	directives: arr(directiveItemSchema),
+	decisions: opt(decisionsSchema),
+	offscreen: opt(offscreenSchema),
+	sound: opt(
+		oneOf([...ambientSounds, 'none'] as const, {
+			description:
+				'本场开头的环境声：雨、风、人群、炉火、夜虫，或 none 停止。省略则不改。',
+		}),
+	),
+	music: opt(
+		str({
+			minLength: 1,
+			description:
+				'只填本作配乐清单里的曲目编号，或 none 停止。没有清单不选曲，省略则不改。',
+		}),
+	),
+	performances: opt(
+		arr(performanceSchema, {
+			maxItems: 16,
+			description: '仅在要求编排动作时填写。静止就省略，不为动作登记新图。',
+		}),
+	),
+	replaceScene: opt(
+		bool({
+			description:
+				'重排画面时填 true：先清掉这一场原有的画面调度再写，directives 为空就是清空；不填则追加。只改声音时不要填。',
+		}),
+	),
+	newAssets: opt(
+		arr(plannedAssetItemSchema, {
+			description:
+				'这一场第一次用到、要新画的素材；后面各场直接用。重排时若要修改本场待绘图的现场状态，按原编号重交该条，省略 continuity 表示清除。',
+		}),
+	),
+	merges: opt(map(str({ minLength: 1 }))),
+})
+
+export const artDirectSchema = obj({
+	chapterId: str({ minLength: 1 }),
+	summary: str({
+		minLength: 1,
+		description: '给创作者的一两句话，说明本次演出的重点和安排理由。',
+	}),
+	scenes: arr(sceneSchema, {
+		minItems: 1,
+		description:
+			'按剧情顺序列出要排的各场，整章一次交齐，不要一场一场分开调用。',
+	}),
+})
+
+export type DirectSceneInput = Static<typeof sceneSchema>

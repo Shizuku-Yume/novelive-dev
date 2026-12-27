@@ -20,6 +20,7 @@ import type {
 	MessageFocus,
 	SessionRecord,
 } from '../../../domain/project'
+import { readVisiblePlan } from '../../../domain/screening'
 import { DomainScriptError, readChapterScripts } from '../../../domain/script'
 import {
 	effectiveWork,
@@ -592,6 +593,17 @@ export async function computeWorkflowStepHash(
 					),
 				}))
 				baseParts.dialogueHash = hashUtf8(JSON.stringify(nonActionContent))
+				// 交接变化需要重新编排；导演自己的回执不能使同轮续交失效。
+				const { changes } = readVisiblePlan(
+					project,
+					workId,
+					chapterId,
+					scripts.scenes.map(({ sceneId, source }) => ({
+						sceneId,
+						nvs: source,
+					})),
+				)
+				if (changes.length) baseParts.visibleChanges = changes
 			} catch {
 				baseParts.dialogueHash = null
 			}
