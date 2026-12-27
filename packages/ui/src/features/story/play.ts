@@ -14,9 +14,10 @@ import type {
 import type { StageState } from '@novelive/player/contract'
 import { scoped } from '../../i18n'
 import { api, type StoryWork } from './api'
-import { disclosed, publicName, publicText } from './disclosure'
+import { disclosed, publicName } from './disclosure'
 import {
 	applyStoryEvent,
+	beatLabel,
 	type Cursor,
 	enter,
 	knownName,
@@ -165,7 +166,6 @@ export class Play {
 
 	nameOf = (characterId: string) =>
 		publicName(this.run, this.o.world.roles, characterId)
-	publicText = (text: string) => publicText(this.o.world.roles, text, this.run)
 	get present() {
 		return (
 			this.state.memo.present ??
@@ -173,14 +173,7 @@ export class Play {
 		).filter((id) => id !== this.run.role.characterId && id !== 'me')
 	}
 	relationOf(id: string) {
-		const person = this.state.memo.people[id]
-		return (
-			person && {
-				...person,
-				relation: this.publicText(person.relation),
-				view: this.publicText(person.view),
-			}
-		)
+		return this.state.memo.people[id]
 	}
 	interrupted = false
 
@@ -376,17 +369,46 @@ export class Play {
 				state.memo.present.push(line.speaker)
 			this.quiet++
 			const roles = this.o.world.roles
-			const revealed = disclosed(
+			let revealed = disclosed(
 				roles,
 				this.run,
 				narration ? undefined : line.speaker,
 				spoken,
 			)
+			// 只取画面中这个人已有、且眼前叙述实际使用的称呼，不从全书简介猜身份。
+			if (narration) {
+				for (const id of state.memo.present) {
+					const role = roles.find((c) => c.characterId === id)
+					if (!role || knownName(state, id)) continue
+					const first = scene.beats.find(
+						({ line }) =>
+							line?.type === 'text' &&
+							line.kind === 'dialogue' &&
+							line.speaker === id,
+					)?.line
+					const label = first?.type === 'text' && first.alias
+					if (
+						label &&
+						!/^P?\d+$/i.test(label) &&
+						!role.name.includes(label) &&
+						!label.includes(role.name) &&
+						spoken.includes(label)
+					) {
+						revealed ??= {}
+						revealed[id] = label
+					}
+				}
+			}
 			const id = line.speaker
 			const alias =
-				line.alias && publicText(roles, line.alias, this.run, revealed)
+				line.alias &&
+				!/^P?\d+$/i.test(line.alias) &&
+				!roles.some(
+					(role) => role.characterId === id && line.alias?.includes(role.name),
+				) &&
+				line.alias
 			record(state, {
-				text: publicText(roles, spoken, this.run, revealed),
+				text: spoken,
 				...(revealed ? { revealed } : {}),
 				...(narration
 					? {}
@@ -396,7 +418,7 @@ export class Play {
 								? (revealed?.[id] ??
 									knownName(state, id) ??
 									(mine ? this.run.role.name : alias || this.nameOf(id)))
-								: alias,
+								: alias || undefined,
 							...(line.kind === 'inner' ? { inner: true as const } : {}),
 							...(mine ? { me: true as const } : {}),
 						}),
@@ -432,7 +454,7 @@ export class Play {
 		return line?.type === 'text' &&
 			line.speaker &&
 			line.speaker === this.run.role.characterId
-			? this.publicText(textOf(line))
+			? textOf(line)
 			: undefined
 	}
 
@@ -505,7 +527,7 @@ export class Play {
 		if (!next) return
 		this.state.chapterId = next.chapterId
 		this.state.ending = undefined
-		const title = this.publicText(next.title)
+		const title = next.title
 		applyStoryEvent(this.state, { type: 'chapter', text: title }, this.run.role)
 		this.say('', undefined, title)
 	}
@@ -579,14 +601,17 @@ export class Play {
 				this.waiting = false
 				if (step.characterId) this.arrive(step.characterId, actions)
 				applyStoryEvent(state, step, this.run.role)
-				const beat = {
-					text: step.text,
-					...(step.characterId ? { characterId: step.characterId } : {}),
-					...(step.name ? { name: step.name } : {}),
-					...(step.audience ? { audience: step.audience } : {}),
-				}
-				record(state, beat)
-				state.pending?.prefix.push(beat)
+				const revealed = disclosed(
+					this.o.world.roles,
+					this.run,
+					step.characterId,
+					step.text,
+				)
+				const { type: _, ...prefix } = step
+				if (revealed && step.characterId)
+					prefix.name = revealed[step.characterId]
+				record(state, revealed ? { ...prefix, revealed } : prefix)
+				state.pending?.prefix.push(prefix)
 				this.draw(actions, gestures)
 				this.checkpoint()
 				return
@@ -713,7 +738,7 @@ export class Play {
 				(step.type === 'gain' || step.type === 'lose') &&
 				held !== Object.hasOwn(memo.items, step.name)
 			) {
-				this.o.note({ kind: step.type, name: this.publicText(step.name) })
+				this.o.note({ kind: step.type, name: step.name })
 			}
 			return
 		}
@@ -771,7 +796,7 @@ export class Play {
 				this.state.ending = step.text
 				return
 			case 'choices':
-				this.state.choices = [...new Set(step.choices.map(this.publicText))]
+				this.state.choices = [...new Set(step.choices)]
 		}
 	}
 
@@ -787,7 +812,10 @@ export class Play {
 	get faceless() {
 		const beat = this.current
 		if (!this.diverged || !beat?.name || beat.me) return undefined
-		const { name, characterId } = beat
+		const { characterId } = beat
+		const name = characterId
+			? this.nameOf(characterId)
+			: (beatLabel(beat) ?? beat.name)
 		return characterId && this.portraitOf(characterId)
 			? undefined
 			: {
@@ -837,7 +865,7 @@ export class Play {
 			if (target?.kind === 'person') {
 				const characterId = picture.id.split('/')[0]
 				for (const b of state.beats)
-					if (!b.me && !b.characterId && b.name === target.name)
+					if (!b.me && !b.characterId && beatLabel(b) === target.name)
 						b.characterId = characterId
 				const actions: CompiledAction[] = []
 				// 画着的时候人可能已经走了，刚说过话的才上台。
@@ -909,11 +937,10 @@ export class Play {
 		const snapshot = {
 			runId: run.runId,
 			role: run.role,
-			title: this.publicText(
+			title:
 				this.o.world.chapters
 					.find((c) => c.chapterId === start.chapterId)
 					?.scenes.find((s) => s.sceneId === start.sceneId)?.title ?? '',
-			),
 			last: storyRunPreview(beats, !!anchor),
 			diverged: !!anchor,
 			updatedAt: Date.now(),

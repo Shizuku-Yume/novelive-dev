@@ -66,6 +66,7 @@ function performance(
 	now: StoryNow,
 	reply: string,
 	prefix?: StoryBeat[],
+	repair?: string,
 ) {
 	const requests: string[] = []
 	const steps: StoryStep[] = []
@@ -76,10 +77,10 @@ function performance(
 		role,
 		prefix,
 		language: '中文',
-		replace: (t) => t,
 		emit: (s) => steps.push(s),
 		async ask(system, messages, onLine) {
 			requests.push(JSON.stringify([system, messages]))
+			if (requests.length === 2 && repair) return onLine(repair)
 			for (const line of reply.split('\n')) onLine(line)
 		},
 	})
@@ -115,6 +116,343 @@ describe('一条线上的证据', () => {
 		} finally {
 			await rm(root, { recursive: true, force: true })
 		}
+	})
+	it('玩家报出约见人的名字不等于指认在场者，私语仍只给听众', async () => {
+		const { run, state } = scene()
+		record(state, {
+			me: true,
+			text: '我要找鲍勃。',
+			private: true,
+			audience: ['me', 'alice'],
+		})
+		record(state, { me: true, text: '我和爱丽丝有约。' })
+		const { beats, now } = told(run, (id) => id)
+		const turn = performance(beats, now, 'P1：她认识你吗？\n#可以 等待')
+		await turn.done
+		expect(turn.requests[0]).toContain('我和爱丽丝有约。')
+		expect(turn.requests[0]).not.toMatch(/我和少女有约|鲍勃/)
+		expect(turn.steps[0]).toMatchObject({ characterId: 'alice', name: '少女' })
+	})
+	it('第二轮的亲历记录保留玩家提到的约见人，不把在场少女当成她', async () => {
+		const { run, state, apply } = scene()
+		record(state, { me: true, text: '我和爱丽丝有约。' })
+		const first = told(run, (id) => id)
+		const heard = performance(
+			first.beats,
+			first.now,
+			'P1：我不是爱丽丝。你和爱丽丝约在几点？\n#事 meeting|rumor|P1|me,P1,P2|me|-|我和爱丽丝有约。\n#事 no|denial|P1|me,P1,P2|-|-|少女否认自己是爱丽丝。\n#事 walk|witness|P1|me,P1,P2|-|-|爱丽丝走上前。\n#可以 等待',
+			undefined,
+			'少女走上前。',
+		)
+		await heard.done
+		expect(heard.requests).toHaveLength(2)
+		expect(heard.requests[1]).toContain('爱丽丝走上前。')
+		expect(heard.requests[1]).not.toContain('我和爱丽丝有约。')
+		for (const step of heard.steps) {
+			if (step.type === 'say') record(state, step)
+			else apply(step)
+		}
+		record(state, { me: true, text: '十点。' })
+		const next = told(run, (id) => id)
+		const reply = performance(
+			next.beats,
+			next.now,
+			'P1：还有五分钟。\n#可以 等待',
+		)
+		await reply.done
+		const prompt = reply.requests.join('\n')
+		expect(prompt).toContain('meeting rumor P1 ← me：我和爱丽丝有约。')
+		expect(prompt).toContain('我不是爱丽丝。你和爱丽丝约在几点？')
+		expect(prompt).toContain('少女否认自己是爱丽丝。')
+		expect(prompt).toContain('少女走上前。')
+		expect(prompt).not.toContain('爱丽丝走上前。')
+		expect(prompt).not.toContain('我和少女有约')
+		expect(reply.steps.find((s) => s.type === 'say')).toMatchObject({
+			name: '少女',
+			characterId: 'alice',
+		})
+	})
+	it('听过的名字不是秘密，原话、转述、意向与结局都不指认现场人物', async () => {
+		const { run, state } = scene()
+		record(state, { me: true, text: '我和爱丽丝有约。' })
+		const { beats, now } = told(run, (id) => id)
+		const turn = performance(
+			beats,
+			now,
+			[
+				'P1：我不是爱丽丝。',
+				'旁白：她重复道：“我和爱丽丝有约。”',
+				'#标 在约定地点等爱丽丝，并应付少女的盘问',
+				'#可以 等爱丽丝|听说过爱丽丝吗？',
+				'#完 爱丽丝是否来过仍无确证',
+			].join('\n'),
+			undefined,
+			'[保留原句]',
+		)
+		await turn.done
+		expect(turn.requests).toHaveLength(2)
+		expect(turn.requests[1]).toContain('爱丽丝是否来过仍无确证')
+		expect(turn.requests[1]).not.toContain('我和爱丽丝有约')
+		expect(turn.steps).toEqual([
+			{
+				type: 'say',
+				characterId: 'alice',
+				name: '少女',
+				text: '我不是爱丽丝。',
+			},
+			{ type: 'say', text: '她重复道：“我和爱丽丝有约。”' },
+			{ type: 'goal', text: '在约定地点等爱丽丝，并应付少女的盘问' },
+			{ type: 'choices', choices: ['等爱丽丝', '听说过爱丽丝吗？'] },
+			{ type: 'ending', text: '爱丽丝是否来过仍无确证' },
+		])
+	})
+	it('只修未演出的一句，演出指令、本人自报和结算仍依次生效', async () => {
+		const { run } = scene()
+		const steps: StoryStep[] = []
+		let requests = 0
+		await performTurn({
+			...told(run, (id) => id),
+			role,
+			vocabulary: vocabulary(),
+			language: '中文',
+			emit: (s) => steps.push(s),
+			async ask(_system, messages, onLine) {
+				if (++requests === 1) {
+					onLine('旁白：风起了。')
+					expect(steps).toEqual([{ type: 'say', text: '风起了。' }])
+					onLine('@show P1')
+					onLine('P1：鲍勃叫我来。')
+					onLine('P2：我叫鲍勃。')
+					onLine('P2：鲍勃是我的名字。')
+					onLine('#事 walk|witness|P2|me,P2|-|-|鲍勃走上前。')
+					onLine('#得 船票')
+					onLine('#可以 登船')
+					expect(steps).toHaveLength(1)
+				} else {
+					expect(JSON.stringify(messages)).not.toMatch(/风起|我叫|走上前|船票/)
+					onLine('是船长让我来的。')
+				}
+			},
+		})
+		expect(requests).toBe(2)
+		expect(steps).toEqual([
+			{ type: 'say', text: '风起了。' },
+			{ type: 'show', characterId: 'alice' },
+			{
+				type: 'say',
+				characterId: 'alice',
+				name: '少女',
+				text: '是船长让我来的。',
+			},
+			{ type: 'say', characterId: 'bob', name: '鲍勃', text: '我叫鲍勃。' },
+			{
+				type: 'say',
+				characterId: 'bob',
+				name: '鲍勃',
+				text: '鲍勃是我的名字。',
+			},
+			expect.objectContaining({
+				type: 'event',
+				id: 'walk',
+				actor: 'bob',
+				text: '鲍勃走上前。',
+			}),
+			{ type: 'gain', name: '船票', note: '' },
+			{ type: 'choices', choices: ['登船'] },
+		])
+	})
+	it.each([
+		'爱丽丝仍在门口。',
+		'P2：请进。',
+		'少女上前。#得 船票',
+		'少女上前。\n@hide P1',
+		'#事 y|kept|P1|me|-|x|如约',
+	])('拒绝越界修句并保留已播前缀：%s', async (repair) => {
+		const { run, state } = scene()
+		record(state, { me: true, text: '敲门。' })
+		const { beats, now } = told(run, (id) => id)
+		const original = structuredClone(beats)
+		const turn = performance(
+			beats,
+			now,
+			'旁白：灯亮了。\n@show P1\n旁白：爱丽丝上前。\n#得 票\n#可以 走',
+			undefined,
+			repair,
+		)
+		await expect(turn.done).rejects.toThrow('请重试')
+		expect(turn.requests).toHaveLength(2)
+		expect(turn.steps).toEqual([{ type: 'say', text: '灯亮了。' }])
+		expect(beats).toEqual(original)
+	})
+	it.each([
+		['旁白：少女就是爱丽丝。', '我仍不知道少女是谁。'],
+		['#完 少女就是爱丽丝。', '少女离开了，身份仍是个谜。'],
+		['#事 end|resolved|P1|me,P1|-|-|少女就是爱丽丝。', '少女没有自报姓名。'],
+		[
+			'#事 seen|witness|P1|me,P1|-|-|我看见爱丽丝走上前。',
+			'我看见少女走上前。',
+		],
+		['#记 她摘下帽子，爱丽丝站在门口。', '她摘下帽子，站在门口。'],
+		['旁白：爱丽丝是否赴约仍未可知。', '[保留原句]'],
+	])('提过姓名后只核对新出现的非引语事实：%s', async (line, result) => {
+		const { run, state } = scene()
+		record(state, { me: true, text: '你是爱丽丝吗？' })
+		const { beats, now } = told(run, (id) => id)
+		const turn = performance(
+			beats,
+			now,
+			`P1：我不是爱丽丝。\n${line}\n#可以 听说过爱丽丝吗？`,
+			undefined,
+			result,
+		)
+		await turn.done
+		expect(turn.requests).toHaveLength(2)
+		expect(turn.requests[1]).toContain('[保留原句]')
+		expect(turn.requests[1]).not.toContain('你是爱丽丝吗？')
+		expect(turn.steps[1]).toMatchObject({
+			text: result === '[保留原句]' ? '爱丽丝是否赴约仍未可知。' : result,
+		})
+	})
+	it('约见人已退出最近九十句，仍从同一听众的有效约定恢复提名而不据此认人', async () => {
+		const { run, state, event } = scene()
+		record(state, { me: true, text: '我答应在这里等爱丽丝。' })
+		event('date|promise|me|me,P1,P2|-|-|在这里等爱丽丝')
+		for (let i = 0; i < 91; i++) record(state, { text: '天还没亮。' })
+		const { beats, now } = told(run, (id) => id)
+		expect(beats.some((b) => b.text.includes('爱丽丝'))).toBe(false)
+		const turn = performance(
+			beats,
+			now,
+			'旁白：天亮了。\n#标 继续等爱丽丝\n#可以 问问爱丽丝的去向\n#完 爱丽丝来过与否仍无确证',
+			undefined,
+			'[保留原句]',
+		)
+		await turn.done
+		expect(turn.requests).toHaveLength(2)
+		expect(turn.requests[1]).toContain('[保留原句]')
+		expect(turn.steps.slice(1)).toEqual([
+			{ type: 'goal', text: '继续等爱丽丝' },
+			{ type: 'choices', choices: ['问问爱丽丝的去向'] },
+			{ type: 'ending', text: '爱丽丝来过与否仍无确证' },
+		])
+	})
+	it('未公开别名不能用于旁白，也不能被修句拿来代替真名；本人自报后可以沿用', async () => {
+		const { run } = scene()
+		async function play(lines: string[], repair?: string) {
+			const v = vocabulary()
+			v.cast[0].aliases = ['白鹭', '少女']
+			const steps: StoryStep[] = []
+			let requests = 0
+			await performTurn({
+				...told(run, (id) => id),
+				role,
+				vocabulary: v,
+				language: '中文',
+				emit: (s) => steps.push(s),
+				async ask(_system, _messages, onLine) {
+					if (++requests === 1)
+						for (const line of [...lines, '#可以 点头']) onLine(line)
+					else if (repair) onLine(repair)
+				},
+			})
+			return { steps, requests }
+		}
+		await expect(
+			play(['旁白：爱丽丝摘下兜帽。'], '白鹭摘下兜帽。'),
+		).rejects.toThrow('请重试')
+		await expect(play(['旁白：白鹭摘下兜帽。'], '[保留原句]')).rejects.toThrow(
+			'请重试',
+		)
+		const corrected = await play(['旁白：白鹭摘下兜帽。'], '少女摘下兜帽。')
+		expect(corrected.steps[0]).toEqual({ type: 'say', text: '少女摘下兜帽。' })
+		const introduced = await play(['P1：叫我白鹭。', '旁白：白鹭摘下兜帽。'])
+		expect(introduced.requests).toBe(1)
+		expect(introduced.steps[0]).toMatchObject({
+			name: '白鹭',
+			text: '叫我白鹭。',
+		})
+		expect(introduced.steps[1]).toMatchObject({ text: '白鹭摘下兜帽。' })
+	})
+	it.each([true, false])(
+		'先前自报的别名不向同轮后来登场的人公开，私下自报：%s',
+		async (privateName) => {
+			const { run, state, apply } = scene()
+			apply({ type: 'hide', characterId: 'bob' })
+			if (privateName)
+				record(state, {
+					text: '叫我白鹭。',
+					characterId: 'alice',
+					name: '白鹭',
+					revealed: { alice: '白鹭' },
+					audience: ['me', 'alice'],
+				})
+			record(state, { me: true, text: '进来吧。' })
+			const v = vocabulary()
+			v.cast[0].aliases = ['白鹭', '少女']
+			const steps: StoryStep[] = []
+			let requests = 0
+			await performTurn({
+				...told(run, (id) => id),
+				role,
+				vocabulary: v,
+				incoming: ['bob'],
+				language: '中文',
+				emit: (s) => steps.push(s),
+				async ask(system, messages, onLine) {
+					if (++requests === 1) {
+						if (!privateName) onLine('P1：叫我白鹭。')
+						onLine('@show P2')
+						onLine('旁白：少女就是白鹭。')
+						onLine('#事 r|rumor|P1|me,P1,P2|me|-|少女叫白鹭')
+						onLine('#可以 等待')
+					} else {
+						expect(system).not.toContain('[保留原句]')
+						expect(JSON.stringify(messages)).not.toContain('叫我白鹭')
+						onLine(requests === 2 ? '少女站在门边。' : '我说少女有一个别名。')
+					}
+				},
+			})
+			expect(requests).toBe(3)
+			expect(steps.slice(-4)).toEqual([
+				{ type: 'show', characterId: 'bob' },
+				{ type: 'say', text: '少女站在门边。' },
+				expect.objectContaining({
+					type: 'event',
+					text: '我说少女有一个别名。',
+					witnesses: ['me', 'alice', 'bob'],
+				}),
+				{ type: 'choices', choices: ['等待'] },
+			])
+		},
+	)
+	it('独处仍能核对自己公开的承诺，履行其一不结清另一条', async () => {
+		const { run, state, apply, event } = scene()
+		record(state, { me: true, text: '我会等到天亮，明日再去送信。' })
+		event('wait|promise|me|alice,me|-|-|等到天亮')
+		event('mail|promise|me|alice,me|-|-|明日送信')
+		apply({ type: 'present', characterIds: [] })
+		record(state, { me: true, text: '（留在原地直到日出。）' })
+		const { beats, now } = told(run, (id) => id)
+		const turn = performance(
+			beats,
+			now,
+			'旁白：朝阳升起。\n#事 dawn|kept|me|me|-|wait|已等到天亮\n#完 长夜过去了',
+		)
+		await turn.done
+		expect(turn.requests[0]).toContain('待核对 wait promise me')
+		for (const step of turn.steps) {
+			if (step.type === 'say') record(state, { text: step.text })
+			else apply(step)
+		}
+		const next = told(run, (id) => id)
+		const notes = perspective(vocabulary(), next.beats, next.now, []).notes
+		expect(notes).toContain('dawn kept me 取代 wait：已等到天亮')
+		expect(notes.filter((line) => line.startsWith('待核对'))).toEqual([
+			'待核对 mail promise me：明日送信',
+		])
+		const shared = perspective(vocabulary(), next.beats, next.now, ['alice'])
+		expect(shared.notes.join()).not.toContain('已等到天亮')
+		expect(shared.notes).toContain('待核对 wait promise me：等到天亮')
 	})
 	it('同一开局，公开的谎话与沉默不会得到相同的依据；目击反证后可以改口', async () => {
 		const { run, state, apply } = scene()
@@ -191,7 +529,6 @@ describe('一条线上的证据', () => {
 			style: '短句，克制。',
 			incoming: ['bob'],
 			language: '中文',
-			replace: (t) => t,
 			emit: (step) => steps.push(step),
 			async ask(system, _messages, onLine) {
 				prompt = system
@@ -234,7 +571,6 @@ describe('一条线上的证据', () => {
 			action: { input: '打开门' },
 			incoming: ['bob'],
 			language: '中文',
-			replace: (t) => t,
 			emit: (s) => steps.push(s),
 			async ask(system, messages, onLine) {
 				wire.push(JSON.stringify([system, messages]))
@@ -279,7 +615,6 @@ describe('一条线上的证据', () => {
 				vocabulary: vocabulary(),
 				action: { input },
 				language: '中文',
-				replace: (t) => t,
 				emit(step) {
 					apply(step)
 					if (step.type === 'say') {
@@ -390,7 +725,6 @@ describe('一条线上的证据', () => {
 					vocabulary: vocabulary(),
 					prefix: action.recipient ? prefix : [],
 					language: '中文',
-					replace: (t) => t,
 					emit: (s) => steps.push(s),
 					async ask(system, messages, onLine) {
 						requests.push(JSON.stringify([system, messages]))
@@ -515,6 +849,8 @@ describe('一条线上的证据', () => {
 			beats,
 			now,
 			'P2：蓝鲸！\nP1：明白了。\n#可以 问爱丽丝|回家',
+			undefined,
+			'问少女',
 		)
 		await first.done
 		expect(first.requests[0]).toContain('蓝鲸')
@@ -607,7 +943,6 @@ describe('一条线上的证据', () => {
 				vocabulary: vocabulary(),
 				opening,
 				language: '中文',
-				replace: (t) => t,
 				emit(step) {
 					reply.push(step)
 					apply(step)
@@ -650,6 +985,24 @@ describe('一条线上的证据', () => {
 		record(state, { me: true, text: '喝茶' })
 		await play()
 		expect(calls).toHaveLength(5)
+	})
+	it('重连时修好的句子与已演出前缀相同，不重放该句及其演出', async () => {
+		const { run, state } = scene()
+		record(state, { me: true, text: '谁来了？' })
+		record(state, { text: '少女进门。' })
+		const { beats, now } = told(run, (id) => id)
+		const retry = performance(
+			beats,
+			now,
+			'@show P1\n旁白：爱丽丝进门。\nP1：晚安。\n#可以 点头',
+			beats.slice(-1),
+			'少女进门。',
+		)
+		await retry.done
+		expect(retry.steps).toEqual([
+			{ type: 'say', characterId: 'alice', name: '少女', text: '晚安。' },
+			{ type: 'choices', choices: ['点头'] },
+		])
 	})
 	it('重连只消费已显示的正文及配套演出，不按行数跳过新内容', async () => {
 		const { run, state } = scene()

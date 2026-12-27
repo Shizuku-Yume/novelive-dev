@@ -18,10 +18,12 @@ import {
 } from '../../../packages/ui/src/features/story/history'
 import { Play } from '../../../packages/ui/src/features/story/play'
 import {
+	enter,
 	newRun,
 	type Run,
 	record,
 	rewind,
+	told,
 } from '../../../packages/ui/src/features/story/run'
 
 const start = { chapterId: 'one', sceneId: 'pier' }
@@ -202,7 +204,7 @@ describe('每条走法只记亲历过的变化', () => {
 		const { play } = setup()
 		const { state } = play.run
 		state.memo.facts.push('旧记事里的秘密')
-		expect(recap(play.run, world.roles)).toEqual([])
+		expect(recap(play.run)).toEqual([])
 		state.divergedAt = 1
 		record(state, { me: true, text: '我会赴约。' })
 		record(state, {
@@ -231,16 +233,16 @@ describe('每条走法只记亲历过的变化', () => {
 			{ ...event, id: 'f', kind: 'ending', private: true },
 			{ ...event, id: 'g', kind: 'rumor', text: '林舟到了' },
 		]
-		const moments = recap(play.run, world.roles).flat()
+		const moments = recap(play.run).flat()
 		expect(moments.map((item) => item.text)).toEqual([
-			'听说：守夜人到了',
+			'听说：林舟到了',
 			'我会赴约。',
 			'明日再会',
 		])
 		expect(moments.at(-1)?.pending).toBe(true)
 		expect(moments.map((item) => item.beat)).toEqual([4, 1, 1])
 		state.events[5].witnesses = ['me', 'guard']
-		expect(recap(play.run, world.roles).flat().at(-1)?.pending).toBe(false)
+		expect(recap(play.run).flat().at(-1)?.pending).toBe(false)
 	})
 	it('一句也没收到时仍能恢复原来的私语，重复打开回看不会改写存档', async () => {
 		const { play, streams, saves, create } = setup()
@@ -312,7 +314,7 @@ describe('每条走法只记亲历过的变化', () => {
 		await vi.waitFor(() => expect(reopened.busy).toBe(false))
 		await reopened.advance()
 		await reopened.save()
-		expect(reopened.run.state.choices).toEqual(['去找守夜人'])
+		expect(reopened.run.state.choices).toEqual(['去找林舟'])
 		expect(
 			reopened.run.state.events?.filter((e) => e.kind === 'gain'),
 		).toHaveLength(1)
@@ -408,7 +410,6 @@ describe('每条走法只记亲历过的变化', () => {
 					cgs: new Set(),
 				},
 				language: '中文',
-				replace: (text) => text,
 				emit,
 				async ask(_system, _messages, onLine) {
 					onLine('P1：船已靠岸。')
@@ -491,7 +492,7 @@ describe('每条走法只记亲历过的变化', () => {
 		expect(saved.state).toEqual({ ...before, routeFinished: true })
 		const reopened = create(saved)
 		await reopened.start()
-		const moments = recap(reopened.run, world.roles).flat()
+		const moments = recap(reopened.run).flat()
 		expect(moments[0]).toMatchObject({ label: '结局', text: '远方的灯熄灭了' })
 		expect(moments.find((item) => item.id === 'return')?.pending).toBe(true)
 		await reopened.advance()
@@ -549,15 +550,253 @@ describe('每条走法只记亲历过的变化', () => {
 		await vi.waitFor(() => expect(continued.turn).toBe(true))
 		expect(continued.canFinishRoute).toBe(false)
 	})
-	it('回退到还没报姓名时，名牌、关系与建议都不借用未来的真名', async () => {
+	it('开场用眼前出现的剧本称呼，未读到的自报姓名不能作数', async () => {
+		const { create, chapter } = setup()
+		const run = newRun({ name: '过客' }, start)
+		enter(run.state.stage, 'guard/uniform/neutral', new Set(), [])
+		const play = create(run)
+		const at = { line: 1, col: 1 }
+		chapter.mockResolvedValue([
+			{
+				scene: {
+					...at,
+					id: 'pier',
+					title: '渡口',
+					source: { ...at, from: 'p1', to: 'p1' },
+					lines: [],
+				},
+				beats: [
+					{
+						actions: [],
+						advance: { kind: 'click' },
+						line: {
+							...at,
+							click: true,
+							type: 'text',
+							kind: 'narration',
+							content: [{ type: 'text', text: '巡警朝我走来。' }],
+						},
+					},
+					{
+						actions: [],
+						advance: { kind: 'click' },
+						line: {
+							...at,
+							click: true,
+							type: 'text',
+							kind: 'dialogue',
+							speaker: 'guard',
+							alias: '巡警',
+							content: [{ type: 'text', text: '我叫林舟。' }],
+						},
+					},
+				],
+			},
+		])
+		await play.start()
+		expect(play.nameOf('guard')).toBe('巡警')
+		expect(told(run, play.nameOf).now.cast).toEqual([
+			{ id: 'guard', name: '巡警' },
+		])
+		await play.advance()
+		expect(play.nameOf('guard')).toBe('林舟')
+		play.back(0)
+		expect(play.nameOf('guard')).toBe('巡警')
+	})
+	it('私下自报姓名不能通过称呼、事件或旧谈话传给旁人', async () => {
+		const { play } = setup()
+		const { state } = play.run
+		state.divergedAt = 1
+		record(state, {
+			me: true,
+			text: '你叫林舟吗？',
+			private: true,
+			audience: ['me', 'guard'],
+		})
+		record(state, {
+			text: '我叫林舟。',
+			name: '林舟',
+			characterId: 'guard',
+			revealed: { guard: '林舟' },
+			audience: ['me', 'guard'],
+		})
+		record(state, { me: true, text: '开船吧。' })
+		const steps: StoryStep[] = []
+		await performTurn({
+			...told(play.run, play.nameOf),
+			role: play.run.role,
+			vocabulary: {
+				me: play.run.role,
+				backgrounds: new Set(),
+				cgs: new Set(),
+				cast: [
+					{
+						id: 'guard',
+						handle: 'P1',
+						name: '林舟',
+						alias: '守夜人',
+						faces: [],
+						portrait: false,
+					},
+				],
+			},
+			language: '中文',
+			emit: (s) => steps.push(s),
+			async ask(system, messages, onLine) {
+				if (system.includes('只重写这一句')) {
+					expect(JSON.stringify(messages)).not.toContain('你叫林舟吗？')
+					onLine('守夜人解开缆绳。')
+					return
+				}
+				expect(JSON.stringify([system, messages])).not.toContain('林舟')
+				onLine('1：解缆吧。')
+				onLine('#事 cast|witness|1|me,1|-|-|林舟解开缆绳。')
+				onLine('#可以 走')
+			},
+		})
+		expect(steps[0]).toMatchObject({ name: '守夜人' })
+		expect(steps[1]).toMatchObject({ text: '守夜人解开缆绳。' })
+		expect(play.nameOf('guard')).toBe('林舟')
+		expect(JSON.stringify(recap(play.run))).not.toContain('林舟')
+	})
+	it('提朋友的名字不等于当场认人；本人确认的当句可存取，回退前仍是旧称呼', async () => {
+		const { play, streams, saves, create } = setup()
+		const input = '我和林舟有约。你是林舟吗？'
+		play.say(input)
+		await vi.waitFor(() => expect(streams).toHaveLength(1))
+		const { emit, finish } = streams[0]
+		emit({
+			type: 'say',
+			characterId: 'guard',
+			name: '守夜人',
+			text: '你在等谁？',
+		})
+		emit({
+			type: 'say',
+			characterId: 'guard',
+			name: '守夜人',
+			text: '我就是林舟。',
+		})
+		finish()
+		await vi.waitFor(() => expect(play.busy).toBe(false))
+		expect(play.nameOf('guard')).toBe('守夜人')
+		expect(recap(play.run).flat()[0].text).toBe(input)
+		await play.advance()
+		expect(play.current).toMatchObject({
+			name: '林舟',
+			revealed: { guard: '林舟' },
+		})
+		await play.save()
+		const saved = saves.get(play.run.runId)
+		assert(saved)
+		play.back(2)
+		expect(play.nameOf('guard')).toBe('守夜人')
+		expect(create(saved).nameOf('guard')).toBe('林舟')
+	})
+	it('同轮编号和临时称呼在台词、在场、约定和态度里指向同一人，不能借用未登场的角色', async () => {
+		const { play, streams } = setup()
+		play.run.state.memo.present = ['guard']
+		const input = '我和林舟有约。'
+		play.say(input)
+		await vi.waitFor(() => expect(streams).toHaveLength(1))
+		const vocabulary = {
+			me: play.run.role,
+			cast: [
+				{
+					id: 'guard',
+					handle: 'P3',
+					name: '林舟',
+					alias: '来客3',
+					faces: [],
+					portrait: false,
+				},
+				{
+					id: 'visitor',
+					handle: 'P4',
+					name: '叶雨',
+					alias: '邻居',
+					faces: [],
+					portrait: false,
+				},
+			],
+			backgrounds: new Set<string>(),
+			cgs: new Set<string>(),
+		}
+		const turn = async (i: number, lines: string[]) => {
+			const { input, emit, finish } = streams[i]
+			await performTurn({
+				...input,
+				vocabulary,
+				language: '中文',
+				emit,
+				async ask(system, _messages, onLine) {
+					if (system.includes('只重写这一句')) {
+						onLine('守夜人走上前。')
+						return
+					}
+					for (const line of lines) onLine(line)
+				},
+			})
+			finish()
+			await vi.waitFor(() => expect(play.busy).toBe(false))
+			for (let n = 0; !play.turn && n < lines.length; n++) await play.advance()
+			expect(play.turn).toBe(true)
+		}
+		await turn(0, [
+			'3：我不是林舟，你说的林舟是谁？',
+			'4：我只是路过。',
+			'卖花人：明天来拿花。',
+			'#在 3,4,卖花人',
+			'#心 卖花人|1|相识|信任',
+			'#事 heard|rumor|3|me,3|me|-|我和林舟有约。',
+			'#事 denied|denial|3|me,3|-|-|守夜人否认自己是林舟。',
+			'#事 seen|witness|3|me,3,4,卖花人|-|-|林舟走上前。',
+			'#事 flowers|promise|卖花人|me,卖花人|-|-|明天拿花',
+			'#可以 等待',
+		])
+		const { beats, events, memo } = play.run.state
+		expect(beats[2]).toMatchObject({
+			characterId: 'guard',
+			name: '守夜人',
+			text: '我不是林舟，你说的林舟是谁？',
+		})
+		const summary = recap(play.run)
+			.flat()
+			.map((m) => m.text)
+			.join('\n')
+		expect(summary).toContain('守夜人否认自己是林舟。')
+		expect(summary).toContain('守夜人走上前。')
+		expect(summary).not.toContain('林舟走上前。')
+		expect(beats[3].name).not.toMatch(/^(?:P?\d+|邻居|叶雨)$/)
+		expect(beats[3].characterId).not.toBe('visitor')
+		const guest = beats[4].characterId
+		assert(guest)
+		expect(memo.present).toEqual(['guard', beats[3].characterId, guest])
+		expect(memo.people[guest].relation).toBe('相识')
+		expect(events?.find((e) => e.id === 'flowers')?.actor).toBe(guest)
+		expect(events?.find((e) => e.id === 'heard')?.text).toBe(input)
+		expect(
+			recap(play.run)
+				.flat()
+				.some((m) => m.text.includes(`听说：${input}`)),
+		).toBe(true)
+		play.say('我来拿花。')
+		await vi.waitFor(() => expect(streams).toHaveLength(2))
+		await turn(1, ['卖花人：给你。', '#可以 收下'])
+		expect(play.current).toMatchObject({ characterId: guest, name: '卖花人' })
+		play.back(2)
+		expect(play.present).not.toContain(guest)
+		expect(play.relationOf(guest)).toBeUndefined()
+	})
+	it('回退到还没报姓名时名牌用旧称呼，不改已有记录里提过的姓名', async () => {
 		const { play, chapter } = setup()
 		play.run.state.memo.people.guard = {
 			score: 1,
 			relation: '同行',
-			view: '林舟相信我。',
+			view: '她相信我认识林舟。',
 		}
 		expect(play.nameOf('visitor')).not.toBe('叶雨')
-		expect(play.relationOf('guard')?.view).toBe('守夜人相信我。')
+		expect(play.relationOf('guard')?.view).toBe('她相信我认识林舟。')
 		const at = { line: 1, col: 1 }
 		chapter.mockResolvedValue([
 			{
@@ -588,7 +827,7 @@ describe('每条走法只记亲历过的变化', () => {
 		await play.advance()
 		expect(play.nameOf('guard')).toBe('林舟')
 		play.back(0)
-		expect(play.publicText('林舟，等等！')).toBe('守夜人，等等！')
+		expect(play.nameOf('guard')).toBe('守夜人')
 	})
 	it('锚点还在读取时改口，旧请求不能再启动；退场的人不可私聊', async () => {
 		const { play, streams, chapter } = setup()

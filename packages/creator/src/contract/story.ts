@@ -65,7 +65,7 @@ const storyWorld = obj({
 		obj({
 			characterId: entityId,
 			name: str(),
-			identity: opt(str()),
+			aliases: opt(arr(text)),
 			lineCount: count,
 		}),
 	),
@@ -76,6 +76,25 @@ const storyWorld = obj({
 	assets: arr(storyAsset),
 })
 export type StoryWorld = Static<typeof storyWorld>
+
+/** 只认本人在一句话中明确报出的姓名，不从称呼、猜测、转述或身份资料推断。 */
+export function introducedName(
+	text: string,
+	name: string,
+	aliases: readonly string[] = [],
+) {
+	const own = text.replace(/“[^”]*”|「[^」]*」|"[^"]*"/gu, '…')
+	for (const match of own.matchAll(
+		/(?:^|[。！!?？；;，,]\s*)(?:我(?:就)?是|我名?叫|我的名字是|叫我|my name is |call me |i am |i['’]m )[\s…—·:：]*/giu,
+	)) {
+		const rest = own.slice(match.index + match[0].length)
+		for (const candidate of [name, ...aliases]) {
+			if (!candidate || !rest.startsWith(candidate)) continue
+			if (/^\s*(?:$|[。！!；;，,、.…—])/.test(rest.slice(candidate.length)))
+				return candidate
+		}
+	}
+}
 
 /** 一条线内的事件编号永不复用。me 指玩家；传闻的来源和被推翻的消息不是一回事。 */
 export const storyEventKinds = [
@@ -184,8 +203,10 @@ const storyNow = obj({
 	facts: arr(text),
 	items: arr(text),
 	people: arr(obj({ id: opt(text), name: text, relation: str(), view: text })),
-	/** 名牌上最后用的称呼：台词只带最近的，名字不能跟着忘。 */
-	called: arr(text),
+	/** 称呼附带当时的听众，不因省略早期台词而遗忘或向新来者公开。 */
+	called: arr(
+		obj({ id: text, name: text, audience: arr(text), private: opt(lit(true)) }),
+	),
 })
 export type StoryNow = Static<typeof storyNow>
 

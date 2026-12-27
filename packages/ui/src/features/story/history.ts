@@ -1,10 +1,5 @@
-import type {
-	StoryOccurrence,
-	StoryRunHead,
-	StoryWorld,
-} from '@novelive/creator/contract'
+import type { StoryOccurrence, StoryRunHead } from '@novelive/creator/contract'
 import { scoped } from '../../i18n'
-import { publicText } from './disclosure'
 import { factText, type Run } from './run'
 
 const t = scoped('story')
@@ -51,7 +46,7 @@ interface Moment {
 }
 
 /** 只用当时公开的称呼和亲见的事件。旧记事没有听众和出处，不能拿来补公开回顾。 */
-export function recap({ role, state }: Run, roles: StoryWorld['roles']) {
+export function recap({ role, state }: Run) {
 	const { beats, events = [], divergedAt } = state
 	const names: Record<string, string> = {}
 	if (role.characterId) names[role.characterId] = role.name
@@ -69,13 +64,14 @@ export function recap({ role, state }: Run, roles: StoryWorld['roles']) {
 		if (shared) {
 			if (beat.characterId && beat.name) names[beat.characterId] = beat.name
 			if (beat.revealed) Object.assign(names, beat.revealed)
-			if (choice)
+			if (choice) {
 				group.push({
 					id: `choice:${i}`,
 					beat: i,
 					label: t('我的选择'),
-					text: publicText(roles, beat.text, undefined, names),
+					text: beat.text,
 				})
+			}
 		}
 		while (events[next]?.beat === i) {
 			const event = events[next++]
@@ -86,7 +82,6 @@ export function recap({ role, state }: Run, roles: StoryWorld['roles']) {
 			if (!moment) continue
 			if (prior && ['kept', 'missed', 'refused'].includes(event.kind))
 				prior.pending = false
-			moment.text = publicText(roles, moment.text, undefined, names)
 			visible.set(event.id, moment)
 			// 同一句的解决事件也可能被记录为结局。
 			const last = group.at(-1)

@@ -28,7 +28,7 @@ import { api, type StoryWork } from './api'
 import { Panel, Person } from './Panel'
 import { Portrait } from './Portrait'
 import { type Note, Play } from './play'
-import { onStage, type Run, staged } from './run'
+import { beatLabel, onStage, type Run, staged } from './run'
 import s from './story.module.css'
 
 type Stage = Awaited<ReturnType<typeof mountStage>>
@@ -278,6 +278,7 @@ export function PlayView({
 		return world.assets.find((a) => a.id === asset)
 	}
 	const memo = play?.run.state.memo
+	const pendingRecipient = play?.run.state.pending?.recipient
 	const place = play?.run.state.cursor
 	const chapter = world.chapters.find(
 		(c) => c.chapterId === play?.run.state.chapterId,
@@ -365,18 +366,9 @@ export function PlayView({
 			<header className={s.top} onMouseDown={(event) => event.preventDefault()}>
 				<div>
 					<strong>
-						{play?.publicText(
-							(play.diverged && memo?.where) ||
-								scene?.title ||
-								chapter?.title ||
-								'',
-						)}
+						{(play?.diverged && memo?.where) || scene?.title || chapter?.title}
 					</strong>
-					<span>
-						{play?.publicText(
-							(play.diverged ? memo?.goal : chapter?.title) ?? '',
-						)}
-					</span>
+					<span>{play?.diverged ? memo?.goal : chapter?.title}</span>
 				</div>
 				{me.characterId && portraitOf(me.characterId) && (
 					<IconButton
@@ -456,7 +448,11 @@ export function PlayView({
 							className={s.option}
 							onClick={() => play.retry()}
 						>
-							<small>{t('接着写')}</small>
+							<small>
+								{t('接着写')}
+								{pendingRecipient &&
+									` · ${t('私下告诉{{name}}', { name: play.nameOf(pendingRecipient) })}`}
+							</small>
 							<span>
 								{play.run.state.pending?.input || t('先看看，让事情继续')}
 							</span>
@@ -483,7 +479,7 @@ export function PlayView({
 									onClick={() => play.enterNextChapter()}
 								>
 									<small>{t('进入下一章')}</small>
-									<span>{play.publicText(next.title)}</span>
+									<span>{next.title}</span>
 								</Button>
 							)}
 							{canFinish && (
@@ -542,7 +538,10 @@ export function PlayView({
 					onClick={forward}
 				>
 					<strong>
-						{!play?.waiting && beat?.name}
+						{!play?.waiting &&
+							(beat?.characterId && play
+								? play.nameOf(beat.characterId)
+								: beat && beatLabel(beat))}
 						{faceless && !play?.waiting && !play?.painting && (
 							<IconButton
 								className={`${s.tool} ${s.portray}`}
@@ -677,7 +676,6 @@ export function PlayView({
 					onClose={() => openPanel(false)}
 					play={play}
 					work={work}
-					world={world}
 					runs={runs}
 					portraitOf={portraitOf}
 					pictureOf={(id) =>

@@ -16,7 +16,6 @@ import {
 	Textarea,
 	TextInput,
 } from '../../kit'
-import { publicText } from './disclosure'
 import { Portrait } from './Portrait'
 import s from './story.module.css'
 
@@ -120,7 +119,7 @@ export function Choose({
 				<BackLink className={s.back} label={t('返回')} onClick={onLeave} />
 				<div className={s.identity}>
 					<h1>{role?.name ?? (world && t('原作里没有的人'))}</h1>
-					{own ? (
+					{own && (
 						<div className={s.own}>
 							<TextInput
 								value={name}
@@ -138,10 +137,6 @@ export function Choose({
 								aria-label={t('是什么人，为什么会在这里')}
 							/>
 						</div>
-					) : (
-						<p>
-							{role?.identity && publicText(world?.roles ?? [], role.identity)}
-						</p>
 					)}
 					<div className={s.faces} role="radiogroup" aria-label={t('你是谁')}>
 						{page > 0 && (
@@ -237,7 +232,7 @@ export function Choose({
 						<ChevronRight size={16} strokeWidth={1.8} aria-hidden="true" />
 					</Button>
 				)}
-				<ScrollArea>
+				<ScrollArea className={s.sceneScroll}>
 					{!world ? (
 						<Skeleton />
 					) : !scenes.length ? (
@@ -249,7 +244,7 @@ export function Choose({
 						<div className={s.scenes}>
 							{groups.map(([chapter, list]) => (
 								<section key={chapter.chapterId}>
-									<h3>{publicText(world.roles, chapter.title)}</h3>
+									<h3>{chapter.title}</h3>
 									{list.map((scene) => (
 										<Button
 											key={scene.sceneId}
@@ -285,10 +280,8 @@ export function Choose({
 												})}
 											</span>
 											<span className={s.about}>
-												<strong>{publicText(world.roles, scene.title)}</strong>
-												<small>
-													{scene.hook && publicText(world.roles, scene.hook)}
-												</small>
+												<strong>{scene.title}</strong>
+												<small>{scene.hook && scene.hook}</small>
 											</span>
 											<span className={s.go}>{t('从这里开始')}</span>
 										</Button>

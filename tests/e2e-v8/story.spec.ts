@@ -14,12 +14,19 @@ test('走进故事：私下赴约，流中断后从眼前这一句接上，回�
 		await publishV8Chapter(page, workId)
 		const { roles } = await callCreator(page, 'story.world', { workId })
 		const actor = roles[0]
+		const invitation = `我们约个时间吧。我还在等${actor.name}。`
 		const { promise: stream, resolve: openStream } =
 			Promise.withResolvers<ServerResponse>()
 		let phase: 'start' | 'interrupt' | 'offline' | 'resume' | 'branch' = 'start'
 		const turns: string[] = []
 		const server = createServer(async (req, res) => {
 			const body = (await buffer(req)).toString()
+			if (body.includes('只重写这一句')) {
+				res
+					.writeHead(200, { 'content-type': 'text/event-stream' })
+					.end(await textSse('[保留原句]').text())
+				return
+			}
 			if (!body.includes('#可以')) {
 				res
 					.writeHead(200, { 'content-type': 'text/event-stream' })
@@ -45,10 +52,10 @@ test('走进故事：私下赴约，流中断后从眼前这一句接上，回�
 			}
 			const text =
 				phase === 'start'
-					? `${actor.name}：「约在几点？」\n#在 ${actor.characterId}\n#标 确认约定\n#可以 明早|今晚|再说`
+					? `1：「约在几点？」\n卖花人：花已经包好了。\n#在 1\n#标 在这里等${actor.name}\n#可以 明早|今晚|听说过${actor.name}吗？`
 					: phase === 'resume'
 						? '旁白：门边有人点亮一盏灯。\n旁白：我看见一张写着时辰的纸条。\n#得 约定纸条：写着时辰\n#可以 收好|等等|回头'
-						: '旁白：等候的人独自离开。\n#可以 往前|回头|停步'
+						: `旁白：等候的人独自离开。\n#完 ${actor.name}是否来过仍无确证。\n#可以 往前|回头|停步`
 			res.end(await textSse(text).text())
 		})
 		server.listen(0, '127.0.0.1')
@@ -80,9 +87,24 @@ test('走进故事：私下赴约，流中断后从眼前这一句接上，回�
 					await expect(options).toBeVisible({ timeout: 300 })
 				}).toPass()
 			await expect(line.locator('p')).not.toBeEmpty()
-			await send('我们约个时间吧。')
+			await send(invitation)
 			await expect(line).toContainText('约在几点？')
+			await expect(line.locator('strong')).not.toHaveText(/^P?\d+$/)
 			await listen()
+			await review.click()
+			await panel.getByText('人物', { exact: true }).click()
+			await expect(panel.getByText('卖花人', { exact: true })).toBeVisible()
+			await expect(panel.getByText(/在场 · /)).toHaveCount(1)
+			await expect(panel.getByRole('listitem').first()).toContainText('在场')
+			await shot('story-no-portrait-guest', panel)
+			await panel.getByText('现状', { exact: true }).click()
+			await expect(panel).toContainText(`在这里等${actor.name}`)
+			await expect(panel).toContainText(invitation)
+			await panel.getByText('走过的线', { exact: true }).click()
+			await expect(panel).toContainText(invitation)
+			await panel.getByText('回看', { exact: true }).click()
+			await page.keyboard.press('Escape')
+			await expect(options).toContainText(`听说过${actor.name}吗？`)
 			const audience = page.getByRole('combobox', { name: '说给谁听' })
 			await audience.selectOption(actor.characterId)
 			await shot('story-private-choice', audience)
@@ -112,6 +134,7 @@ test('走进故事：私下赴约，流中断后从眼前这一句接上，回�
 			await expect(line).toContainText('门边有人点亮一盏灯。')
 			const resume = page.getByRole('button', { name: /接着写/ })
 			await expect(resume).toContainText('今晚按约赴会。')
+			await expect(resume).toContainText('私下告诉')
 			await shot('story-resume-prefix', resume)
 			phase = 'resume'
 			await resume.click()
@@ -151,14 +174,19 @@ test('走进故事：私下赴约，流中断后从眼前这一句接上，回�
 			await expect(line).toContainText('我看见一张写着时辰的纸条。')
 			await panel.getByRole('button', { name: '从这句之后另走' }).click()
 			phase = 'branch'
-			await send('今晚我不去了。')
+			// 最初的邀约发生在对方登场前。回退后当面提名，仍不等于认出对方。
+			const refusal = `今晚我不去等${actor.name}了。`
+			await send(refusal)
 			await expect(line).toContainText('等候的人独自离开。')
 			await listen()
+			expect(turns[3]).toContain(refusal)
 			expect(turns[3]).not.toContain('约定纸条')
 			await page.getByRole('button', { name: '换个开局' }).click()
 			await page.getByTestId('story-resume').click()
 			await expect(line).toContainText('等候的人独自离开。')
 			await review.click()
+			await panel.getByText('现状', { exact: true }).click()
+			await expect(panel).toContainText(`${actor.name}是否来过仍无确证。`)
 			await panel.getByText('走过的线', { exact: true }).click()
 			await shot('story-branches', panel)
 			await expect(panel).not.toContainText('今晚按约赴会。')
@@ -572,6 +600,7 @@ test('走进故事：自己写的人开场，说话后故事接着走，回头�
 		const { bible } = await callCreator(page, 'bibleAssets.list', { workId })
 		const alice = bible.character[0].name
 		const turns: string[] = []
+		const corrections: string[] = []
 		const textRequests: string[] = []
 		const replies = [
 			`${alice}：「你是谁？」\n#时地 夜 · 码头\n#记 ${alice}见到了我\n#可以 我叫小林|（后退一步）|你又是谁`,
@@ -602,6 +631,13 @@ test('走进故事：自己写的人开场，说话后故事接着走，回头�
 					.end(
 						JSON.stringify({ data: [{ b64_json: image.toString('base64') }] }),
 					)
+				return
+			}
+			if (body.includes('只重写这一句')) {
+				corrections.push(body)
+				res
+					.writeHead(200, { 'content-type': 'text/event-stream' })
+					.end(await textSse('对方注意到了我。').text())
 				return
 			}
 			const turn = body.includes('#可以')
@@ -645,6 +681,9 @@ test('走进故事：自己写的人开场，说话后故事接着走，回头�
 			await options.getByRole('button', { name: '先看看，让事情继续' }).click()
 			await expect(line).toContainText('你是谁？')
 			await listen()
+			expect(corrections).toHaveLength(1)
+			expect(corrections[0]).toContain(`${alice}见到了我`)
+			expect(corrections[0]).not.toContain('你是谁？')
 			// 画下来的这一幕留在回看里，往下走就收起。
 			await page.getByRole('button', { name: '画下这一幕' }).click()
 			await expect(page.getByText('正在画这一幕…')).toBeHidden()

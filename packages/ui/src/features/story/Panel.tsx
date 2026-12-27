@@ -15,7 +15,7 @@ import type { StoryWork } from './api'
 import { recap, routeTree } from './history'
 import { Portrait } from './Portrait'
 import type { Play } from './play'
-import type { Memo } from './run'
+import { beatLabel, type Memo } from './run'
 import { SideStory } from './SideStory'
 import s from './story.module.css'
 
@@ -25,8 +25,10 @@ type Tab = 'log' | 'people' | 'self' | 'runs'
 export function Person({
 	name,
 	known,
+	present,
 }: {
 	name: string
+	present?: boolean
 	known?: Memo['people'][string]
 }) {
 	const { t } = useTranslation('story')
@@ -34,7 +36,10 @@ export function Person({
 	return (
 		<div className={s.person}>
 			<strong>{name}</strong>
-			<small>{known?.relation || t('刚认识')}</small>
+			<small>
+				{present && `${t('在场')} · `}
+				{known?.relation || t('刚认识')}
+			</small>
 			<ProgressMeter
 				className={s.warmth}
 				size="sm"
@@ -52,7 +57,6 @@ export function Panel({
 	onClose,
 	play,
 	work,
-	world,
 	runs,
 	portraitOf,
 	pictureOf,
@@ -65,7 +69,6 @@ export function Panel({
 	onClose: () => void
 	play: Play
 	work: StoryWork
-	world: StoryWorld
 	runs: StoryRunHead[]
 	portraitOf: (id: string) => StoryWorld['assets'][number] | undefined
 	pictureOf: (id: string) => StoryWorld['assets'][number] | undefined
@@ -150,10 +153,18 @@ export function Panel({
 				onBack={() => select(false)}
 			/>
 		)
-	const groups = open && tab === 'self' ? recap(play.run, world.roles) : []
-	const people = [
-		...new Set(beats.flatMap((b) => b.characterId ?? []).reverse()),
-	].filter((id) => id !== me && (portraitOf(id) || memo.people[id]))
+	const groups = open && tab === 'self' ? recap(play.run) : []
+	const present = open && tab === 'people' ? play.present : []
+	const people = new Set(present)
+	if (open && tab === 'people') {
+		for (let i = beats.length - 1; i >= 0; i--) {
+			const beat = beats[i]
+			if (beat.characterId && !beat.me) people.add(beat.characterId)
+			for (const id of beat.memo?.present ?? []) people.add(id)
+		}
+		if (me) people.delete(me)
+		people.delete('me')
+	}
 	return (
 		<Drawer
 			open={open}
@@ -208,7 +219,7 @@ export function Panel({
 								{(beat.name || beat.inner || beat.private) && (
 									<strong>
 										{[
-											beat.name,
+											beatLabel(beat),
 											beat.inner ? t('心声') : beat.private ? t('私下') : null,
 										]
 											.filter(Boolean)
@@ -240,13 +251,17 @@ export function Panel({
 			)}
 			{tab === 'people' && (
 				<ul className={s.people}>
-					{people.map((id) => (
+					{[...people].map((id) => (
 						<li key={id}>
 							<Portrait asset={portraitOf(id)} />
-							<Person name={play.nameOf(id)} known={play.relationOf(id)} />
+							<Person
+								name={play.nameOf(id)}
+								known={play.relationOf(id)}
+								present={present.includes(id)}
+							/>
 						</li>
 					))}
-					{!people.length && <li>{t('还没遇见谁。')}</li>}
+					{!people.size && <li>{t('还没遇见谁。')}</li>}
 				</ul>
 			)}
 			{tab === 'self' && (
@@ -254,9 +269,9 @@ export function Panel({
 					{(memo.where || memo.goal || memo.self) && (
 						<section>
 							<h3>{t('眼下')}</h3>
-							{memo.where && <p>{play.publicText(memo.where)}</p>}
-							{memo.goal && <p>{play.publicText(memo.goal)}</p>}
-							{memo.self && <p>{play.publicText(memo.self)}</p>}
+							{memo.where && <p>{memo.where}</p>}
+							{memo.goal && <p>{memo.goal}</p>}
+							{memo.self && <p>{memo.self}</p>}
 						</section>
 					)}
 					{!!Object.keys(memo.items).length && (
@@ -264,8 +279,8 @@ export function Panel({
 							<h3>{t('随身')}</h3>
 							{Object.entries(memo.items).map(([name, note]) => (
 								<p key={name}>
-									{play.publicText(name)}
-									{note && <small>{play.publicText(note)}</small>}
+									{name}
+									{note && <small>{note}</small>}
 								</p>
 							))}
 						</section>
@@ -295,7 +310,7 @@ export function Panel({
 					</section>
 					{play.diverged && play.nextChapter && (
 						<Button onClick={onNextChapter}>
-							{t('进入下一章')} · {play.publicText(play.nextChapter.title)}
+							{t('进入下一章')} · {play.nextChapter.title}
 						</Button>
 					)}
 				</div>
@@ -334,9 +349,9 @@ export function Panel({
 								)}
 								<small>
 									{[
-										play.publicText(run.role.name),
+										run.role.name,
 										run.runId === play.run.runId
-											? play.publicText(run.last)
+											? run.last
 											: new Date(run.updatedAt).toLocaleString(i18n.language),
 									]
 										.filter(Boolean)

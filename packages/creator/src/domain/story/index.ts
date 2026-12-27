@@ -11,7 +11,6 @@ export { guestFaces } from './faces'
 export {
 	introduce,
 	parseStoryLine,
-	publicText,
 	recall,
 	type StoryVocabulary,
 } from './parse'
@@ -26,10 +25,13 @@ export {
 export {
 	hooksPrompt,
 	type StoryHooks,
+	sceneCast,
+	sourceLines,
 	storyMessages,
 	turnPrompt,
 	viewPrompt,
 } from './prompt'
+export { checkedStream, checkText, type StoryAsk } from './review'
 export { listRuns, readRun, removeRun, saveRun } from './runs'
 export { type StoryExtras, StoryShelf } from './shelf'
 export { performTurn } from './turn'
@@ -98,7 +100,7 @@ function rankedCast(world: World) {
 		.map((c) => ({
 			characterId: c.id,
 			name: c.name,
-			...(c.identity ? { identity: c.identity } : {}),
+			aliases: c.aliases,
 			lineCount: counts.get(c.id) ?? 0,
 		}))
 		.sort(
@@ -106,6 +108,18 @@ function rankedCast(world: World) {
 				(appearances.get(b.characterId) ?? 0) -
 					(appearances.get(a.characterId) ?? 0) || b.lineCount - a.lineCount,
 		)
+}
+
+/** 开局还没有玩家和存档，只需要与选角页一致的匿名名牌。 */
+export function openingCast(world: World): StoryCast[] {
+	return rankedCast(world).map(({ characterId, name, aliases }, index) => ({
+		id: characterId,
+		name,
+		aliases,
+		alias: `来客${index + 1}`,
+		faces: [],
+		portrait: false,
+	}))
 }
 
 export function describeStory(
@@ -168,16 +182,18 @@ export function vocabularyOf(
 			handles.set(`${a.kind === 'cg' ? 'C' : 'B'}${handles.size + 1}`, a.id)
 	for (const id of Object.keys(places)) handles.set(`B${handles.size + 1}`, id)
 	const cast: StoryCast[] = [...ids].map((id, index) => {
-		const calling = alias.get(id) ?? people[id]?.name ?? `来客${index + 1}`
+		const card = known.get(id)
+		const label = alias.get(id)
+		const calling =
+			label && !label.includes(card?.name ?? id) && !/^P?\d+$/i.test(label)
+				? label
+				: (!card && people[id]?.name) || `来客${index + 1}`
 		return {
 			id,
 			handle: `P${index + 1}`,
-			name: known.get(id)?.name ?? calling,
-			...(calling ? { alias: calling } : {}),
-			aliases: [
-				...(known.get(id)?.aliases ?? []),
-				...(calling ? [calling] : []),
-			],
+			name: card?.name ?? calling,
+			alias: calling,
+			aliases: [...(card?.aliases ?? []), calling],
 			faces: [
 				...new Set([
 					...(looks.get(id) ?? []).map((a) => a.id.split('/').at(-1) ?? ''),

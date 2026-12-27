@@ -7,12 +7,12 @@ import type {
 import {
 	introduce,
 	parseStoryLine,
-	publicText,
 	recall,
 	type StoryVocabulary,
 } from './parse'
 import { dueActors, perspective, replayPrefix } from './perspective'
 import { storyMessages, turnPrompt } from './prompt'
+import { checkedStream, checkStep, type StoryAsk } from './review'
 
 interface Turn {
 	role: StoryRole
@@ -26,19 +26,14 @@ interface Turn {
 	pressure?: string
 	style?: string
 	incoming?: readonly string[]
-	replace: (text: string) => string
 	emit: (step: StoryStep) => void
-	ask: (
-		systemPrompt: string,
-		messages: { role: 'user' | 'assistant'; content: string }[],
-		onLine: (line: string) => void,
-	) => Promise<unknown>
+	ask: StoryAsk
 }
 
 /** Keep model contexts separate even when an actor walks back into the room. */
 export async function performTurn({
 	role,
-	vocabulary: v,
+	vocabulary,
 	beats,
 	prefix = [],
 	action,
@@ -48,7 +43,6 @@ export async function performTurn({
 	pressure,
 	style,
 	incoming,
-	replace,
 	emit,
 	ask,
 }: Turn) {
@@ -69,18 +63,71 @@ export async function performTurn({
 			: undefined
 	const whisper = Boolean(recipient)
 	const actors = cast.filter((id) => !recipient || id === recipient)
-	// A name learned behind closed doors is not an introduction to everyone.
-	recall(
-		v,
-		now.called.filter((name) =>
-			beats.some(
-				(b) =>
-					b.name === name &&
-					(!b.private || whisper) &&
-					actors.every((id) => b.audience?.includes(id)),
-			),
-		),
-	)
+	const introduced: StoryNow['called'] = []
+	// 私下报的名字不能带进旁人的请求。同一份原作词表也不能记住另一条线的相遇。
+	function forAudience(ids: string[], arrivals: readonly string[] = []) {
+		const available = new Set([...ids, ...arrivals])
+		if (role.characterId) available.add(role.characterId)
+		const cast = vocabulary.cast.map((c) => ({ ...c }))
+		const returning = new Set<string>()
+		const v: StoryVocabulary = { ...vocabulary, cast, available, returning }
+		const shared = (audience: string[]) =>
+			ids.every((id) => audience.includes(id))
+		for (const { id, name, private: hidden } of now.called) {
+			if (hidden) continue
+			returning.add(id)
+			if (!id.startsWith('guest-') || cast.some((c) => c.id === id)) continue
+			cast.push({
+				id,
+				name,
+				alias: name,
+				handle: `P${cast.length + 1}`,
+				faces: [],
+				portrait: false,
+			})
+		}
+		recall(
+			v,
+			now.called.filter((c) => (!c.private || whisper) && shared(c.audience)),
+		)
+		recall(
+			v,
+			introduced.filter((c) => shared(c.audience)),
+		)
+		return v
+	}
+	function reviewOf(v: StoryVocabulary, scope: ReturnType<typeof perspective>) {
+		const cast = v.cast.filter(
+			(c) =>
+				c.id !== v.me.id && (v.available?.has(c.id) || v.returning?.has(c.id)),
+		)
+		return {
+			ask,
+			cast,
+			known: new Set(cast.flatMap((c) => (c.alias ? [c.alias] : []))),
+			heard: [
+				...scope.beats.map((b) => b.text),
+				...scope.events.map((e) => e.text),
+			],
+		}
+	}
+	function play(
+		v: StoryVocabulary,
+		system: string,
+		messages: Parameters<StoryAsk>[1],
+		accept: Parameters<typeof checkedStream<StoryStep>>[1],
+		recordsOnly = false,
+	) {
+		return checkedStream<StoryStep>(
+			(push) =>
+				ask(system, messages, (line) => {
+					if (recordsOnly && !line.trim().startsWith('#')) return
+					for (const step of parseStoryLine(line, v)) push(step)
+				}),
+			accept,
+		)
+	}
+	const v = forAudience(actors, whisper ? [] : incoming)
 	const history = now.events ?? []
 	const staged: StoryStep[] = []
 	const said: StoryBeat[] = []
@@ -88,12 +135,47 @@ export async function performTurn({
 	const pending: StoryStep[] = []
 	const offstage: StoryStep[] = []
 	const repeated = replayPrefix(prefix)
+	const scope = perspective(v, beats, now, actors, false, prefix.length)
+	const original = reviewOf(v, scope)
+	let live = { ids: actors, v, review: original }
+	// @show、@hide 和说话人都影响这一句的实际听众。只在句子通过后才提交新范围。
+	function audienceFor(speaker?: string) {
+		if (whisper || (!staged.length && (!speaker || live.ids.includes(speaker))))
+			return live
+		const here = new Set(live.ids)
+		for (const step of staged) {
+			if (step.type === 'show' && step.characterId !== role.characterId)
+				here.add(step.characterId)
+			if (step.type === 'hide') here.delete(step.characterId)
+		}
+		if (speaker) here.add(speaker)
+		if (here.size === live.ids.length && live.ids.every((id) => here.has(id)))
+			return live
+		const ids = [...here]
+		const next = forAudience(ids, incoming)
+		return {
+			ids,
+			v: next,
+			review: reviewOf(
+				next,
+				perspective(next, beats, now, ids, false, prefix.length),
+			),
+		}
+	}
 	function publish(step: StoryStep) {
 		if (step.type === 'say') {
 			// The first accepted line is the save boundary. A later disconnect
 			// resumes after that line, not after a second roll of a companion's action.
 			if (!said.length) for (const outcome of offstage) emit(outcome)
-			introduce(v, step)
+			const speaker = live.review.cast.find((c) => c.id === step.characterId)
+			const previous = speaker?.alias
+			introduce(live.v, step)
+			if (speaker?.alias && previous !== speaker.alias)
+				introduced.push({
+					id: speaker.id,
+					name: speaker.alias,
+					audience: live.ids,
+				})
 			said.push(step)
 		} else if (step.type === 'event' && history.some((e) => e.id === step.id))
 			return
@@ -101,8 +183,11 @@ export async function performTurn({
 	}
 	const advances = !prefix.length && Boolean(opening || input)
 	for (const [id, due] of dueActors(now, advances)) {
+		const v = forAudience([id])
 		const scope = perspective(v, beats, now, [id], true)
-		await ask(
+		const review = reviewOf(v, scope)
+		await play(
+			v,
 			turnPrompt({
 				vocabulary: v,
 				actors: [id],
@@ -111,15 +196,21 @@ export async function performTurn({
 				mode: 'away',
 			}),
 			[{ role: 'user', content: scope.notes.join('\n') }],
-			(line) => {
-				for (const step of parseStoryLine(line, v))
-					if (
-						step.type === 'event' &&
-						step.actor === id &&
-						['kept', 'missed', 'refused'].includes(step.kind) &&
-						due.some((e) => e.id === step.replaces)
+			(step) => {
+				if (
+					step.type === 'event' &&
+					step.actor === id &&
+					['kept', 'missed', 'refused'].includes(step.kind) &&
+					due.some((e) => e.id === step.replaces) &&
+					!offstage.some(
+						(e) =>
+							e.type === 'event' &&
+							(e.id === step.id || e.replaces === step.replaces),
 					)
-						offstage.push({ ...step, witnesses: [id] })
+				)
+					return checkStep(review, step, () =>
+						offstage.push({ ...step, witnesses: [id] }),
+					)
 			},
 		)
 	}
@@ -147,6 +238,7 @@ export async function performTurn({
 							!history.some((other) => other.replaces === e.id))),
 			)
 			if (!hidden) continue
+			const v = forAudience([id])
 			const scope = perspective(v, beats, now, [id], true)
 			const messages = storyMessages(
 				{ name: '我' },
@@ -155,7 +247,8 @@ export async function performTurn({
 				undefined,
 				scope.notes,
 			)
-			await ask(
+			await play(
+				v,
 				turnPrompt({
 					vocabulary: v,
 					actors: [id],
@@ -165,23 +258,18 @@ export async function performTurn({
 					mode: 'solo',
 				}),
 				messages,
-				(line) => {
-					for (const step of parseStoryLine(line, v))
-						if (
-							step.type === 'say' &&
-							step.characterId === id &&
-							!solos.has(id)
-						) {
+				(step) => {
+					if (step.type === 'say' && step.characterId === id && !solos.has(id))
+						return checkStep(live.review, step, () => {
 							solos.add(id)
-							step.text = publicText(v, replace(step.text) || step.text, id)
 							if (whisper) step.audience = ['me', id]
 							publish(step)
-						}
+						})
 				},
 			)
 		}
-	const scope = perspective(v, beats, now, actors, false, prefix.length)
 	const restricted = whisper || scope.restricted
+	if (!restricted) v.guests = new Map()
 	let finalCast: Extract<StoryStep, { type: 'present' }> | undefined
 	const allowed = new Set(actors)
 	let arrival: string | undefined
@@ -204,90 +292,104 @@ export async function performTurn({
 		heard: scope.beats,
 		incoming,
 		deferSpeech: restricted,
-		pressure: pressure ? publicText(v, pressure) : undefined,
+		pressure,
 	})
-	let reply = ''
-	function onLine(line: string) {
-		reply += `${line}\n`
-		for (const step of parseStoryLine(line, v)) {
-			if (step.type === 'say') {
-				step.text = publicText(
-					v,
-					replace(step.text) || step.text,
-					step.characterId,
-				)
-				if (
-					restricted &&
-					step.name &&
-					(!step.characterId || !allowed.has(step.characterId))
-				) {
-					if (!whisper && step.characterId) arrival ??= step.characterId
-					continue
-				}
-				if (
-					repeated(step) ||
-					(step.characterId && solos.has(step.characterId))
-				) {
+	function accept(step: StoryStep) {
+		if (step.type === 'say') {
+			if (
+				restricted &&
+				step.name &&
+				(!step.characterId || !allowed.has(step.characterId))
+			) {
+				if (!whisper && step.characterId) arrival ??= step.characterId
+				return
+			}
+			if (
+				repeated(step, false) ||
+				(step.characterId && solos.has(step.characterId))
+			) {
+				staged.length = 0
+				return
+			}
+			const audience = audienceFor(step.characterId)
+			return checkStep(audience.review, step, () => {
+				// 断线前看过的是修好的句子，重连时模型可能再次给出原稿。
+				if (repeated(step)) {
 					staged.length = 0
-					continue
+					return
 				}
+				live = audience
 				if (whisper) step.audience = ['me', ...actors]
 				for (const direction of staged) publish(direction)
 				staged.length = 0
 				publish(step)
-			} else if (
-				['bg', 'cg', 'show', 'hide', 'face', 'act'].includes(step.type)
-			) {
+			})
+		} else if (
+			['bg', 'cg', 'show', 'hide', 'face', 'act'].includes(step.type)
+		) {
+			if (
+				!whisper ||
+				('characterId' in step && actors.includes(step.characterId))
+			)
+				staged.push(step)
+		} else {
+			if (step.type === 'present') {
+				finalCast = whisper
+					? {
+							type: 'present',
+							characterIds: cast.filter(
+								(id) => id !== recipient || step.characterIds.includes(id),
+							),
+						}
+					: step
+				return
+			}
+			if (
+				step.type === 'attitude' &&
+				!actors.includes(step.characterId) &&
+				!said.some((b) => b.characterId === step.characterId)
+			)
+				return
+			if (step.type === 'event') {
 				if (
-					!whisper ||
-					('characterId' in step && actors.includes(step.characterId))
+					step.actor !== 'me' &&
+					!actors.includes(step.actor) &&
+					!said.some((b) => b.characterId === step.actor)
 				)
-					staged.push(step)
-			} else {
-				if (step.type === 'present') {
-					finalCast = whisper
-						? {
-								type: 'present',
-								characterIds: cast.filter(
-									(id) => id !== recipient || step.characterIds.includes(id),
-								),
-							}
-						: step
-					continue
-				}
-				if (
-					step.type === 'attitude' &&
-					!actors.includes(step.characterId) &&
-					!said.some((b) => b.characterId === step.characterId)
-				)
-					continue
-				if (step.type === 'event') {
+					return
+				if (history.some((e) => e.id === step.id)) return
+			}
+			if (step.type === 'ending' && pending.some((s) => s.type === 'ending'))
+				return
+			const key =
+				step.type === 'attitude'
+					? `attitude:${step.characterId}`
+					: step.type === 'event'
+						? `event:${step.id}`
+						: JSON.stringify(step)
+			if (!records.has(key)) {
+				records.add(key)
+				// 选项和意向只给玩家。事件若有后来入场的听众，不能沿用先前的私下称呼。
+				let review = live.review
+				if (review !== original) {
+					const initial = (id: string) => id === 'me' || actors.includes(id)
 					if (
-						step.actor !== 'me' &&
-						!actors.includes(step.actor) &&
-						!said.some((b) => b.characterId === step.actor)
+						step.type === 'choices' ||
+						step.type === 'goal' ||
+						step.type === 'self' ||
+						(step.type === 'event' &&
+							initial(step.actor) &&
+							step.witnesses.every(initial))
 					)
-						continue
-					if (history.some((e) => e.id === step.id)) continue
+						review = original
 				}
-				if (step.type === 'ending' && pending.some((s) => s.type === 'ending'))
-					continue
-				const key =
-					step.type === 'attitude'
-						? `attitude:${step.characterId}`
-						: step.type === 'event'
-							? `event:${step.id}`
-							: JSON.stringify(step)
-				if (!records.has(key)) {
-					records.add(key)
-					pending.push(step)
-				}
+				return checkStep(review, step, () => pending.push(step))
 			}
 		}
 	}
-	await ask(system, messages, onLine)
+	await play(v, system, messages, accept)
 	if (
-		reply.trim() &&
+		(said.length || pending.length || arrival || finalCast) &&
 		!pending.some(
 			(s) =>
 				s.type === 'choices' ||
@@ -297,26 +399,38 @@ export async function performTurn({
 					s.witnesses.includes('me')),
 		)
 	) {
-		await ask(
+		await play(
+			v,
 			system,
 			[
 				...messages,
-				{ role: 'assistant', content: reply },
+				{
+					role: 'assistant',
+					content:
+						[
+							...said.map((b) => `${b.name ?? '旁白'}：${b.text}`),
+							...pending.map((s) =>
+								s.type === 'event' ? `#事 ${s.id} ${s.kind} ${s.text}` : s.type,
+							),
+						].join('\n') || '（没有新台词）',
+				},
 				{
 					role: 'user',
 					content: '只补齐尚未写出的 # 记录，包含 #可以。不要重复正文。',
 				},
 			],
-			(line) => {
-				if (line.trim().startsWith('#')) onLine(line)
-			},
+			accept,
+			true,
 		)
 	}
 	// 来人不能从刚才的请求说话。若只有他的台词，用自己的亲历重演；其余时候先登场，下一轮再说。
 	if (arrival && !said.length && !prefix.length) {
 		const id = arrival
+		const v = forAudience([id])
 		const own = perspective(v, beats, now, [id], true)
-		await ask(
+		const audience = audienceFor(id)
+		await play(
+			v,
 			turnPrompt({
 				vocabulary: v,
 				actors: [id],
@@ -326,14 +440,14 @@ export async function performTurn({
 				heard: own.beats,
 			}),
 			storyMessages({ name: '我' }, own.beats, own.now, undefined, own.notes),
-			(line) => {
-				for (const step of parseStoryLine(line, v))
-					if (!said.length && step.type === 'say' && step.characterId === id) {
+			(step) => {
+				if (!said.length && step.type === 'say' && step.characterId === id)
+					return checkStep(audience.review, step, () => {
+						live = audience
 						for (const direction of staged) publish(direction)
 						staged.length = 0
-						step.text = publicText(v, replace(step.text) || step.text, id)
 						publish(step)
-					}
+					})
 			},
 		)
 	}

@@ -1,5 +1,13 @@
 import type { StoryBeat, StoryNow, StoryOccurrence } from '../../contract/story'
-import { publicText, type StoryVocabulary } from './parse'
+import type { StoryVocabulary } from './parse'
+
+function settlements(events: readonly StoryOccurrence[]) {
+	const done = new Set<string>()
+	for (const e of events)
+		if (e.replaces && ['kept', 'missed', 'refused'].includes(e.kind))
+			done.add(e.replaces)
+	return done
+}
 
 /** No model sees the journal. Materialize only evidence accessible to every speaker
  * in this request. The actor's own plans never go into narration or suggestions. */
@@ -24,12 +32,18 @@ export function perspective(
 			(!e.private || actors.length > 0) &&
 			shared(e.witnesses) &&
 			(actors.length ||
-				['ending', 'resolved', 'where', 'time'].includes(e.kind)),
+				['ending', 'resolved', 'where', 'time'].includes(e.kind) ||
+				(e.actor === 'me' &&
+					['promise', 'kept', 'missed', 'refused'].includes(e.kind))),
 	)
 	const known = new Set(events.map((e) => e.id))
+	// 场外或私下的结果不能通过约定状态泄露给其他人。
+	const done = settlements(events)
 	const notes = events.map((e) => {
 		const speaker = token(e.actor)
-		return `${e.id} ${e.kind} ${speaker}${e.source ? ` ← ${token(e.source)}` : ''}${e.replaces && known.has(e.replaces) ? ` 取代 ${e.replaces}` : ''}：${publicText(v, e.text)}`
+		const pending =
+			(e.kind === 'promise' || e.kind === 'plan') && !done.has(e.id)
+		return `${pending ? '待核对 ' : ''}${e.id} ${e.kind} ${speaker}${e.source ? ` ← ${token(e.source)}` : ''}${e.replaces && known.has(e.replaces) ? ` 取代 ${e.replaces}` : ''}：${e.text}`
 	})
 	// 旧档没有听众：只把当轮输入和已演出的前缀当作本场亲历，不倒推过去谁在场。
 	const boundary = beats.length - prefixLength - 1
@@ -44,37 +58,35 @@ export function perspective(
 			me: b.me,
 			characterId: b.characterId,
 			private: b.private,
-			name: b.name && publicText(v, b.name),
-			text: publicText(v, b.text),
+			name: b.characterId ? (person(b.characterId)?.alias ?? '某人') : b.name,
+			text: b.text,
 		}))
 	const cast = now.cast
 		.filter((c) => scope.has(c.id))
 		.map((c) => ({
 			id: token(c.id),
-			name: person(c.id)?.alias ?? publicText(v, c.name),
+			name: person(c.id)?.alias ?? '某人',
 		}))
 	const state: StoryNow = { cast, called: [], facts: [], items: [], people: [] }
 	if (!solo) {
 		const journal = now.events ?? []
 		const place = journal.findLast((e) => e.kind === 'where')
 		if (!place?.private || (actors.length && shared(place.witnesses)))
-			state.where = now.where && publicText(v, now.where)
+			state.where = now.where
 		state.background = Array.from(v.handles ?? []).find(
 			([, id]) => id === now.background,
 		)?.[0]
 		if (!actors.length) {
 			if (!journal.findLast((e) => e.kind === 'self')?.private)
-				state.self = now.self && publicText(v, now.self)
+				state.self = now.self
 			if (!journal.findLast((e) => e.kind === 'goal')?.private)
-				state.goal = now.goal && publicText(v, now.goal)
-			state.items = now.items
-				.filter(
-					(item) =>
-						!journal.findLast(
-							(e) => e.text === item && ['gain', 'transfer'].includes(e.kind),
-						)?.private,
-				)
-				.map((item) => publicText(v, item))
+				state.goal = now.goal
+			state.items = now.items.filter(
+				(item) =>
+					!journal.findLast(
+						(e) => e.text === item && ['gain', 'transfer'].includes(e.kind),
+					)?.private,
+			)
 		}
 	}
 	if (actors.length === 1)
@@ -82,8 +94,8 @@ export function perspective(
 			.filter((p) => p.id === actors[0])
 			.map((p) => ({
 				name: person(actors[0])?.alias ?? '对方',
-				relation: publicText(v, p.relation),
-				view: publicText(v, p.view),
+				relation: p.relation,
+				view: p.view,
 			}))
 	const restricted =
 		lines.some((b) => b.private) ||
@@ -100,7 +112,7 @@ export function perspective(
 				].includes(e.kind),
 		) ||
 		state.people.length > 0
-	return { beats: lines, now: state, notes, restricted }
+	return { beats: lines, now: state, notes, events, restricted }
 }
 
 /** Work off stage only when there is a live commitment and a time/action edge. */
@@ -108,7 +120,7 @@ export function dueActors(now: StoryNow, action: boolean) {
 	if (!action) return []
 	const events = now.events ?? []
 	const present = new Set(now.cast.map((c) => c.id))
-	const done = new Set(events.flatMap((e) => (e.replaces ? [e.replaces] : [])))
+	const done = settlements(events)
 	const due = new Map<string, StoryOccurrence[]>()
 	for (const e of events) {
 		if (
@@ -129,7 +141,7 @@ export function dueActors(now: StoryNow, action: boolean) {
  * buffered with their line so replay cannot award an item or a score twice. */
 export function replayPrefix(prefix: readonly StoryBeat[]) {
 	let remaining = prefix
-	return (beat: StoryBeat) => {
+	return (beat: StoryBeat, final = true) => {
 		const index = remaining.findIndex(
 			(b) =>
 				b.text === beat.text &&
@@ -138,7 +150,7 @@ export function replayPrefix(prefix: readonly StoryBeat[]) {
 					: b.name === beat.name),
 		)
 		if (index < 0) {
-			remaining = []
+			if (final) remaining = []
 			return false
 		}
 		remaining = remaining.slice(index + 1)

@@ -1,22 +1,26 @@
 import { hash } from 'node:crypto'
 import { projectFiles } from '@novelive/format/model'
-import { applyReplacements } from '../../config'
 import type { StoryRole } from '../../contract/story'
 import type { DomainProject } from '../../domain/project'
 import { DomainProjectError } from '../../domain/project'
 import { preferences } from '../../domain/settings'
 import {
+	checkedStream,
+	checkText,
 	describeStory,
 	hooksPrompt,
 	listRuns,
+	openingCast,
 	performTurn,
-	publicText,
 	readRun,
 	readStory,
 	removeRun,
+	type StoryAsk,
 	StoryShelf,
 	type StorySource,
 	saveRun,
+	sceneCast,
+	sourceLines,
 	viewPrompt,
 	vocabularyOf,
 } from '../../domain/story'
@@ -114,15 +118,14 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 				fetch: ctx.deps.fetch,
 				...request,
 			})
-		const openingNames = (source: StorySource) =>
-			source.world.bible.character
-				.flatMap((c) => [c.name, c.id, ...(c.aliases ?? [])])
-				.filter(Boolean)
-				.sort((a, b) => b.length - a.length)
-		const openingText = (names: string[], text: string) => {
-			for (const name of names) text = text.replaceAll(name, '某人')
-			return text
-		}
+		const storyAsk =
+			(
+				opened: Awaited<ReturnType<typeof open>>,
+				streamId: string,
+				signal: AbortSignal,
+			): StoryAsk =>
+			(systemPrompt, messages, onLine) =>
+				ask(opened, streamId, { systemPrompt, messages, onLine, signal })
 		const storedHooks = async (
 			shelf: StoryShelf,
 			source: StorySource,
@@ -134,14 +137,9 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 					hooksFile,
 				)
 			if (!stored) return hooks
-			const names = openingNames(source)
 			for (const scene of scenes) {
 				const known = stored[versionOf(scene)]
-				if (known)
-					hooks.set(scene.sceneId, {
-						...known,
-						hook: openingText(names, known.hook),
-					})
+				if (known) hooks.set(scene.sceneId, known)
 			}
 			return hooks
 		}
@@ -200,7 +198,8 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 					(s) => s.chapterId,
 				)
 				const language = await languageOf(project, ref)
-				const names = openingNames(source)
+				const writeHook = storyAsk(opened, `story-hooks:${ref.workId}`, signal)
+				const cast = missing.size ? openingCast(source.world) : []
 				const written = await Promise.allSettled(
 					[...missing.values()].slice(0, hookChapters).map(async (scenes) => {
 						let reply = ''
@@ -209,7 +208,7 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 							messages: [
 								{
 									role: 'user',
-									content: hooksPrompt(source.world, scenes, language),
+									content: hooksPrompt(cast, scenes, language),
 								},
 							],
 							onLine: (line) => {
@@ -217,21 +216,28 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 							},
 							signal,
 						})
-						const known = new Set(scenes.map((s) => s.sceneId))
+						const known = new Map(scenes.map((s) => [s.sceneId, s]))
 						for (const row of JSON.parse(
 							reply.slice(reply.indexOf('['), reply.lastIndexOf(']') + 1),
-						) as { scene: string; hook: string; heat: number }[])
-							if (known.has(row.scene) && row.hook)
-								hooks.set(row.scene, {
-									hook: openingText(
-										names,
-										String(row.hook).replace(/[。.]$/, ''),
-									),
-									heat: Math.max(
-										1,
-										Math.min(5, Math.round(Number(row.heat)) || 3),
-									),
-								})
+						) as { scene: string; hook: string; heat: number }[]) {
+							const scene = known.get(row.scene)
+							if (!scene || !row.hook || hooks.has(row.scene)) continue
+							const fix = checkText(
+								{
+									ask: writeHook,
+									cast: sceneCast(scene, cast),
+									heard: [],
+								},
+								row.hook,
+							)
+							hooks.set(row.scene, {
+								hook: fix ? await fix() : row.hook,
+								heat: Math.max(
+									1,
+									Math.min(5, Math.round(Number(row.heat)) || 3),
+								),
+							})
+						}
 					}),
 				)
 				signal?.throwIfAborted()
@@ -248,7 +254,7 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 					)
 				// 写好的先留下；哪章没写成，再报出来。
 				const failed = written.find((r) => r.status === 'rejected')
-				if (failed && !hooks.size) throw failed.reason
+				if (failed) throw failed.reason
 				return {
 					hooks: [...hooks].map(([sceneId, hook]) => ({ sceneId, ...hook })),
 				}
@@ -274,46 +280,64 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 					)
 					const key = `view2:${versionOf(scene)}:${identity(role)}`
 					const stored = (await shelf.read<Views>(viewsFile)) ?? {}
-					if (stored[key])
-						return {
-							lines: Object.fromEntries(
-								Object.entries(stored[key]).map(([id, text]) => [
-									id,
-									publicText(vocabulary, text),
-								]),
-							),
-						}
-					const narration = new Set(
-						scene.lines.filter((l) => l.narration).map((l) => l.id),
+					if (stored[key]) return { lines: stored[key] }
+					const sourceRows = sourceLines(
+						scene,
+						vocabulary.cast,
+						role.characterId,
 					)
+					const narration = new Map(
+						sourceRows
+							.filter(({ line }) => line.narration)
+							.map((row) => [row.line.id, row]),
+					)
+					const heard = sourceRows.flatMap(({ line }) =>
+						line.narration || line.inner ? [] : [line.text],
+					)
+					const cast = sceneCast(scene, vocabulary.cast, role.characterId)
 					const lines: Record<string, string> = {}
-					if (narration.size)
-						await ask(opened, streamId, {
-							systemPrompt: '你改写视觉小说的叙述视角，只输出要求的行。',
-							messages: [
-								{
-									role: 'user',
-									content: viewPrompt(
-										world,
-										scene,
-										role,
-										await languageOf(project, ref),
-										vocabulary,
-									),
-								},
-							],
-							onLine(line) {
+					const writeView = storyAsk(opened, streamId, signal)
+					if (narration.size) {
+						const prompt = viewPrompt(
+							sourceRows,
+							role,
+							await languageOf(project, ref),
+						)
+						await checkedStream<string>(
+							(push) =>
+								writeView(
+									'你改写视觉小说的叙述视角，只输出要求的行。',
+									[{ role: 'user', content: prompt }],
+									push,
+								),
+							(line) => {
 								const [, lineId, text] =
 									/^\s*([0-9a-f]{4})[|｜](?:旁白[|｜])?(.+)$/.exec(line) ?? []
-								if (!lineId || !narration.has(lineId)) return
-								lines[lineId] = publicText(vocabulary, text.trim())
-								ctx.publishWorkEvent(workId, {
-									type: 'story.view',
-									payload: { streamId, lineId, text: lines[lineId] },
-								})
+								const row = narration.get(lineId)
+								if (!row || lines[lineId] || !text.trim()) return
+								const publish = (value: string) => {
+									lines[lineId] = value
+									ctx.publishWorkEvent(workId, {
+										type: 'story.view',
+										payload: { streamId, lineId, text: value },
+									})
+								}
+								const fix = checkText(
+									{
+										ask: writeView,
+										cast: cast.map((c) => ({
+											...c,
+											alias: row.labels?.get(c.id) ?? c.alias,
+										})),
+										heard: heard.slice(0, row.heard),
+									},
+									text,
+								)
+								if (fix) return async () => publish(await fix())
+								publish(text)
 							},
-							signal,
-						})
+						)
+					}
 					await shelf.write(
 						viewsFile,
 						{ ...(await shelf.read<Views>(viewsFile)), [key]: lines },
@@ -358,14 +382,10 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 							e.chapterId === chapterId &&
 							['resolved', 'ending'].includes(e.kind),
 					)
-					const first = scene?.lines[0]
 					const pressure =
 						scene && !settled
-							? ((await storedHooks(shelf, source, [scene])).get(scene.sceneId)
-									?.hook ??
-								(first?.narration && !first.inner && scene.lines.length > 1
-									? first.text.slice(0, 120)
-									: undefined))
+							? (await storedHooks(shelf, source, [scene])).get(scene.sceneId)
+									?.hook
 							: undefined
 					const incoming =
 						scene && !settled
@@ -395,9 +415,7 @@ export const storyHandlerModule: CapabilityHandlerModule<CrewHandlerContext> = {
 						incoming,
 						style: writer.style,
 						language: await languageOf(project, ref),
-						replace: (text) => applyReplacements(text, writer.replacements),
-						ask: (systemPrompt, messages, onLine) =>
-							ask(opened, streamId, { systemPrompt, messages, onLine, signal }),
+						ask: storyAsk(opened, streamId, signal),
 						emit(step) {
 							signal?.throwIfAborted()
 							steps++

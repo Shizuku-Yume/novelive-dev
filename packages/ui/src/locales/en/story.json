@@ -1,4 +1,5 @@
 {
+	"在场": "Present",
 	"删除后无法恢复。其他路线会保留。": "This can’t be undone. Other routes will be kept.",
 	"删除路线 {{number}}？": "Delete route {{number}}?",
 	"另走一条，换一句说": "Branch and say something else",

@@ -1,6 +1,7 @@
 import type {
 	StoryAnchor,
 	StoryBeat,
+	StoryNow,
 	StoryOccurrence,
 	StoryRole,
 	StoryRunHead,
@@ -183,16 +184,24 @@ export function remember(facts: string[], fact: string) {
 	if (!facts.includes(fact)) facts.push(fact)
 }
 
+/** 旧存档可能只有数字署名，不能据此补认角色或更改原始发言。 */
+export function beatLabel(beat: Beat) {
+	const digits = !beat.me && beat.name && /^P?(\d+)$/i.exec(beat.name)
+	return digits ? t('来客{{number}}', { number: digits[1] }) : beat.name
+}
+
 export function knownName(
 	state: RunState,
 	id: string,
 	through = state.beats.length - 1,
 ) {
+	let label: string | undefined
 	for (let i = through; i >= 0; i--) {
 		const beat = state.beats[i]
-		const name = beat.revealed?.[id] ?? (beat.characterId === id && beat.name)
-		if (name) return name
+		if (beat.revealed?.[id]) return beat.revealed[id]
+		if (beat.characterId === id) label ??= beatLabel(beat)
 	}
+	return label
 }
 
 const present = (state: RunState) =>
@@ -541,16 +550,33 @@ export function told(
 ) {
 	const { where, self, goal, facts, items, people } = state.memo
 	const names = new Map<string, string>()
+	const called: StoryNow['called'] = []
+	function rememberName(b: Beat, id: string, name: string) {
+		names.set(id, name)
+		if (b.audience)
+			called.push({ id, name, audience: b.audience, private: b.private })
+	}
 	for (const b of state.beats) {
-		if (b.characterId && b.name) names.set(b.characterId, b.name)
-		for (const [id, name] of Object.entries(b.revealed ?? {}))
-			names.set(id, name)
+		if (
+			!b.me &&
+			b.characterId &&
+			b.name &&
+			!names.has(b.characterId) &&
+			!b.revealed?.[b.characterId]
+		)
+			rememberName(b, b.characterId, beatLabel(b) ?? b.name)
+		if (b.revealed)
+			for (const [id, name] of Object.entries(b.revealed))
+				rememberName(b, id, name)
 	}
 	const cast = present(state)
 		.filter((id) => id !== role.characterId)
 		.map((id) => ({ id, name: names.get(id) ?? nameOf(id) }))
 	const events = state.events ?? []
-	const done = new Set(events.flatMap((e) => (e.replaces ? [e.replaces] : [])))
+	const done = new Set<string>()
+	for (const e of events)
+		if (e.replaces && ['kept', 'missed', 'refused'].includes(e.kind))
+			done.add(e.replaces)
 	const owners = new Map<string, StoryOccurrence>()
 	for (const e of events)
 		if (['gain', 'lose', 'transfer'].includes(e.kind)) owners.set(e.text, e)
@@ -598,7 +624,7 @@ export function told(
 				relation,
 				view,
 			})),
-			called: [...names.values()],
+			called,
 		},
 	}
 }
