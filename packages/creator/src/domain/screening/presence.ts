@@ -11,6 +11,7 @@ type Depicted = {
 	(assetId: string): readonly string[] | undefined
 	/** 导演排的是待画素材；只有成片检查才按编辑器实际能加载的图片过滤。 */
 	available?: (assetId: string) => boolean
+	rendered?: (assetId: string) => boolean
 }
 
 /** 以草稿里那一版图为准。旧登记表没带名单时，也不能用重画后的阵容替代。 */
@@ -22,11 +23,35 @@ export function screeningDepicted(
 		input.registry.entries.map((entry) => [entry.id, entry]),
 	)
 	const cache = new Map<string, readonly string[] | undefined>()
-	function available(id: string) {
+	function rendered(id: string) {
 		const entry = entries.get(id)
 		return (
-			entry?.status === 'drawn' && !entry.path.startsWith('editor/unavailable/')
+			!!entry &&
+			entry.status !== 'pending' &&
+			!entry.path.startsWith('editor/unavailable/')
 		)
+	}
+	// 编辑器路径按图片内容寻址。表情失败时可回退到同一角色的真实立绘，
+	// 但不能把没有对应实图的占位素材或登记的预期阵容当成现场人物。
+	let portraits: Set<string> | undefined
+	function available(id: string) {
+		const entry = entries.get(id)
+		if (!entry || !rendered(id)) return false
+		if (entry.status === 'drawn') return true
+		if (entry.type !== 'expression' || entry.status !== 'placeholder')
+			return false
+		if (!portraits) {
+			portraits = new Set()
+			for (const base of entries.values()) {
+				if (
+					(base.type === 'character' || base.type === 'expression') &&
+					base.status === 'drawn' &&
+					rendered(base.id)
+				)
+					portraits.add(`${base.id.split('/')[0]}:${base.path}`)
+			}
+		}
+		return portraits.has(`${id.split('/')[0]}:${entry.path}`)
 	}
 	function depicted(id: string) {
 		const entry = entries.get(id)
@@ -46,14 +71,15 @@ export function screeningDepicted(
 		return cache.get(id)
 	}
 	return Object.assign(depicted, {
+		rendered,
 		available,
 		image: (id: string) => (available(id) ? entries.get(id)?.path : undefined),
 	})
 }
 
-function overlay(state: StageState, depicted: Depicted) {
+export function overlay(state: StageState, depicted: Depicted) {
 	for (const id of [state.foreground, state.cg]) {
-		if (id && depicted.available?.(id) !== false) return id
+		if (id && depicted.rendered?.(id) !== false) return id
 	}
 }
 
@@ -63,6 +89,7 @@ export function visibleCast(state: StageState, depicted: Depicted): string[] {
 		return []
 	const cover = overlay(state, depicted)
 	if (cover) {
+		if (depicted.available?.(cover) === false) return []
 		// 前景也允许直接使用一张角色图。插画则只认明确登记的人物，不从描述猜。
 		const parts = cover.split('/')
 		if (parts.length === 3) return [parts[0]]
@@ -80,13 +107,15 @@ export function visibleCast(state: StageState, depicted: Depicted): string[] {
 		if (
 			x < 0 ||
 			x > slotX.center * 2 ||
-			depicted.available?.(sprite.assetId) === false
+			depicted.rendered?.(sprite.assetId) === false
 		)
 			continue
 		if ((front.get(x)?.layer ?? -1) < sprite.layer) front.set(x, sprite)
 	}
 	const cast: string[] = []
-	for (const sprite of front.values()) cast.push(sprite.assetId.split('/')[0])
+	for (const sprite of front.values())
+		if (depicted.available?.(sprite.assetId) !== false)
+			cast.push(sprite.assetId.split('/')[0])
 	return cast
 }
 

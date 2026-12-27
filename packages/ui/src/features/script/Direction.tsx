@@ -453,6 +453,7 @@ export function Direction({
 						stale={stale}
 						update={update}
 						onStop={() => onPlay()}
+						onSelect={onSelect}
 						onPlay={(sceneId, lineId, through, source = scenes) => {
 							onSelect(sceneId, lineId)
 							onPlay({ sceneId, lineId, scenes: source, through })

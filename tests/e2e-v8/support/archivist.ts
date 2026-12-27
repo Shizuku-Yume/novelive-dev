@@ -16,6 +16,28 @@ export async function withArchivist(
 		) => Promise<void>,
 	) => Promise<void>,
 ) {
+	return withToolSession(
+		page,
+		workId,
+		{ role: 'archivist', anchorKind: 'import', anchorId: importId },
+		async (turn) => {
+			await run((collection, entry) =>
+				turn('bible_write', { collection, entry }, entry.id),
+			)
+		},
+	)
+}
+
+export async function withToolSession(
+	page: Page,
+	workId: string,
+	target:
+		| { role: 'archivist'; anchorKind: 'import'; anchorId: string }
+		| { role: 'reviewer'; anchorKind: 'chapter'; anchorId: string },
+	run: (
+		turn: (tool: string, args: unknown, subject: string) => Promise<void>,
+	) => Promise<void>,
+) {
 	const replies: Response[] = []
 	const server = createServer(async (req, res) => {
 		req.resume()
@@ -37,24 +59,16 @@ export async function withArchivist(
 		await configureCrew(page, 'http://127.0.0.1:' + address.port)
 		const { session } = await callCreator(page, 'session.open', {
 			workId,
-			role: 'archivist',
-			anchorKind: 'import',
-			anchorId: importId,
+			...target,
 			origin: 'user',
 		})
-		const write = async (
-			collection: string,
-			entry: { id: string } & Record<string, unknown>,
-		) => {
-			const text = '已核对：' + entry.id
-			replies.push(
-				kernelSse('bible_write', { collection, entry }),
-				textSse(text),
-			)
+		await run(async (tool, args, subject) => {
+			const text = `已核对：${subject}`
+			replies.push(kernelSse(tool, args), textSse(text))
 			await callCreator(page, 'session.send', {
 				workId,
 				sessionId: session.sessionId,
-				text: '核对设定：' + entry.id,
+				text: `核对：${subject}`,
 			})
 			await expect
 				.poll(
@@ -67,8 +81,7 @@ export async function withArchivist(
 						).entries.at(-1)?.text,
 				)
 				.toBe(text)
-		}
-		await run(write)
+		})
 	} finally {
 		await server[Symbol.asyncDispose]()
 	}

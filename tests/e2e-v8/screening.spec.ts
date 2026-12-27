@@ -487,9 +487,8 @@ alice: 走吧。 #0006
 			await expect(panel).toContainText('天色微明。')
 			await expect(panel).toContainText('走廊的尽头。')
 			await button('全部线索').click()
-			const voice = panel
-				.getByTestId('screening-away')
-				.filter({ hasText: '第 1 行' })
+			const voices = panel.getByTestId('screening-away')
+			const voice = voices.filter({ hasText: '第 1 场 · 雨夜走廊 · 第 1 行' })
 			await voice.click()
 			await expect(panel).toContainText('画外音，先别开灯。')
 			const frame = (phase: string) => panel.getByTestId(`frame-${phase}`)
@@ -511,7 +510,10 @@ alice: 走吧。 #0006
 			await button('重新检查').click()
 			await expect(panel).toContainText('恢复已保留的线索')
 			await expect(voice).toHaveCount(0)
-			await expect(panel.getByTestId('screening-away')).toContainText('第 5 行')
+			await expect(voices).toContainText([
+				'第 1 场 · 雨夜走廊 · 第 5 行',
+				'第 2 场 · 晨光 · 第 1 行',
+			])
 			await panel.getByTestId('screening-transition').click()
 			await expect(page.getByTestId('draft-stage')).toContainText(
 				'画外音，先别开灯。',

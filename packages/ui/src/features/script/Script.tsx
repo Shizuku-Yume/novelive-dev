@@ -1071,6 +1071,15 @@ function Page({
 		)
 
 	const change = !dirty && !syncPending && !proposing && published && doc.change
+	const playingScene =
+		preview && replay ? snapshot?.position.sceneId : active?.sceneId
+	const playingLine = preview
+		? replay
+			? snapshot?.position.sentenceId
+			: (lineId ?? active?.lines[0]?.id)
+		: change
+			? lineId
+			: undefined
 	// 试玩带着没应用的草稿；退出后回到这一句的预览。
 	function playtest() {
 		if (!active) return
@@ -1381,18 +1390,13 @@ function Page({
 											editor={editor}
 											scene={scene}
 											scenes={scenes}
+											direction={
+												preview && !replay && active === scene
+													? selection
+													: undefined
+											}
 											playing={
-												preview
-													? replay
-														? snapshot?.position.sceneId === scene.sceneId
-															? snapshot.position.sentenceId
-															: undefined
-														: active === scene
-															? (lineId ?? active.lines[0]?.id)
-															: undefined
-													: change && active === scene
-														? lineId
-														: undefined
+												playingScene === scene.sceneId ? playingLine : undefined
 											}
 											direct={
 												preview

@@ -45,6 +45,7 @@ type Props = {
 	stale: boolean
 	update: (next: Scene[]) => void
 	onStop: () => void
+	onSelect: (sceneId: string, lineId: string) => void
 	onPlay: (
 		sceneId: string,
 		lineId: string,
@@ -209,13 +210,27 @@ export function Screening(props: Props) {
 				</span>
 			</>
 		) : (
-			<span className={s.note}>{location(f)}</span>
+			<span className={s.note}>{location(f, scope === 'chapter')}</span>
 		)
 	const subject = (f: ScreeningFinding) =>
 		f.subject
 			? (editor.speakerNames[f.subject] ?? props.assetName(f.subject))
 			: ''
 	const describe = (f: ScreeningFinding) => {
+		if (f.kind === 'state')
+			return t('需要处理 · 画面未变：{{change}}', { change: f.subject })
+		if (f.kind === 'misattributed') {
+			const names = f.visibleNames?.join(t('、'))
+			return f.entrant
+				? t('需要处理 · {{name}}登场，画面中却是{{names}}', {
+						name: f.subject,
+						names,
+					})
+				: t('需要处理 · {{name}}在说话，画面中却是{{names}}', {
+						name: f.subject,
+						names,
+					})
+		}
 		const label =
 			f.probe === 'setting'
 				? t('抽看地点与时段')
@@ -399,7 +414,9 @@ export function Screening(props: Props) {
 										className={s.finding}
 										onClick={() => {
 											choose(f.key)
-											play(f)
+											if (f.kind === 'state' || f.kind === 'misattributed')
+												props.onSelect(f.sceneId, f.from)
+											else play(f)
 										}}
 									>
 										<span>{describe(f)}</span>

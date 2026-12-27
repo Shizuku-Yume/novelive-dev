@@ -34,6 +34,7 @@ import {
 	TextInput,
 } from '../../kit'
 import { useCueLabels } from './cueLabels'
+import type { DirectionSelection } from './Direction'
 import {
 	addMark,
 	allocate,
@@ -66,6 +67,7 @@ type Props = {
 	focus: (line?: Line) => void
 	/** 预览里正放到的那一句。 */
 	playing?: string
+	direction?: DirectionSelection
 	direct?: (from: string, to: string) => void
 	replay?: (id: string) => void
 	moveTo: (picked: Line[], target: Scene) => void
@@ -82,6 +84,7 @@ export function Rows({
 	change,
 	focus,
 	playing,
+	direction,
 	direct,
 	replay,
 	moveTo,
@@ -95,6 +98,7 @@ export function Rows({
 	const [expanded, expand] = useState<string>()
 	const [range, highlight] = useState<Range>()
 	const fields = useRef(new Map<string, HTMLTextAreaElement>())
+	const playingRow = useRef<HTMLDivElement>(null)
 	const anchorRef = useRef<HTMLElement | null>(null)
 	const last = useRef<string>('')
 	const current = lines.find((l) => l.id === id)
@@ -183,8 +187,11 @@ export function Rows({
 		const field = playing && fields.current.get(playing)
 		// 自己正在打字的那句不用滚，别的句子跟着舞台走。
 		if (field && document.activeElement !== field)
-			field.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-	}, [playing])
+			playingRow.current?.scrollIntoView({
+				block: direction ? 'center' : 'nearest',
+				behavior: 'smooth',
+			})
+	}, [playing, direction])
 	return (
 		<>
 			<SortableList
@@ -206,6 +213,7 @@ export function Rows({
 									: (editor.speakerNames[line.speaker] ?? t('旁白'))
 					return (
 						<div
+							ref={playing === line.id ? playingRow : undefined}
 							className={s.speechRow}
 							data-selected={selection.has(line.id)}
 							data-preview={!!direct}

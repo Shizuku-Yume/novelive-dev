@@ -1,5 +1,6 @@
 import {
 	arr,
+	bool,
 	int,
 	map,
 	nullable,
@@ -31,6 +32,8 @@ const problem = obj({
 	key: text,
 	kind: oneOf([
 		'away',
+		'misattributed',
+		'state',
 		'gaze',
 		'flat',
 		'idle',
@@ -50,6 +53,8 @@ const problem = obj({
 		'sample',
 	]),
 	subject: str(),
+	visibleNames: opt(arr(text)),
+	entrant: opt(bool()),
 	gaze: opt(
 		obj({
 			left: text,

@@ -1,9 +1,13 @@
 import type { ScreeningFinding } from '../../../contract'
 import { contentRevision, type DomainProject } from '../../../domain/project'
 import {
+	checkPresence,
 	gazeExchanges,
+	readVisiblePlan,
 	type ScreeningDraft,
+	screeningDepicted,
 	screeningTimeline,
+	stateFindings,
 } from '../../../domain/screening'
 import { repeatedPassages } from './repeated-passages'
 import {
@@ -56,6 +60,8 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 		comparison?: ScreeningFinding['comparison']
 		gaze?: ScreeningFinding['gaze']
 		lookIds?: string[]
+		visibleNames?: string[]
+		entrant?: boolean
 	}
 	const groups: Group[] = []
 	const open = new Map<string, Group>()
@@ -80,13 +86,53 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 		range
 			? i >= from - 1 && i <= through + 1
 			: !input.sceneId || timeline[i].evidence.sceneId === input.sceneId
+	const plan = project
+		? readVisiblePlan(project, input.workId, input.chapterId, input.scenes)
+		: { changes: [], decisions: [], offscreen: [] }
+	const depicted = screeningDepicted(project, input)
+	for (const {
+		index,
+		kind,
+		characterId,
+		subject,
+		visibleNames,
+		entrant,
+	} of checkPresence(timeline, {
+		speakerNames: input.speakerNames,
+		depicted,
+		changes: plan.changes,
+		offscreen: plan.offscreen,
+	})) {
+		if (kind === 'solo') continue
+		if (kind === 'away') {
+			// 已单列缺图，不把同一张占位立绘再报一次缺席。
+			if (
+				!timeline[index].used.some(
+					(a) =>
+						a.id.startsWith(`${characterId}/`) && !depicted.available(a.id),
+				)
+			)
+				add(index, kind, characterId)
+			continue
+		}
+		groups.push({ kind, subject, visibleNames, entrant, lines: [index] })
+		hit.add(index)
+	}
+	for (const { index, subject } of stateFindings(
+		timeline,
+		plan,
+		depicted,
+		depicted.image,
+	)) {
+		groups.push({ kind: 'state', subject, lines: [index] })
+		hit.add(index)
+	}
 	const scopedScenes = new Set<string>()
 	const opening = compiled[0]?.beats[0]
 	let covered: string | null = null
 	let checked = 0
 	for (const [i, row] of timeline.entries()) {
 		const {
-			line,
 			state,
 			actions,
 			evidence: { sceneId },
@@ -108,8 +154,6 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 		const indexesHere = indexes.get(sceneId) ?? []
 		indexesHere.push(i)
 		indexes.set(sceneId, indexesHere)
-		if (line.speaker && present.get(line) === false)
-			add(i, 'away', line.speaker)
 		if (covered) add(i, 'covered', covered)
 		if (row.dark) add(i, 'dark')
 		if (row.paused) add(i, 'pause')
@@ -279,6 +323,8 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 				comparison,
 				gaze,
 				lookIds,
+				visibleNames,
+				entrant,
 			}) => {
 				// Keep the cue and the following beat together, even at a range edge.
 				const paired = tail || kind === 'reaction'
@@ -314,6 +360,7 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 					...(tail ? [tail] : []),
 					...(comparison ? [comparison] : []),
 					...(gaze ? [gaze, lookIds] : []),
+					...(visibleNames ? [visibleNames, entrant] : []),
 					...timeline
 						.slice(
 							Math.max(0, lines[0] - 1),
@@ -331,6 +378,8 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 					probe,
 					comparison,
 					gaze,
+					visibleNames,
+					entrant,
 					sceneId,
 					from: lineId,
 					through: timeline[last].evidence.lineId,
