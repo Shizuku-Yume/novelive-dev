@@ -471,12 +471,14 @@ function Slots({
 }
 function Connection({
 	provider,
+	firstSampleProvider,
 	save,
 	close,
 	test,
 	busy,
 }: {
 	provider: ModelProvider
+	firstSampleProvider?: boolean
 	save: (next: ModelProvider) => Promise<void>
 	close?: () => void
 	test?: { run: () => void; passed: boolean; loading: boolean }
@@ -484,23 +486,32 @@ function Connection({
 }) {
 	const [stored, store] = useSettingsDraft('connection', undefined, provider.id)
 	const [adding, change] = useState<Partial<ModelProvider>>()
+	const [modelName, setModelName] = useState('')
+	const textId = modelName.trim()
+	const address = useRef<HTMLInputElement>(null)
+	useEffect(() => {
+		if (firstSampleProvider) address.current?.focus()
+	}, [firstSampleProvider])
 	const draft = close ? adding : stored
 	const set = close ? change : store
 	const v = { ...provider, ...draft }
 	const edit = (patch: Partial<ModelProvider>) => set({ ...draft, ...patch })
-	const dirty = ['name', 'baseUrl', 'apiKey', 'format'].some(
-		(k) => v[k as keyof ModelProvider] !== provider[k as keyof ModelProvider],
-	)
-	const validUrl =
-		URL.canParse(v.baseUrl) &&
-		['http:', 'https:'].includes(new URL(v.baseUrl).protocol)
+	const dirty =
+		!!modelName ||
+		['name', 'baseUrl', 'apiKey', 'format'].some(
+			(k) => v[k as keyof ModelProvider] !== provider[k as keyof ModelProvider],
+		)
+	const url = URL.parse(v.baseUrl)
+	const hostname =
+		url && ['http:', 'https:'].includes(url.protocol) ? url.hostname : ''
+	const validUrl = !!hostname && !url?.username && !url?.password
 	return (
 		<div className={s.connectionForm}>
 			<div className={s.connectionFields}>
 				<Field label={t('供应商名称')}>
 					<TextInput
-						value={v.name}
-						placeholder={validUrl ? new URL(v.baseUrl).hostname : undefined}
+						value={firstSampleProvider ? (draft?.name ?? hostname) : v.name}
+						placeholder={hostname}
 						onChange={(name) => edit({ name })}
 					/>
 				</Field>
@@ -516,6 +527,7 @@ function Connection({
 			</div>
 			<Field label={t('接口地址')}>
 				<TextInput
+					ref={address}
 					type="url"
 					placeholder="https://…/v1"
 					aria-invalid={!!v.baseUrl && !validUrl}
@@ -532,6 +544,15 @@ function Connection({
 					onChange={(apiKey) => edit({ apiKey })}
 				/>
 			</Field>
+			{firstSampleProvider && (
+				<Field label={t('文字模型 ID')}>
+					<TextInput
+						value={modelName}
+						placeholder={t('留空则获取模型列表')}
+						onChange={setModelName}
+					/>
+				</Field>
+			)}
 			{v.baseUrl && !validUrl && (
 				<span className={s.problem} role="alert">
 					{t('请输入 HTTP 或 HTTPS 接口地址。')}
@@ -551,13 +572,35 @@ function Connection({
 				)}
 				<Save
 					dirty={dirty}
-					valid={validUrl && !busy}
-					reset={() => set(undefined)}
+					label={
+						firstSampleProvider
+							? textId
+								? t('保存并返回样片')
+								: t('保存并获取列表')
+							: undefined
+					}
+					valid={
+						validUrl && !busy && (!firstSampleProvider || !!v.apiKey.trim())
+					}
+					reset={() => {
+						set(undefined)
+						setModelName('')
+					}}
 					save={async () => {
 						await save({
 							...v,
-							name: v.name.trim() || new URL(v.baseUrl).hostname,
+							name: v.name.trim() || hostname,
 							baseUrl: v.baseUrl.trim(),
+							apiKey: firstSampleProvider ? v.apiKey.trim() : v.apiKey,
+							models: textId
+								? [
+										modelEntry({
+											id: crypto.randomUUID(),
+											name: textId,
+											kind: 'text',
+										}),
+									]
+								: v.models,
 						})
 						set(undefined)
 						close?.()
@@ -853,6 +896,30 @@ const defaultOutput = 65536
 function capacity(n: number) {
 	return n % 1024 === 0 ? n / 1024 + 'K' : formatTokenCount(n)
 }
+// 先添加的模型优先，只填空槽位。
+function vacantAssignments(
+	config: MaskedConfig,
+	providerId: string,
+	additions: ProviderModel[],
+) {
+	const pick = (fits: (m: ProviderModel) => boolean) => {
+		const model = additions.find(fits)
+		return model && { providerId, modelId: model.id }
+	}
+	const text = pick((m) => m.kind === 'text')
+	const fits: Record<ModelSlot, ModelRef | undefined> = {
+		fast: text,
+		main: text,
+		writing: text,
+		visual: pick((m) => m.kind === 'text' && !!m.vision),
+		image: pick((m) => m.kind === 'image'),
+	}
+	return Object.fromEntries(
+		Object.entries(fits).filter(
+			([slot, ref]) => ref && !config.assignments[slot as ModelSlot],
+		),
+	)
+}
 function ProviderDetails({
 	config,
 	onAssign,
@@ -921,30 +988,12 @@ function ProviderDetails({
 	}
 	async function add(models: ProviderModel[]) {
 		const additions = await enrich(models)
-		// 还空着的位置直接用上新加的模型；已经分配过的不动。
-		const pick = (fits: (m: ProviderModel) => boolean) => {
-			const model = additions.find(fits)
-			return model && { providerId: p.id, modelId: model.id }
-		}
-		const text = pick((m) => m.kind === 'text')
-		const fits: Record<ModelSlot, ModelRef | undefined> = {
-			fast: text,
-			main: text,
-			writing: text,
-			visual: pick((m) => m.kind === 'text' && !!m.vision),
-			image: pick((m) => m.kind === 'image'),
-		}
-		const assignments = Object.fromEntries(
-			Object.entries(fits).filter(
-				([slot, ref]) => ref && !config.assignments[slot as ModelSlot],
-			),
-		)
 		await save({
 			providers: toUpdateProviders(config.providers, {
 				id: p.id,
 				provider: { ...provider, models: [...provider.models, ...additions] },
 			}),
-			assignments,
+			assignments: vacantAssignments(config, p.id, additions),
 		})
 	}
 	async function fetchCatalog() {
@@ -964,9 +1013,11 @@ function ProviderDetails({
 		return models
 	}
 	const openList = () => run(async () => show(await fetchCatalog()))
+	const autoFetched = useRef(false)
 	// biome-ignore lint/correctness/useExhaustiveDependencies: 只在刚添加时自动拿一次
 	useEffect(() => {
-		if (!fresh) return
+		if (!fresh || autoFetched.current) return
+		autoFetched.current = true
 		onFetched()
 		void openList()
 	}, [fresh])
@@ -1172,12 +1223,14 @@ export function Models({
 	tab,
 	initialProvider,
 	adding,
+	firstSampleProvider,
 	onAddingChange,
 	onTabChange,
 }: PreferencesProps & {
 	tab: 'providers' | 'slots'
 	initialProvider?: string
 	adding: boolean
+	firstSampleProvider: boolean
 	onAddingChange: (open: boolean) => void
 	onTabChange: (tab: 'slots' | 'providers') => void
 }) {
@@ -1195,6 +1248,7 @@ export function Models({
 	}, [initialProvider])
 	const [remove, ask] = useState(false)
 	const [added, setAdded] = useState<string>()
+	const [savingProvider, setSavingProvider] = useState(false)
 	const [catalogs, setCatalogs] = useState(
 		() => new Map<string, Catalog | undefined>(),
 	)
@@ -1309,17 +1363,27 @@ export function Models({
 					open
 					title={t('添加供应商')}
 					size="wide"
+					closeDisabled={savingProvider}
 					onClose={() => onAddingChange(false)}
 				>
 					<Connection
 						provider={draftProvider}
+						firstSampleProvider={firstSampleProvider}
 						close={() => onAddingChange(false)}
 						save={async (p) => {
-							await save({
-								providers: [...toUpdateProviders(config.providers), p],
-							})
-							select(p.id)
-							setAdded(p.id)
+							setSavingProvider(true)
+							try {
+								await save({
+									providers: [...toUpdateProviders(config.providers), p],
+									assignments: p.models.length
+										? vacantAssignments(config, p.id, p.models)
+										: undefined,
+								})
+								select(p.id)
+								if (!p.models.length) setAdded(p.id)
+							} finally {
+								setSavingProvider(false)
+							}
 						}}
 					/>
 				</Modal>

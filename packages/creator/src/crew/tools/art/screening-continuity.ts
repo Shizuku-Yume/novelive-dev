@@ -15,6 +15,80 @@ function visible(row: Row) {
 	return !row.state.cg && !row.dark
 }
 
+function drawn(row: Row, id: string) {
+	return row.used.find(
+		(a) =>
+			a.id === id &&
+			a.status === 'drawn' &&
+			!a.path.startsWith('editor/unavailable/'),
+	)
+}
+
+// An illustration replaces the entire stage. Never infer its cast from
+// speakers, the underlying sprites, or the illustration's name.
+function cast(row: Row) {
+	const { cg, sprites } = row.state
+	if (cg)
+		return (
+			drawn(row, cg)?.depicts?.characters.map((id) => id.split('/')[0]) ?? []
+		)
+	return Object.values(sprites).flatMap((s) =>
+		!s.shadow && drawn(row, s.assetId) ? [s.assetId.split('/')[0]] : [],
+	)
+}
+
+/** Adjacent settled frames only. For legacy drafts without pose metadata,
+ * sample a narrated look reset on entrance or taking the floor. */
+export function compareCut(
+	before: Row,
+	after: Row,
+	isPose: (id: string) => boolean,
+) {
+	if (
+		before.dark ||
+		after.dark ||
+		before.state.background?.assetId !== after.state.background?.assetId ||
+		after.actions.some((a) => a.name === 'bg') ||
+		after.waits.some((w) => w.seconds !== 0)
+	)
+		return
+	if (before.state.cg !== after.state.cg) {
+		const next = new Set(cast(after))
+		const actors = [...new Set(cast(before).filter((id) => next.has(id)))]
+		if (actors.length) return { source: 'cg', actors } as const
+		return
+	}
+	if (after.state.cg || !after.actions.some((a) => a.name === 'face')) return
+	const actors: string[] = []
+	for (const sprite of Object.values(before.state.sprites)) {
+		const next = after.state.sprites[sprite.position]
+		if (
+			!next ||
+			sprite.shadow ||
+			next.shadow ||
+			next.assetId === sprite.assetId
+		)
+			continue
+		const [person, costume] = sprite.assetId.split('/')
+		if (
+			!next.assetId.startsWith(`${person}/${costume}/`) ||
+			!drawn(before, sprite.assetId) ||
+			!drawn(after, next.assetId)
+		)
+			continue
+		if (
+			isPose(sprite.assetId) ||
+			isPose(next.assetId) ||
+			(next.assetId === `${person}/${costume}/neutral` &&
+				before.line.kind === 'narration' &&
+				(after.actions.some((a) => a.name === 'show') ||
+					after.line.speaker === person))
+		)
+			actors.push(person)
+	}
+	if (actors.length) return { source: 'pose', actors } as const
+}
+
 /** Only propose moving an existing, visible face cue. A wait, a cut or a
  * second direction may make the delayed reaction intentional. */
 export function reactionAsset(before: Row, after: Row) {
@@ -41,12 +115,7 @@ export function reactionAsset(before: Row, after: Row) {
 		!sprite.shadow &&
 		before.state.sprites[sprite.position]?.assetId ===
 			`${person}/${costume}/neutral` &&
-		after.used.some(
-			(a) =>
-				a.id === face.id &&
-				a.status === 'drawn' &&
-				!a.path.startsWith('editor/unavailable/'),
-		)
+		drawn(after, face.id)
 	)
 		return face.id
 }

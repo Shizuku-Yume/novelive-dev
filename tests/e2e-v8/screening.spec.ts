@@ -270,6 +270,77 @@ test('W6：成片检查在没有视觉模型时也能定位并保留跨场重复
 	})
 })
 
+test('W1：成片检查对照同一角色的相邻画面，缺任一完成帧都不能发送', async () => {
+	await onStudio(test.info(), async (page, { workId }, shot) => {
+		await publishV8Chapter(page, workId, { artwork: true })
+		const at = { workId, chapterId: 'ch0001' }
+		const { chapter } = await callCreator(page, 'editor.snapshot', at)
+		const { draft } = await callCreator(page, 'crew.draft.put', {
+			workId,
+			kind: 'script',
+			ownerId: at.chapterId,
+			baseRevision: (await callCreator(page, 'crew.chapters', { workId }))
+				.rows[0].revision,
+			content: {
+				scenes: [
+					{
+						sceneId: chapter.scenes[0].sceneId,
+						sourceIds: ['p0001'],
+						nvs: `scene 走廊
+source p0001-p0001
+
+@bg corridor/day none
+@show alice/casual/smile center
+: 她笑着招了招手。 #0001
+@face alice/casual/neutral
+alice: 你终于来了。 #0002
+`,
+					},
+				],
+			},
+		})
+		const key = { workId, draftId: draft.draftId }
+		const { impactRef } = await callCreator(page, 'editor.previewImpact', key)
+		await callCreator(page, 'editor.applyDraft', { ...key, impactRef })
+		await page
+			.getByTestId('chapter-board')
+			.getByRole('button', { name: /旧校舍走廊/ })
+			.click()
+		await page
+			.getByTestId('chapter-chain')
+			.getByRole('button', { name: '成片检查' })
+			.click()
+		const panel = page.getByTestId('screening')
+		const clue = panel.getByTestId('screening-continuity')
+		await expect(clue).toContainText('爱丽丝')
+		await clue.click()
+		await expect(panel).toContainText('她笑着招了招手。')
+		await expect(panel).toContainText('你终于来了。')
+		await panel.getByRole('button', { name: '在舞台取帧' }).click()
+		const before = panel.getByTestId('frame-before')
+		const after = panel.getByTestId('frame-after')
+		await expect(after.locator('img')).toBeVisible({ timeout: 20000 })
+		await expect(before.locator('img')).toBeVisible()
+		await expect(panel.getByTestId('frame-next')).toHaveCount(0)
+		for (const box of await panel
+			.getByTestId('frame-during')
+			.getByRole('checkbox')
+			.all())
+			await box.uncheck()
+		const send = panel.getByRole('button', { name: '发送给美术监修' })
+		await expect(panel).toContainText('勾选的 2 张')
+		await expect(send).toBeEnabled()
+		await shot('screening-continuity', panel)
+		for (const frame of [before, after]) {
+			const box = frame.getByRole('checkbox')
+			await box.uncheck()
+			await expect(send).toBeDisabled()
+			await expect(panel.getByRole('alert')).toContainText('请同时勾选')
+			await box.check()
+			await expect(send).toBeEnabled()
+		}
+	})
+})
 test('W2：成片检查保留画外音，实拍转场，仅发送选中画面，断线仍可编辑和应用', async () => {
 	test.setTimeout(180000)
 	await onStudio(test.info(), async (page, { workId }, shot) => {

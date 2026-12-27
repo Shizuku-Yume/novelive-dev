@@ -22,6 +22,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - In Enter the story, select a previous line to start a separate branch. You can see where each route split, review public choices and outcomes, and return to completed routes.
 - In Live preview, select a passage to adjust its staging or ask the director for suggestions. Compare versions before adding changes to the draft.
 - Check a scene or chapter locally for characters who linger or expressions that change a line late. To review scenery, actions or props with a vision model, choose which frames to send.
+- Compare adjacent shots for a missing prop, a change of clothing or an expression that resets after an illustration. You choose whether to send the two frames for visual review.
 - Local screening can flag a long passage repeated in another scene, even when the speaker changes. You can compare both locations and keep deliberate repetitions.
 - In Enter the story, you can speak privately to someone in the scene. Different storylines keep separate records of who learned what and who holds each item.
 - Turn a selection from one storyline into a separate, editable side story without changing the original work or your saves.
@@ -32,6 +33,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 #### Changed
 
 - Sample previews show when the writer is preparing notes or writing. The first ordinary line appears at once. If a provider can’t list its models, you can still enter a model ID and return to the same passage.
+- When setting up your first sample, enter the endpoint, API key and text model ID together. Save to return to the selected passage, or leave the ID blank to fetch the provider’s list.
 - When a provider lists its models, settings flag unlisted IDs and suggest a correction for a unique spelling match. Custom IDs still work.
 - For a single chapter, review the original and confirm the outline directly. Splitting and bulk edits are still available.
 - The writer can consult a guide to pacing dialogue and distinguishing reported events from flashbacks. The reviewer now checks who actually witnessed an event.
@@ -86,6 +88,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 在「进入故事」的回看里，选中一句再决定是否另走一条线。可以查看分叉位置、回顾公开选择和已知结果，也能回到已结束的路线。
 - 在剧本的「预览编辑」中，可以选一段戏亲自改演出，也可以请导演提建议。对照播放后再选要放进草稿的改动。
 - 成片检查可以在本地找出角色长时间留在场上、表情晚一句才切换的位置。要让视觉模型核对场景、动作或道具，可以先选要发送的画面。
+- 成片检查可对照姿势或插图切换前后的画面，核对手持物、衣着与神情是否接得上。是否将两帧送交视觉模型，由你决定。
 - 成片检查可以在本地找出不同场次里重复的长段台词或旁白，即使说话人换了也能对照两处位置。刻意重复的段落可以保留。
 - 在「进入故事」里，可以单独和在场的人说话。每条分支分别记录谁知道了什么、物品到了谁手里。
 - 可以从一条故事线选取片段，整理成可编辑的独立番外，不修改原作和存档。
@@ -96,6 +99,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 #### 改进
 
 - 样片会显示编剧正在备料还是写稿，普通首句初次播放时直接显示。取不到模型列表时，可手动填入模型名并回到原选段。
+- 首次看样片时，在同一处填好接口地址、密钥和文字模型 ID，保存后就回到原选段。也可以留空模型 ID，先获取列表。
 - 取到供应商的模型列表后，设置会提示未列出的模型名。只有一个近似拼写时可直接改用，仍能保存自定义名称。
 - 只有一章时，可直接看原文、确认目录。仍可拆分章节，在「更多操作」里批量编辑。
 - 编剧可以按需查阅转述与点击节奏的写作方法。审稿时会核对谁亲历、谁转述，避免把传闻写成事实。

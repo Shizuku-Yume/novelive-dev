@@ -160,6 +160,7 @@ export function Screening(props: Props) {
 		expression: t('表情可能还没显示就已切换'),
 		lingering: t('核对退场时机'),
 		reaction: t('表情在下一句才切换'),
+		continuity: t('对照切换前后的持物、衣着与神情'),
 		pause: t('停顿，可能是有意留白'),
 		replay: t('这段台词或旁白可能重复了'),
 		sample: t('抽看台词与情绪衔接'),
@@ -221,6 +222,13 @@ export function Screening(props: Props) {
 				: f.probe === 'action'
 					? t('抽看动作与道具')
 					: labels[f.kind]
+		if (f.comparison)
+			return [
+				label,
+				...f.comparison.actors.map((id) => editor.speakerNames[id]),
+			]
+				.filter(Boolean)
+				.join(' · ')
 		if (f.gaze)
 			return [
 				label,
@@ -573,17 +581,23 @@ function Evidence({
 					n: tail.beats,
 				},
 			)
-		: finding.kind === 'reaction'
-			? t('若旁白中已经有这个表情，把下一句的表情提前到本句，不换造型。')
-			: probe === 'setting'
+		: finding.comparison
+			? finding.comparison.source === 'cg'
 				? t(
-						'对照本句的地点和时段。若光线不符，优先换用同一地点已有的合适背景。',
+						'对照插图与相邻画面。若同一人的衣着、持物或神情无故改变，让后一张接续前一张；有意变化可保留。',
 					)
-				: probe === 'action'
+				: t('对照换姿势前后的手边和嘴边。若没有放下物件，换用保留物件的姿势。')
+			: finding.kind === 'reaction'
+				? t('若旁白中已经有这个表情，把下一句的表情提前到本句，不换造型。')
+				: probe === 'setting'
 					? t(
-							'先调整站位或撤下挡住动作的人物。若现有画面无法表现关键动作和道具，只为本句申请剧情插图。',
+							'对照本句的地点和时段。若光线不符，优先换用同一地点已有的合适背景。',
 						)
-					: undefined
+					: probe === 'action'
+						? t(
+								'先调整站位或撤下挡住动作的人物。若现有画面无法表现关键动作和道具，只为本句申请剧情插图。',
+							)
+						: undefined
 	const scene = scenes.find((a) => a.sceneId === sceneId)
 	const source = editor.chapter.paragraphs.filter(
 		(p) => scene?.sourceIds.includes(p.id) && p.text,
@@ -615,6 +629,12 @@ function Evidence({
 			? t('停顿 {{n}}', { n: frame.ordinal })
 			: phase[frame.phase]
 	const tooMany = selected.length > 6
+	const compareToFirst = finding.comparison
+		? selected.findIndex((frame) => frame.phase === 'after') + 1
+		: undefined
+	const missingPair =
+		compareToFirst !== undefined &&
+		(!compareToFirst || selected[0]?.phase !== 'before')
 	const portal = stageHost.current?.parentElement
 	useEffect(() => {
 		if (busy !== 'capture' || !host.current) return
@@ -653,6 +673,7 @@ function Evidence({
 					workId,
 					chapterId,
 					binding: model.binding,
+					compareToFirst,
 					language: i18n.language,
 					frames: selected.map((frame) => ({
 						png: frame.png,
@@ -827,12 +848,17 @@ function Evidence({
 									{ model: model.name, n: selected.length },
 								)}
 							</p>
+							{missingPair && (
+								<p role="alert">
+									{t('请同时勾选「切换前」和「本句完成」以便对照。')}
+								</p>
+							)}
 							{tooMany && (
 								<p role="alert">{t('最多选择 6 张画面，请取消部分勾选。')}</p>
 							)}
 							<Button
 								size="sm"
-								disabled={!!busy || !selected.length || tooMany}
+								disabled={!!busy || !selected.length || tooMany || missingPair}
 								loading={busy === 'review'}
 								onClick={review}
 							>

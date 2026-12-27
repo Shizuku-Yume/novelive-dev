@@ -6,7 +6,12 @@ import {
 	screeningTimeline,
 } from '../../../domain/screening'
 import { repeatedPassages } from './repeated-passages'
-import { actionCut, reactionAsset, silentTails } from './screening-continuity'
+import {
+	actionCut,
+	compareCut,
+	reactionAsset,
+	silentTails,
+} from './screening-continuity'
 import { revertedOutfits, stagingDoubts } from './staging'
 
 type Kind = ScreeningFinding['kind']
@@ -48,6 +53,7 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 		earlier?: number
 		tail?: ScreeningFinding['tail']
 		probe?: ScreeningFinding['probe']
+		comparison?: ScreeningFinding['comparison']
 		gaze?: ScreeningFinding['gaze']
 		lookIds?: string[]
 	}
@@ -149,6 +155,8 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 		groups.push({ kind: 'replay', subject: '', ...replay })
 		for (const line of replay.lines) hit.add(line)
 	}
+	const isPose = (id: string) =>
+		project?.store.getAsset(input.workId, id)?.metadata.pose === true
 	for (const scene of scenes) {
 		const rows = indexes.get(scene.id)
 		const cast = endCast.get(scene.id)
@@ -188,12 +196,20 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 		let event: number | undefined
 		for (const i of rows) {
 			if (i === rows[rows.length - 1]) break
+			const comparison =
+				inScope(i + 1) && compareCut(timeline[i], timeline[i + 1], isPose)
+			if (comparison) {
+				groups.push({
+					kind: 'continuity',
+					subject: '',
+					comparison,
+					lines: [i + 1],
+				})
+				hit.add(i + 1)
+			}
 			const face = reactionAsset(timeline[i], timeline[i + 1])
 			// 姿势也用 face 上台，不能建议把有剧情时点的手势提前到旁白。
-			if (
-				face &&
-				project?.store.getAsset(input.workId, face)?.metadata.pose !== true
-			) {
+			if (face && !isPose(face)) {
 				groups.push({ kind: 'reaction', subject: face, lines: [i, i + 1] })
 				hit.add(i)
 			} else if (
@@ -253,7 +269,17 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 	const findings: ScreeningFinding[] = groups
 		.sort((a, b) => a.lines[0] - b.lines[0])
 		.flatMap(
-			({ lines, kind, subject, earlier, tail, probe, gaze, lookIds }) => {
+			({
+				lines,
+				kind,
+				subject,
+				earlier,
+				tail,
+				probe,
+				comparison,
+				gaze,
+				lookIds,
+			}) => {
 				// Keep the cue and the following beat together, even at a range edge.
 				const paired = tail || kind === 'reaction'
 				const projected = gaze
@@ -266,8 +292,12 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 				if (!projected.length) return []
 				const at = projected[0]
 				const { sceneId, lineId } = timeline[at].evidence
+				const end =
+					comparison && timeline[at + 1]?.evidence.sceneId !== sceneId
+						? at + 1
+						: at + 2
 				const context = timeline
-					.slice(Math.max(0, at - 1), at + 2)
+					.slice(Math.max(0, at - 1), end)
 					.map((row) => row.evidence)
 				const last = projected[projected.length - 1]
 				const offset = earlier === undefined ? undefined : earlier - lines[0]
@@ -282,11 +312,14 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 									.map((row) => row.basis),
 							]),
 					...(tail ? [tail] : []),
+					...(comparison ? [comparison] : []),
 					...(gaze ? [gaze, lookIds] : []),
 					...timeline
 						.slice(
 							Math.max(0, lines[0] - 1),
-							(tail ? lines[0] + tail.beats : lines[lines.length - 1]) + 2,
+							comparison
+								? end
+								: (tail ? lines[0] + tail.beats : lines[lines.length - 1]) + 2,
 						)
 						.map((row) => row.basis),
 				])
@@ -296,6 +329,7 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 					subject,
 					tail,
 					probe,
+					comparison,
 					gaze,
 					sceneId,
 					from: lineId,

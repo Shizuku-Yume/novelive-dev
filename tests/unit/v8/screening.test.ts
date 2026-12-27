@@ -86,6 +86,56 @@ it('rejects model changes before sending selected images and rejects invented fr
 		}),
 	)
 })
+it('requires both settled frames before sending a comparison and anchors judgments to the cut', async () => {
+	const png = `data:image/png;base64,${(await picture('blue')).toString('base64')}`
+	await replayScenario(
+		async (h) => {
+			const { model } = await h.call('screening.check', {
+				...draft(first),
+				workId,
+				chapterId,
+			})
+			if (!model) throw new Error('missing model')
+			const frames = ['切换前', '切换中', '本句完成'].map((phase) => ({
+				phase,
+				dialogue: '',
+				png,
+			}))
+			const ask = (count: number) =>
+				h.call('screening.review', {
+					workId,
+					chapterId,
+					binding: model.binding,
+					language: 'zh-CN',
+					compareToFirst: 3,
+					frames: frames.slice(0, count),
+				})
+			await expect(ask(2)).rejects.toMatchObject({ code: 'invalid_state' })
+			expect(h.requests).toEqual([])
+			await expect(ask(3)).rejects.toMatchObject({ code: 'invalid_state' })
+			await expect(ask(3)).resolves.toMatchObject({ issues: [{ frame: 3 }] })
+		},
+		() => ({
+			imageEngine: {
+				async renderImage() {
+					throw new Error('review must not paint')
+				},
+			},
+			offlineTurn: (n) =>
+				textSse({
+					issues: [
+						{
+							frame: n === 1 ? 2 : 3,
+							seen: '手中物件不见了',
+							reason: '没有放下',
+							suggestion: '保留物件',
+						},
+					],
+				}),
+		}),
+	)
+})
+
 function draft(...bodies: string[]): CommandInput<'screening.check'> {
 	const ids = bodies.map((_, i) => `p000${i + 1}`)
 	return {
@@ -446,8 +496,103 @@ it('offers a visual sample on the setting and the action before a CG, not a verd
 		{ kind: 'sample', probe: 'setting', from: '0011', subject: 'hall/night' },
 		{ kind: 'sample', probe: 'action', from: '0012' },
 	])
+
+	// Finished art makes the adjacent cut comparable, not the action redundant.
+	for (const entry of input.registry.entries) {
+		entry.status = 'drawn'
+		if (entry.type === 'cg') entry.depicts = { characters: ['ada'] }
+	}
+	const { findings } = screenDraft(input)
+	expect(findings.find((f) => f.probe === 'action')).toMatchObject({
+		from: '0012',
+	})
+	expect(findings.find((f) => f.comparison)).toMatchObject({
+		from: '0013',
+		comparison: { source: 'cg', actors: ['ada'] },
+	})
 })
 
+it('samples a narrated entrance look reverting as the actor speaks, not every expression or static line', () => {
+	const input = draft(`${first}
+@face ada/cry
+: 天亮了。 #0012
+: 远处有声音。 #0013
+@face ada/coat/neutral
+ada: 谁？ #0014
+@face ada/cry
+ada: 是谁？ #0015
+@face ada/coat/neutral
+ada: 好了。 #0016`)
+	const cuts = () => screenDraft(input).findings.filter((f) => f.comparison)
+	expect(cuts()).toEqual([]) // the expression is still a placeholder
+	const face = input.registry.entries.find((entry) => entry.id.endsWith('/cry'))
+	if (!face) throw new Error('missing face')
+	face.status = 'drawn'
+	expect(cuts()).toMatchObject([
+		{
+			from: '0014',
+			comparison: { source: 'pose', actors: ['ada'] },
+			context: [{ lineId: '0013' }, { lineId: '0014' }, { lineId: '0015' }],
+		},
+	])
+})
+
+it('compares the actual illustrated cast, not covered sprites or offstage speakers, and stops at scene boundaries', () => {
+	const input = draft(
+		`${first}
+@cg cg-waves
+: 风起。 #0012
+ada: 起风了。 #0013
+@cg none
+@cg cg-shore
+: 雨落。 #0014`,
+		`@cg none
+ada: 天晴了。 #0015`,
+	)
+	const cg = input.registry.entries.find((entry) => entry.type === 'cg')
+	if (!cg) throw new Error('missing illustration')
+	input.registry.entries.push({
+		...cg,
+		id: 'cg-shore',
+		path: 'shore.webp',
+		depicts: { characters: ['ada'] },
+	})
+	const cuts = () => screenDraft(input).findings.filter((f) => f.comparison)
+	expect(cuts()).toEqual([])
+	cg.depicts = { characters: ['someone'] }
+	expect(cuts()).toEqual([])
+	cg.depicts = { characters: ['ada/coat'] }
+	expect(cuts()).toMatchObject([
+		{ from: '0012', comparison: { source: 'cg', actors: ['ada'] } },
+		{
+			from: '0014',
+			comparison: { source: 'cg', actors: ['ada'] },
+			context: [{ lineId: '0013' }, { lineId: '0014' }],
+		},
+	])
+	input.range = {
+		sceneId: input.scenes[0].sceneId,
+		from: '0014',
+		through: '0014',
+	}
+	expect(cuts().map((f) => f.from)).toEqual(['0014'])
+})
+
+it.each(['@bg hall/night none', '@wait 1 #0020', '@shadow ada on'])(
+	'does not bridge an interrupted or obscured cut: %s',
+	(direction) => {
+		const input = draft(`${first}
+${direction}
+@cg cg-waves
+: 海浪。 #0012`)
+		const cg = input.registry.entries.find((entry) => entry.type === 'cg')
+		if (!cg) throw new Error('missing illustration')
+		cg.depicts = { characters: ['ada'] }
+		expect(screenDraft(input).findings.some((f) => f.comparison)).toBe(
+			direction === '@shadow ada on',
+		) // a hidden stage does not alter the visible illustration
+	},
+)
 const passage = Array.from(
 	{ length: 43 },
 	(_, i) => `等到第${i + 1}趟末班车离开，站台上只剩下一只旧皮箱。`,

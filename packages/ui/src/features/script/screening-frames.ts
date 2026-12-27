@@ -31,7 +31,10 @@ export async function screeningFrames(
 	if (!target) throw new Error('Missing sentence')
 	const at = beats.indexOf(target)
 	const prior = beats.slice(0, at).findLastIndex((b) => b.line?.type === 'text')
-	const next = beats.findIndex((b, i) => i > at && b.line?.type === 'text')
+	const next =
+		finding.comparison && finding.context.length === 2
+			? -1
+			: beats.findIndex((b, i) => i > at && b.line?.type === 'text')
 	// Never insert a lead-in: the renderer skips transitions on its very first commit.
 	const start = Math.max(0, prior)
 	const clip = beats

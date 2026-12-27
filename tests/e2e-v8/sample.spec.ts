@@ -1,5 +1,5 @@
 import { once } from 'node:events'
-import { writeFile } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { basename, join } from 'node:path'
 import { text } from 'node:stream/consumers'
@@ -365,6 +365,8 @@ test('样片 · 模型拒绝时显示安全的原因，可前往设置并保留�
 			await expect(
 				page.getByRole('heading', { name: '模型与供应商' }),
 			).toBeVisible()
+			await expect(page.getByRole('dialog')).toHaveCount(0)
+			await expect(page.getByLabel('接口地址')).toBeEditable()
 			await button(page, '从接口获取').click()
 			await expect(
 				page.getByText('未能获取模型列表，可手动添加模型。'),
@@ -409,8 +411,22 @@ test('样片 · 无模型也能看原文，设置返回后保留选段', async (
 		await expect(
 			page.getByRole('heading', { name: '模型与供应商' }),
 		).toBeVisible()
-		await expect(button(page, '返回样片')).toBeVisible()
+		const dialog = page.getByRole('dialog', { name: '添加供应商' })
+		const address = dialog.getByLabel('接口地址')
+		await expect(address).toBeFocused()
 		await shot('sample-model-return')
+		await address.fill('https://user:example@demo.invalid:8443/api/v1?x=1')
+		await expect(dialog.getByLabel('供应商名称')).toHaveValue('demo.invalid')
+		await dialog.getByLabel('API 密钥').fill('local-test')
+		await expect(button(page, '保存并获取列表')).toBeDisabled()
+		await dialog.getByLabel('文字模型 ID').fill('reader')
+		await expect(button(page, '保存并返回样片')).toBeDisabled()
+		await dialog.getByLabel('供应商名称').fill('自选名称')
+		await address.fill('http://localhost/v1')
+		await expect(dialog.getByLabel('供应商名称')).toHaveValue('自选名称')
+		await page.keyboard.press('Escape')
+		await expect(dialog).toHaveCount(0)
+		await expect(button(page, '返回样片')).toBeVisible()
 		const crew = await localCrew(page)
 		try {
 			await button(page, '返回样片').press('Enter')
@@ -428,6 +444,102 @@ test('样片 · 无模型也能看原文，设置返回后保留选段', async (
 		}
 	})
 })
+
+for (const explicit of [true, false]) {
+	test(`样片 · 首个供应商${explicit ? '直接填模型，保存失败后重试返回选段' : '留空获取列表，拒绝后可手动添加'}`, async () => {
+		await withLibrary(async (ctx) => {
+			const { page, root } = ctx
+			const requests: string[] = []
+			const server = createServer((req, res) => {
+				requests.push(`${req.method} ${req.url}`)
+				req.resume()
+				res.writeHead(403).end()
+			})
+			server.listen(0, '127.0.0.1')
+			await once(server, 'listening')
+			try {
+				const address = server.address()
+				if (!address || typeof address === 'string')
+					throw new Error('无法打开本地样片服务')
+				await chooseBook(ctx)
+				await button(page, '先看样片').click()
+				const sample = page.getByTestId('sample-page')
+				await sample
+					.getByRole('combobox', { name: '章节' })
+					.selectOption({ index: 1 })
+				await sample
+					.getByRole('combobox', { name: '起始段落' })
+					.selectOption('2')
+				await sample
+					.getByRole('combobox', { name: '结束段落' })
+					.selectOption('2')
+				await button(page, '前往模型设置').click()
+				const dialog = page.getByRole('dialog', { name: '添加供应商' })
+				const url = dialog.getByLabel('接口地址')
+				await expect(url).toBeFocused()
+				await url.fill(`http://127.0.0.1:${address.port}/v1`)
+				await url.press('Tab')
+				const key = dialog.getByLabel('API 密钥')
+				await expect(key).toBeFocused()
+				const model = dialog.getByLabel('文字模型 ID')
+				if (explicit) await model.fill('  w4-text-model  ')
+				const save = button(
+					page,
+					explicit ? '保存并返回样片' : '保存并获取列表',
+				)
+				await expect(save).toBeDisabled()
+				await key.fill('offline-only')
+				if (!explicit) {
+					await save.click()
+					await expect(
+						page.getByText('未能获取模型列表，可手动添加模型。'),
+					).toBeVisible()
+					await button(page, '手动添加模型').click()
+					await expect(page.getByLabel('接口模型名')).toBeEditable()
+					expect(requests).toEqual(['GET /v1/models'])
+					return
+				}
+				// 让真实配置写入失败，恢复文件后在同一张表单重试。
+				const file = join(root, 'profile', 'config.json')
+				const previous = await readFile(file).catch(
+					(error: NodeJS.ErrnoException) => {
+						if (error.code !== 'ENOENT') throw error
+					},
+				)
+				await writeFile(file, '{')
+				await save.click()
+				await expect(
+					page.getByRole('status').filter({ hasText: /配置/ }),
+				).toBeVisible()
+				await expect(model).toHaveValue('  w4-text-model  ')
+				if (previous) await writeFile(file, previous)
+				else await rm(file)
+				await save.press('Enter')
+				await expect(sample.getByTestId('sample-source')).toHaveText(
+					'雨里传来一声钟响。',
+				)
+				await expect(button(page, '生成样片')).toBeEnabled()
+				await expect(sample).toContainText('费用以供应商为准')
+				const config = await callCreator(page, 'config.get', {})
+				if ('configError' in config) throw new Error('无法读取配置')
+				const [provider] = config.providers
+				expect(provider.name).toBe('127.0.0.1')
+				expect(provider.models).toMatchObject([
+					{ name: 'w4-text-model', kind: 'text' },
+				])
+				for (const slot of ['main', 'writing', 'fast'] as const)
+					expect(config.assignments[slot]).toEqual({
+						providerId: provider.id,
+						modelId: provider.models[0].id,
+					})
+				expect(requests).toEqual([])
+			} finally {
+				server.closeAllConnections()
+				await server[Symbol.asyncDispose]()
+			}
+		})
+	})
+}
 
 test('样片 · 先选段再请求，取消、换段、回看、丢弃与明确采用', async () => {
 	await withLibrary(async (ctx) => {

@@ -44,6 +44,7 @@ const problem = obj({
 		'expression',
 		'lingering',
 		'reaction',
+		'continuity',
 		'pause',
 		'replay',
 		'sample',
@@ -63,6 +64,7 @@ const problem = obj({
 		}),
 	),
 	probe: opt(oneOf(['setting', 'action'])),
+	comparison: opt(obj({ actors: arr(text), source: oneOf(['pose', 'cg']) })),
 	earlier: opt(range),
 	sceneId,
 	from: lineId,
@@ -105,6 +107,7 @@ export const screeningCommands = {
 			...chapterTarget,
 			binding: text,
 			language: text,
+			compareToFirst: opt(int({ minimum: 2, maximum: 6 })),
 			frames: arr(
 				obj({
 					phase: text,

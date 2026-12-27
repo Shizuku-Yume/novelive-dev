@@ -142,7 +142,10 @@ function EditorBody({
 	const [modelsTab, setModelsTab] = useState<'providers' | 'slots'>(
 		params.get('tab') === 'roles' ? 'slots' : 'providers',
 	)
-	const [addingProvider, setAddingProvider] = useState(false)
+	const firstSampleProvider = sample && !config.providers.length
+	const [addingProvider, setAddingProvider] = useState(
+		firstSampleProvider && section === 'models' && modelsTab === 'providers',
+	)
 	const [roleProvider, setRoleProvider] = useState<string>()
 	const returnBinding = useRef<ProductionRole | null>(null)
 	const showingModels = section === 'models' || !!roleProvider
@@ -168,7 +171,16 @@ function EditorBody({
 	const props: PreferencesProps = {
 		config,
 		save: async (patch) => {
-			onConfig(await updateConfig(patch))
+			const saved = await updateConfig(patch)
+			onConfig(saved)
+			if (
+				firstSampleProvider &&
+				addingProvider &&
+				patch.assignments?.writing &&
+				saved.assignments.writing &&
+				saved.providers[0]?.apiKeyLength
+			)
+				back()
 		},
 	}
 	const crew: Entry[] = CREW_ROLE_IDS.map((role) => ({
@@ -475,6 +487,7 @@ function EditorBody({
 					tab={modelsTab}
 					initialProvider={roleProvider ?? params.get('provider') ?? undefined}
 					adding={addingProvider}
+					firstSampleProvider={firstSampleProvider}
 					onAddingChange={setAddingProvider}
 					onTabChange={setModelsTab}
 				/>

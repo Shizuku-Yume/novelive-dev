@@ -1,4 +1,8 @@
 {
+	"保存并获取列表": "Save and fetch list",
+	"保存并返回样片": "Save and return to sample",
+	"文字模型 ID": "Text model ID",
+	"留空则获取模型列表": "Leave blank to fetch the model list",
 	"先看样片": "Preview Sample",
 	"未能获取模型列表，可手动添加模型。": "Couldn’t load the model list. You can add models manually.",
 	"添加文字模型后，会自动分配给尚未配置的角色。": "A text model is automatically assigned to roles that don’t have one yet.",
