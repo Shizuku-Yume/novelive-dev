@@ -62,6 +62,7 @@ export async function directPrompt(
 			: '先通读整章再分配图。按信息而非拍数取舍：对手、揭示身份、动作成败、关系转折和物件变化只有一拍也要交代。先复用已有状态和演出，别为同一作用重复画图；仅亮暗变化用 filter，仅局部变化优先 localEdit。需要新姿势时在本场登记 pose 并安排切回。不为只在插画里出现的造型再配站姿和表情。',
 		!request &&
 			'逐场回应审稿交接：decisions 填 lineId、mode、必要的 target；保留文字要填 reason。逐句核对每位说话人和明确登场者：本人在台上、在当前可见插画或群像中，或本场 offscreen 填 lineId 和 characterId 并清场或压暗易被误认的人。多人换人时新来者先独占一句，再恢复对手。只是加入则留住对话对象。关键行动进行中不为省图清空主角或对手；谁出手决定结果，就用可辨认的图交代。不添台词、停顿，不提前揭面。',
+		'每次切入事件 CG 或关键姿势，在所属场 aftermath 按切入句填 lineId 和去向 mode：return 切回、event 接下个事件、transition 转场、end 保持到章末。除 end 外列出结果已改变的旧图 retired 或退场人物 absent；确无变化填 unchanged:true。以实际指令安排撤下和接续，核对露出的底图和再下一句，别复原失效状态，也别虚构动作。',
 		!request &&
 			'运镜另算：仅当已画好的反应值得单独看一拍时，用 performances 的 focus 推近，下一句恢复。不要为推镜添图，不加停顿或冲击。',
 		current &&

@@ -92,6 +92,47 @@ const sceneSchema = obj({
 	sceneId: str({ minLength: 1 }),
 	directives: arr(directiveItemSchema),
 	decisions: opt(decisionsSchema),
+	aftermath: opt(
+		arr(
+			obj({
+				lineId: str({
+					minLength: 1,
+					description: '本场首次切入该事件的正文句编号。',
+				}),
+				asset: opt(
+					str({
+						minLength: 1,
+						description: '同句多个关键姿势时才需指定素材编号。',
+					}),
+				),
+				mode: oneOf(['return', 'event', 'transition', 'end'] as const, {
+					description: '撤下后切回舞台、直接接下一事件、转场，或保持到章末。',
+				}),
+				unchanged: opt(
+					bool({ description: '切回时没有失效画面或退场人物才填 true。' }),
+				),
+				retired: opt(
+					arr(str({ minLength: 1 }), {
+						description:
+							'结果已改变，不能再露出的旧图编号，包括被插画盖住的立绘。',
+					}),
+				),
+				absent: opt(
+					arr(str({ minLength: 1 }), { description: '已经退场的角色编号。' }),
+				),
+				resumeLineId: opt(
+					str({
+						minLength: 1,
+						description: '仅切回的下一句明确回场或闪回时，填该句编号。',
+					}),
+				),
+			}),
+			{
+				description:
+					'每次切入事件 CG 或关键姿势交一项。除章末外，列出失效图或退场者；都没有填 unchanged。切回点由实际指令确定。',
+			},
+		),
+	),
 	offscreen: opt(offscreenSchema),
 	sound: opt(
 		oneOf([...ambientSounds, 'none'] as const, {

@@ -58,6 +58,7 @@ import {
 } from './helpers'
 import { validateLocalEdits } from './local-edit'
 import { performScene, type SceneSelection, selectScene } from './performances'
+import { verifyReturns } from './return'
 import { stagingAdvice, stagingDoubts } from './staging'
 import type { ArtToolsContext, ExistingAssetCandidate } from './types'
 import {
@@ -73,6 +74,7 @@ type SceneArgs = DirectSceneInput & {
 	changes?: VisibleChange[]
 	narration?: ChapterShots['narration']
 	plan?: ChapterShots
+	priorReturns?: ChapterShots['aftermath']
 	verify?: boolean
 	source?: string
 }
@@ -277,6 +279,12 @@ function useSpeakerIds(
 		decisions: scene.decisions?.map((d) => ({
 			...d,
 			target: rename(d.target),
+		})),
+		aftermath: scene.aftermath?.map((item) => ({
+			...item,
+			asset: rename(item.asset),
+			retired: item.retired?.map((id) => rename(id) ?? id),
+			absent: item.absent?.map((id) => rename(id) ?? id),
 		})),
 		offscreen: scene.offscreen?.map((v) => ({
 			...v,
@@ -681,6 +689,7 @@ async function directScene(
 	const cuts = new Map<string, Cut>()
 	let saved: SceneDetails | undefined
 	let reopen: ScenePlan['reopen']
+	let returns: ScenePlan = {}
 	let clearedDirectives = 0
 	let appliedDirectives = 0
 	let notes: string[] = []
@@ -711,6 +720,8 @@ async function directScene(
 	let source = params.source
 	if (
 		params.verify ||
+		params.aftermath ||
+		params.priorReturns?.length ||
 		visual ||
 		hasCuts ||
 		params.sound !== undefined ||
@@ -901,6 +912,30 @@ async function directScene(
 							params.narration,
 						),
 					)
+				if (
+					params.aftermath ||
+					params.priorReturns?.length ||
+					(params.plan && arrange)
+				) {
+					const poses = new Set(
+						[...existingCandidates, ...merged.newAssets]
+							.filter((a) => a.pose)
+							.map((a) => a.id),
+					)
+					returns = verifyReturns(
+						ctx,
+						chapter,
+						index,
+						formatted,
+						assets,
+						select,
+						cast,
+						poses,
+						merged.directives,
+						params,
+						params.priorReturns ?? [],
+					)
+				}
 				source = formatted
 				signal?.throwIfAborted()
 				if (formatted !== original) {
@@ -1070,7 +1105,8 @@ async function directScene(
 			lineKeys: source ? visibleLineKeys(source) : undefined,
 			decisions: params.decisions,
 			offscreen: params.offscreen,
-			reopen,
+			...returns,
+			reopen: returns.reopen ? [...(reopen ?? []), ...returns.reopen] : reopen,
 			...(warnings.length
 				? { warning: `场景 ${params.sceneId}：${warnings.join('')}` }
 				: {}),
@@ -1282,6 +1318,7 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 						changes: facts,
 						narration: narration.get(sceneId),
 						plan: automatic ? plan : undefined,
+						priorReturns: plan.aftermath,
 						verify,
 						source: target?.source,
 						...(preserve && {
@@ -1299,6 +1336,12 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 				results.push(result)
 				if (result.isError) direction?.remaining.add(sceneId)
 				else if (direction) {
+					if (result.details.aftermath || plan.aftermath) {
+						plan.aftermath = [
+							...(plan.aftermath ?? []).filter((p) => p.sceneId !== sceneId),
+							...(result.details.aftermath ?? []),
+						]
+					}
 					direction.remaining.delete(sceneId)
 					direction.reopened?.delete(sceneId)
 					for (const item of result.details.reopen ?? []) {

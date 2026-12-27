@@ -11,6 +11,12 @@ import type { ScreeningDraft } from './gaze'
 export { gazeExchanges, type ScreeningDraft } from './gaze'
 export { checkNarration, type Narration } from './narration'
 export { checkPresence, screeningDepicted, visibleCast } from './presence'
+export {
+	type Aftermath,
+	eventStarts,
+	type Landing,
+	returnFindings,
+} from './return'
 export { provesDecision, stateFindings } from './state'
 export {
 	readVisiblePlan,

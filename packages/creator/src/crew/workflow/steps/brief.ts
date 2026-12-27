@@ -430,12 +430,13 @@ export async function directBrief(
 	for (const asset of project.store.listAssets(ref.workId))
 		known.set(asset.assetId, asset)
 	const majors = bible.character.filter((c) => c.major).map((c) => c.id)
-	const { changes, decisions, offscreen, narration } = readVisiblePlan(
-		project,
-		ref.workId,
-		ref.chapterId,
-		script.scenes.map(({ sceneId, source }) => ({ sceneId, nvs: source })),
-	)
+	const { changes, decisions, offscreen, narration, aftermath } =
+		readVisiblePlan(
+			project,
+			ref.workId,
+			ref.chapterId,
+			script.scenes.map(({ sceneId, source }) => ({ sceneId, nvs: source })),
+		)
 	const cast = new Map<string, Set<string>>()
 	for (const { sceneId, parsed } of script.scenes) {
 		for (const scene of parsed)
@@ -471,6 +472,8 @@ export async function directBrief(
 			`### 审稿交接（剧本数据，每项在对应场的 decisions 回应一次；同时登场可一起入画）\n${changes.map(({ sceneId, lineId, change, entrants }) => `- 场景 ${sceneId} #${lineId}：${JSON.stringify(change)}${entrants?.length ? `（登场角色 ${entrants.join('、')}）` : ''}`).join('\n')}`,
 		(decisions.length > 0 || offscreen.length > 0) &&
 			`### 已交演出（仅同场同句可沿用，重排时重新核对）\n${JSON.stringify({ decisions, offscreen })}`,
+		aftermath &&
+			`### 已交事件去向（核对切回后的实际画面，保留未改的事件）\n${JSON.stringify(aftermath, (key, value) => (key === 'resumeKey' ? undefined : value))}`,
 		sceneSoundBrief(tracks),
 		initial &&
 			!script.chapterRecord?.published &&

@@ -289,6 +289,7 @@ it('W2 回放：两个场景跨脚本、导演参数与回执双向关联，不�
 		chosen: string,
 		source = '桥边。',
 		asset = 'b123cdef',
+		cast = `${first}、${second}`,
 	) =>
 		requestIdentity(
 			new Request('https://local.invalid/v1/chat/completions', {
@@ -296,6 +297,10 @@ it('W2 回放：两个场景跨脚本、导演参数与回执双向关联，不�
 				body: JSON.stringify({
 					asset,
 					messages: [
+						{
+							role: 'user',
+							content: `### 全章说话人与明确登场（按角色编号归并，不等于要求画立绘）\nalice：${cast}\nbob：${second}\n\n### 现稿`,
+						},
 						{
 							role: 'tool',
 							content:
@@ -344,6 +349,14 @@ it('W2 回放：两个场景跨脚本、导演参数与回执双向关联，不�
 		await shape('3333abcd', '3333abcd', '3333abcd'),
 		await shape('3333abcd', '4444abcd', '4444abcd', '风停。'),
 		await shape('3333abcd', '4444abcd', '4444abcd', '桥边。', '4444abcd'),
+		await shape(
+			'3333abcd',
+			'4444abcd',
+			'4444abcd',
+			undefined,
+			undefined,
+			'4444abcd、3333abcd',
+		),
 	])
 		expect(other.key).not.toBe(before.key)
 })
@@ -1922,6 +1935,7 @@ it('S36 / finish_old：演出期间连续两次正式应用，以冻结的原章
 									directives: [
 										{ atLineId: 'aaaa', op: 'cg', asset: 'cg-stage' },
 									],
+									aftermath: [{ lineId: 'aaaa', mode: 'end' }],
 									newAssets: [
 										{
 											id: 'cg-stage',

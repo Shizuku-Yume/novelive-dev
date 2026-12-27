@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { parseScript, type Scene } from '@novelive/format/script'
 import { contentRevision, type DomainProject } from '../project'
 import type { Narration } from './narration'
+import type { Aftermath, Landing } from './return'
 
 export interface VisibleChange {
 	sceneId: string
@@ -42,6 +43,10 @@ export function visibleLineKeys(nvs: string | readonly Scene[]) {
 }
 
 interface SceneReceipt {
+	aftermath?: Aftermath[]
+	landings?: (Pick<Aftermath, 'sceneId' | 'lineId' | 'asset'> & {
+		landing: Landing
+	})[]
 	sceneId: string
 	errorMessage?: string
 	reopen?: { sceneId: string }[]
@@ -62,6 +67,9 @@ export function readVisiblePlan(
 	const decisions: VisibleDecision[] = []
 	const offscreen: VoiceOff[] = []
 	const directed = new Map<string, SceneReceipt>()
+	const aftermath: Aftermath[] = []
+	// 事件去向绑定原句与镜头，不属于审稿清单。改动别处的交接不撤销这项约定。
+	const events = new Map<string, SceneReceipt>()
 	const receipts = project.database.prepare(`
 		SELECT s.role, json_extract(e.content_json,'$.message.details') AS details
 		FROM session s JOIN session_entry e ON e.session_id=s.session_id
@@ -105,6 +113,17 @@ export function readVisiblePlan(
 		for (const scene of (details.scenes ?? []) as SceneReceipt[]) {
 			if (scene.errorMessage) continue
 			directed.set(scene.sceneId, scene)
+			if (scene.aftermath?.length) events.set(scene.sceneId, scene)
+			else events.delete(scene.sceneId)
+			// 跨场切回只有下一场交付后才知道落在哪一句、哪一幅。
+			for (const { sceneId, lineId, asset, landing } of scene.landings ?? []) {
+				const plan = events
+					.get(sceneId)
+					?.aftermath?.find(
+						(item) => item.lineId === lineId && item.asset === asset,
+					)
+				if (plan) plan.landing = landing
+			}
 			// 前场补排改变了继承舞台，后场原本成立的安排可能需要重交。
 			if (scene.reopen)
 				for (const { sceneId } of scene.reopen) directed.delete(sceneId)
@@ -115,7 +134,8 @@ export function readVisiblePlan(
 		const scene = directed.get(sceneId)
 		const facts = byScene.get(sceneId)
 		const descriptions = subjects.get(sceneId)
-		if (!facts && !descriptions && !scene?.lineKeys) continue
+		const event = events.get(sceneId)
+		if (!facts && !descriptions && !scene?.lineKeys && !event) continue
 		const keys = visibleLineKeys(nvs)
 		for (const { lineKey, ...fact } of descriptions ?? [])
 			if (lineKey && keys[fact.lineId] === lineKey) narration.push(fact)
@@ -124,6 +144,13 @@ export function readVisiblePlan(
 			if (!lineKey || keys[fact.lineId] !== lineKey) continue
 			changes.push(fact)
 			current.add(fact.lineId)
+		}
+		for (const plan of event?.aftermath ?? []) {
+			if (
+				keys[plan.lineId] &&
+				keys[plan.lineId] === event?.lineKeys?.[plan.lineId]
+			)
+				aftermath.push(plan)
 		}
 		if (!scene?.lineKeys) continue
 		for (const decision of scene.decisions ?? []) {
@@ -137,5 +164,11 @@ export function readVisiblePlan(
 				offscreen.push({ ...voice, sceneId })
 		}
 	}
-	return { changes, decisions, offscreen, narration }
+	return {
+		changes,
+		narration,
+		decisions,
+		offscreen,
+		...(aftermath.length ? { aftermath } : {}),
+	}
 }

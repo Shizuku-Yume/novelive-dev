@@ -5,6 +5,7 @@ import {
 	checkPresence,
 	gazeExchanges,
 	readVisiblePlan,
+	returnFindings,
 	type ScreeningDraft,
 	screeningDepicted,
 	screeningTimeline,
@@ -65,6 +66,7 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 		entrant?: boolean
 		narration?: ScreeningFinding['narration']
 		focus?: string[]
+		returnBasis?: string
 	}
 	const groups: Group[] = []
 	const open = new Map<string, Group>()
@@ -91,7 +93,13 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 			: !input.sceneId || timeline[i].evidence.sceneId === input.sceneId
 	const plan = project
 		? readVisiblePlan(project, input.workId, input.chapterId, input.scenes)
-		: { changes: [], decisions: [], offscreen: [], narration: [] }
+		: {
+				changes: [],
+				decisions: [],
+				offscreen: [],
+				narration: [],
+				aftermath: undefined,
+			}
 	const depicted = screeningDepicted(project, input)
 	for (const {
 		index,
@@ -219,6 +227,21 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 	}
 	const isPose = (id: string) =>
 		project?.store.getAsset(input.workId, id)?.metadata.pose === true
+	for (const { index, at, subject, plan: event } of returnFindings(
+		timeline,
+		plan.aftermath ?? [],
+		depicted,
+		isPose,
+		{ image: depicted.image },
+	)) {
+		const returnBasis = contentRevision([
+			event,
+			timeline[at - 1]?.basis,
+			timeline[at].basis,
+		])
+		groups.push({ kind: 'state', subject, lines: [index], returnBasis })
+		hit.add(index)
+	}
 	for (const scene of scenes) {
 		const rows = indexes.get(scene.id)
 		const cast = endCast.get(scene.id)
@@ -342,6 +365,7 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 				gaze,
 				lookIds,
 				visibleNames,
+				returnBasis,
 				entrant,
 				narration,
 				focus,
@@ -377,6 +401,7 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 									.slice(earlier, earlier + lines.length)
 									.map((row) => row.basis),
 							]),
+					...(returnBasis ? [returnBasis] : []),
 					...(tail ? [tail] : []),
 					...(comparison ? [comparison] : []),
 					...(gaze ? [gaze, lookIds] : []),

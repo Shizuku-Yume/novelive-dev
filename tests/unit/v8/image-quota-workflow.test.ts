@@ -126,6 +126,7 @@ function chapterTurn(n: number, raw: string) {
 				{
 					sceneId: /--- 场景 ([0-9a-f]{8})/.exec(text)?.[1],
 					directives: [{ atLineId: 'aaaa', op: 'cg', asset: id }],
+					aftermath: [{ lineId: 'aaaa', mode: 'end' }],
 					newAssets: [
 						{ id, kind: 'cg', name: '庭院', description: `雨夜庭院 ${id}` },
 					],

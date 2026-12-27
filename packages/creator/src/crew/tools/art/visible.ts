@@ -3,8 +3,10 @@ import type { StageState } from '@novelive/format/playback'
 import type { Scene } from '@novelive/format/script'
 import type { AssetRegistryEntry } from '../../../domain/assets'
 import {
+	type Aftermath,
 	checkNarration,
 	checkPresence,
+	type Landing,
 	type Narration,
 	provesDecision,
 	type VisibleChange,
@@ -48,6 +50,10 @@ export const offscreenSchema = arr(
 )
 
 export interface ScenePlan {
+	aftermath?: Aftermath[]
+	landings?: (Pick<Aftermath, 'sceneId' | 'lineId' | 'asset'> & {
+		landing: Landing
+	})[]
 	decisions?: Omit<VisibleDecision, 'sceneId'>[]
 	offscreen?: Omit<VoiceOff, 'sceneId'>[]
 	lineKeys?: Record<string, string>
@@ -117,6 +123,7 @@ export function allocateShots<
 
 export interface ChapterShots {
 	narration: Narration[]
+	aftermath?: Aftermath[]
 	changes: VisibleChange[]
 	decisions: VisibleDecision[]
 	offscreen: VoiceOff[]
@@ -201,7 +208,10 @@ export function verifyShots(
 	sceneId: string,
 	selection: Pick<SceneSelection, 'frames' | 'lines'> | undefined,
 	changes: readonly VisibleChange[],
-	{ decisions = [], offscreen = [] }: ScenePlan,
+	{
+		decisions = [],
+		offscreen = [],
+	}: Pick<ScenePlan, 'decisions' | 'offscreen'>,
 	depicted: (id: string) => readonly string[] | undefined,
 	narration: readonly Narration[] = [],
 ) {

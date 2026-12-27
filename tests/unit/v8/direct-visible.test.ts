@@ -7,6 +7,7 @@ import { createArtDirectTool } from '../../../packages/creator/src/crew/tools/ar
 import { screenDraft } from '../../../packages/creator/src/crew/tools/art/screening'
 import { DirectDelivery } from '../../../packages/creator/src/crew/workflow/plan/dispatch'
 import { directPrompt } from '../../../packages/creator/src/crew/workflow/steps/direct'
+import { DomainProject } from '../../../packages/creator/src/domain/project'
 import {
 	type Narration,
 	readVisiblePlan,
@@ -36,7 +37,7 @@ async function fixture(
 	narration: Narration[] = [],
 ) {
 	const root = await mkdtemp(join(tmpdir(), 'nl-direct-visible-'))
-	const project = await makeProject(join(root, 'project'), workId, 1)
+	let project = await makeProject(join(root, 'project'), workId, 1)
 	onTestFinished(async () => {
 		project.close()
 		await rm(root, { recursive: true, force: true })
@@ -115,6 +116,11 @@ async function fixture(
 		project,
 		direction,
 		source,
+		async reopen() {
+			project.close()
+			project = await DomainProject.open(join(root, 'project'))
+			return project
+		},
 		resume() {
 			const resumed = new DirectDelivery(chapterId, ids, true)
 			resumed.restore(
@@ -153,6 +159,411 @@ async function fixture(
 		},
 	}
 }
+
+const departing = {
+	kind: 'cg' as const,
+	id: 'cg-door',
+	name: '门口',
+	description: '来客穿门而出',
+	characters: ['ada'],
+}
+const open = { op: 'cg' as const, asset: departing.id, atLineId: 'bbbb' }
+const close = { op: 'cg' as const, asset: 'none', atLineId: 'cccc' }
+const leave = { lineId: 'bbbb', mode: 'return' as const, absent: ['ada'] }
+const hide = { op: 'hide' as const, target: 'ada', atLineId: 'cccc' }
+
+async function drawnRegistry(project: DomainProject) {
+	const registry = await project.read(
+		projectFiles.assetRegistry({ level: 'work', volumeId, workId }),
+	)
+	registry.entries.push({
+		id: departing.id,
+		type: 'cg',
+		status: 'drawn',
+		path: 'media/door.png',
+		aliases: [],
+		depicts: { characters: ['ada'] },
+	})
+	return registry
+}
+
+it('自动交付先查事件去向，再核对被遮住的旧人和切回后第二句；明确回场可重现', async () => {
+	const h = await fixture({
+		[sceneId]:
+			': 他还在。 #aaaa\n: 他推门而出。 #bbbb\n: 门关着。 #cccc\n: 他又回来了。 #dddd',
+	})
+	const input = {
+		sceneId,
+		directives: [bg, show, open, close],
+		newAssets: [departing],
+	}
+	const missing = await h.submit(input)
+	expect(missing.content[0]).toMatchObject({
+		text: expect.stringContaining('aftermath'),
+	})
+	const stale = await h.submit({ ...input, aftermath: [leave] })
+	expect(stale.content[0]).toMatchObject({
+		text: expect.stringMatching(/#cccc.*ada/),
+	})
+	const directives = [...input.directives, hide, { ...show, atLineId: 'dddd' }]
+	const second = await h.submit({ ...input, directives, aftermath: [leave] })
+	expect(second.content[0]).toMatchObject({
+		text: expect.stringMatching(/#dddd.*ada/),
+	})
+	expect(h.project.store.getAsset(workId, departing.id)).toBeFalsy()
+	expect(await h.source()).not.toContain('@cg')
+	const ok = await h.submit({
+		...input,
+		directives,
+		aftermath: [{ ...leave, resumeLineId: 'dddd' }],
+	})
+	expect(ok.isError, JSON.stringify(ok.content)).not.toBeTruthy()
+	expect((await h.plan()).aftermath).toMatchObject([
+		{
+			sceneId,
+			asset: departing.id,
+			landing: { sceneId, lineId: 'cccc', images: [hall] },
+		},
+	])
+	const registry = await drawnRegistry(h.project)
+	const check = (nvs: string) =>
+		screenDraft(
+			{
+				workId,
+				chapterId,
+				paragraphIds: ['p0001'],
+				speakerNames: {},
+				customMarks: [],
+				registry,
+				scenes: [{ sceneId, nvs }],
+			},
+			h.project,
+		).findings.filter((f) => f.kind === 'state')
+	const source = await h.source()
+	expect(check(source)).toEqual([])
+	expect(check(source.replace('他又回来了', '仍旧空无一人'))).toMatchObject([
+		{ from: 'dddd' },
+	])
+})
+
+it('跨场接续从实际指令取落点，重开后按草稿的第二拍、图片内容和原句校验', async () => {
+	const h = await fixture({
+		[sceneId]: ': 他还在。 #aaaa\n: 他出了门。 #bbbb',
+		[next]: ': 门关着。 #cccc\n: 仍然安静。 #dddd',
+	})
+	const first = {
+		sceneId,
+		directives: [bg, show, open],
+		newAssets: [departing],
+		aftermath: [{ ...leave, mode: 'transition' as const, retired: [ada] }],
+	}
+	const result = await h.submit(first, {
+		sceneId: next,
+		directives: [hide, close],
+	})
+	expect(result.isError, JSON.stringify(result.content)).not.toBeTruthy()
+	expect(h.resume().remaining.size).toBe(0)
+	const project = await h.reopen()
+	expect((await h.plan()).aftermath).toMatchObject([
+		{ sceneId, landing: { sceneId: next, lineId: 'cccc', images: [hall] } },
+	])
+	const registry = await drawnRegistry(project)
+	const original = await h.source(next)
+	const firstSource = await h.source()
+	const check = (nvs: string, prior = firstSource) =>
+		screenDraft(
+			{
+				workId,
+				chapterId,
+				paragraphIds: ['p0001'],
+				speakerNames: {},
+				customMarks: [],
+				registry,
+				scenes: [
+					{ sceneId, nvs: prior },
+					{ sceneId: next, nvs },
+				],
+			},
+			project,
+		).findings.filter((f) => f.kind === 'state')
+	expect(check(original)).toEqual([])
+	const restored = original.replace(': 仍然', `@show ${ada} left\n: 仍然`)
+	const [problem] = check(restored)
+	expect(problem).toMatchObject({ sceneId: next, from: 'dddd' })
+	expect(problem.subject).not.toMatch(/#|ada|cg-door/)
+	expect(
+		check(
+			restored.replace(': 门关着', '@filter brightness value 0.5\n: 门关着'),
+		)[0].key,
+	).not.toBe(problem.key)
+	expect(
+		check(original.replace(': 门关着', `@show ${ben} left\n: 门关着`)),
+	).toEqual([])
+	expect(check(restored, firstSource.replace('出了门', '没走'))).toEqual([])
+	expect(check(original.replace('@cg none', ''))).toMatchObject([
+		{ sceneId: next, from: 'dddd' },
+	])
+	const substitute = restored.replace(ada, ben)
+	expect(check(substitute)).toEqual([])
+	registry.entries[2].path = registry.entries[1].path
+	expect(check(substitute)).toMatchObject([{ sceneId: next, from: 'dddd' }])
+})
+
+it('后续插画遮住两拍，跨场揭开时仍不能露出已退场的旧立绘；明确再入场除外', async () => {
+	const h = await fixture({
+		[sceneId]:
+			': 他还在。 #aaaa\n: 他出了门。 #bbbb\n: 门闩落下。 #cccc\n: 锁扣轻响。 #dddd',
+		[next]: ': 屋里静了。 #eeee',
+	})
+	const detail = {
+		...departing,
+		id: 'cg-lock',
+		characters: [],
+		description: '关紧的锁扣',
+	}
+	const shot = await h.submit({
+		sceneId,
+		directives: [
+			bg,
+			show,
+			open,
+			{ ...open, asset: detail.id, atLineId: 'cccc' },
+		],
+		newAssets: [departing, detail],
+		aftermath: [
+			{ ...leave, mode: 'event' },
+			{ lineId: 'cccc', mode: 'return', unchanged: true },
+		],
+	})
+	expect(shot.isError, JSON.stringify(shot.content)).not.toBeTruthy()
+	const uncover = { ...close, atLineId: 'eeee' }
+	const stale = await h.submit({ sceneId: next, directives: [uncover] })
+	expect(stale.content[0]).toMatchObject({
+		text: expect.stringMatching(/#eeee.*ada/),
+	})
+	expect(h.resume().remaining).toEqual(new Set([next]))
+	const fixed = await h.submit({
+		sceneId: next,
+		directives: [{ ...hide, atLineId: 'eeee' }, uncover],
+	})
+	expect(fixed.isError, JSON.stringify(fixed.content)).not.toBeTruthy()
+	const project = await h.reopen()
+	const registry = await drawnRegistry(project)
+	registry.entries.push({
+		id: detail.id,
+		type: 'cg',
+		status: 'drawn',
+		aliases: [],
+		path: 'media/lock.png',
+		depicts: { characters: [] },
+	})
+	const prior = await h.source()
+	const check = (nvs: string) =>
+		screenDraft(
+			{
+				workId,
+				chapterId,
+				paragraphIds: ['p0001'],
+				speakerNames: {},
+				customMarks: [],
+				registry,
+				scenes: [
+					{ sceneId, nvs: prior },
+					{ sceneId: next, nvs },
+				],
+			},
+			project,
+		).findings.filter((f) => f.kind === 'state')
+	const original = await h.source(next)
+	expect(check(original)).toEqual([])
+	const staleDraft = original.replace('@hide ada', '')
+	expect(check(staleDraft)).toMatchObject([{ sceneId: next, from: 'eeee' }])
+	expect(
+		check(
+			staleDraft.replace(': 屋里静了。', `@show ${ada} left\n: 他又推门进来。`),
+		),
+	).toEqual([])
+})
+
+it.each([true, false])(
+	'隔场先交的临时舞台不能锁定切回句；补齐后按真实落点回执（中间切回：%s）',
+	async (early) => {
+		const third = 'fedcba98'
+		const h = await fixture({
+			[sceneId]: ': 他还在。 #aaaa\n: 他看向窗外。 #bbbb',
+			[next]: ': 风吹过。 #cccc',
+			[third]: ': 天亮了。 #dddd',
+		})
+		await h.submit({
+			sceneId: third,
+			directives: [{ ...close, atLineId: 'dddd' }],
+		})
+		const event = await h.submit({
+			sceneId,
+			directives: [bg, show, open],
+			newAssets: [departing],
+			aftermath: [{ lineId: 'bbbb', mode: 'return', unchanged: true }],
+		})
+		expect(event.isError, JSON.stringify(event.content)).not.toBeTruthy()
+		expect((await h.plan()).aftermath?.[0].landing).toBeUndefined()
+		expect(h.resume().remaining).toEqual(new Set([next]))
+		const filled = await h.submit({
+			sceneId: next,
+			directives: early ? [close] : [],
+		})
+		expect(filled.isError, JSON.stringify(filled.content)).not.toBeTruthy()
+		expect(h.resume().remaining.size).toBe(0)
+		expect((await h.plan()).aftermath).toMatchObject([
+			{
+				landing: {
+					sceneId: early ? next : third,
+					lineId: early ? 'cccc' : 'dddd',
+					images: [hall, ada],
+				},
+			},
+		])
+	},
+)
+
+it('后交前场时复算已交后场：旁白场也要重开错误的切回，不覆盖后场文件', async () => {
+	const h = await fixture({
+		[sceneId]: ': 他还在。 #aaaa\n: 他出了门。 #bbbb',
+		[next]: ': 门关着。 #cccc\n: 仍然安静。 #dddd',
+	})
+	await h.submit({ sceneId: next, directives: [bg, close] })
+	const original = await h.source(next)
+	const result = await h.submit({
+		sceneId,
+		directives: [bg, show, open],
+		newAssets: [departing],
+		aftermath: [leave],
+	})
+	expect(result.content[0]).toMatchObject({
+		text: expect.stringContaining('#cccc'),
+	})
+	expect(await h.source(next)).toBe(original)
+	expect(h.resume().remaining).toEqual(new Set([next]))
+	const fixed = await h.submit({
+		sceneId: next,
+		replaceScene: true,
+		directives: [bg, hide, close],
+	})
+	expect(fixed.isError, JSON.stringify(fixed.content)).not.toBeTruthy()
+	expect(h.resume().remaining.size).toBe(0)
+	expect((await h.plan()).aftermath).toMatchObject([
+		{ landing: { sceneId: next, images: [hall] } },
+	])
+})
+
+it('连续事件不经旧画面过渡，不能把原图当作结果；章末事件不得提前撤下', async () => {
+	const h = await fixture({
+		[sceneId]:
+			': 两人相对。 #aaaa\n: 一人倒下。 #bbbb\n: 一人还站着。 #cccc\n: 他停住。 #dddd',
+	})
+	const before = { ...departing, id: 'cg-before', characters: ['ada', 'ben'] }
+	const after = { ...departing, id: 'cg-after', characters: ['ben'] }
+	const shot = (id: string, end: boolean) =>
+		h.submit({
+			sceneId,
+			newAssets: [before, departing, after],
+			directives: [
+				bg,
+				{ ...open, asset: before.id, atLineId: 'aaaa' },
+				open,
+				{ ...open, asset: id, atLineId: 'cccc' },
+				...(end ? [] : [{ ...close, atLineId: 'dddd' }]),
+			],
+			aftermath: [
+				{ lineId: 'aaaa', mode: 'event', unchanged: true },
+				{ lineId: 'bbbb', mode: 'event', retired: [before.id] },
+				{ lineId: 'cccc', mode: 'end' },
+			],
+		})
+	expect((await shot(before.id, true)).content[0]).toMatchObject({
+		text: expect.stringContaining('cg-before'),
+	})
+	expect((await shot(after.id, false)).content[0]).toMatchObject({
+		text: expect.stringContaining('章末'),
+	})
+	const ok = await shot(after.id, true)
+	expect(ok.isError, JSON.stringify(ok.content)).not.toBeTruthy()
+	expect((await h.plan()).aftermath).toMatchObject([
+		{ landing: { images: [departing.id] } },
+		{ landing: { images: [after.id] } },
+		{ mode: 'end' },
+	])
+})
+
+it('关键姿势切回不能把已换过的持物还原；无交接的手排旧图仍可保留', async () => {
+	const h = await fixture({
+		[sceneId]: ': 他站着。 #aaaa\n: 他收起手套。 #bbbb\n: 他站着。 #cccc',
+	})
+	await h.project.write(
+		projectFiles.character({ level: 'work', volumeId, workId }, 'ada'),
+		{
+			formatVersion,
+			entries: [
+				{
+					id: 'ada',
+					name: '阿达',
+					aliases: [],
+					major: true,
+					status: 'confirmed',
+					costumes: [{ id: 'coat', description: '外套' }],
+				},
+			],
+		},
+	)
+	const put = 'ada/coat/put'
+	const empty = 'ada/coat/empty'
+	const shot = (asset: string) =>
+		h.submit({
+			sceneId,
+			directives: [
+				bg,
+				show,
+				{ op: 'face', atLineId: 'bbbb', asset: put },
+				{ op: 'face', atLineId: 'cccc', asset },
+			],
+			newAssets: [
+				{
+					id: put,
+					kind: 'expression',
+					name: '收起',
+					pose: true,
+					base: ada,
+					description: '收起手套',
+				},
+				{
+					id: empty,
+					kind: 'expression',
+					name: '空手',
+					base: ada,
+					description: '手中空无一物',
+				},
+			],
+			aftermath: [{ lineId: 'bbbb', mode: 'return', retired: [ada] }],
+		})
+	expect((await shot(ada)).content[0]).toMatchObject({
+		text: expect.stringContaining(ada),
+	})
+	const ok = await shot(empty)
+	expect(ok.isError, JSON.stringify(ok.content)).not.toBeTruthy()
+	expect((await h.plan()).aftermath).toMatchObject([
+		{ asset: put, landing: { images: [hall, empty] } },
+	])
+	const manual = await fixture({
+		[sceneId]:
+			'@bg hall/day\n@show ada/coat/neutral left\n: 仍旧站着。 #aaaa\n@cg cg-door\n: 看向门外。 #bbbb\n@cg none\n: 仍旧站着。 #cccc',
+	})
+	await manual.project.write(
+		projectFiles.assetRegistry({ level: 'work', volumeId, workId }),
+		await drawnRegistry(manual.project),
+	)
+	expect(
+		(await manual.submit({ sceneId, directives: [] })).isError,
+	).not.toBeTruthy()
+})
 
 it('前场补交改变继承的亮度，只重开失效场；热续交和中断恢复使用同一回执', async () => {
 	const third = 'fedcba98'
@@ -279,6 +690,7 @@ it('整章提交只退回缺项场，不重复写入已完成的一拍插画或�
 				},
 			],
 			decisions: [{ lineId: 'bbbb', mode: 'cg' }],
+			aftermath: [{ lineId: 'bbbb', mode: 'return', unchanged: true }],
 		},
 		{
 			sceneId: next,
@@ -374,6 +786,7 @@ it('遮住的立绘和错误的群像不能替代新来者，旁白入场和下�
 				},
 			],
 			decisions: [{ lineId: 'aaaa', mode: 'cg' }],
+			aftermath: [{ lineId: 'aaaa', mode: 'end' }],
 		})
 	const failed = await shot(['ada'])
 	expect(failed.isError).toBe(true)
@@ -423,6 +836,7 @@ it('明确画外时可以留在听者插画上，消歧建议不触发重交', a
 	const result = await h.submit({
 		sceneId,
 		directives: [{ op: 'cg', asset: 'cg-listener', atLineId: '' }],
+		aftermath: [{ lineId: 'aaaa', mode: 'end' }],
 		newAssets: [
 			{
 				kind: 'cg',

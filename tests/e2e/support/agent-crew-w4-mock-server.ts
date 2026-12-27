@@ -831,6 +831,9 @@ export async function startW4OfflineModelServer(
 													]
 												: []),
 										],
+										...(staging.requiredCG && {
+											aftermath: [{ lineId, mode: 'end' }],
+										}),
 										newAssets: [
 											...smileArt,
 											{
