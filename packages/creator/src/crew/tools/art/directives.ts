@@ -59,7 +59,20 @@ export function mergeSynonymousExpressions(input: {
 	const appliedMerges: Record<string, string> = {}
 	const errors: string[] = []
 	const existingIds = new Set(input.existingAssets.map((item) => item.id))
-	const declaredIds = new Set(input.newAssets.map((item) => item.id))
+	const declaredIds = new Set<string>()
+	const poses = new Set<string>()
+	for (const asset of input.existingAssets) {
+		if (asset.pose) poses.add(asset.id)
+	}
+	for (const asset of input.newAssets) {
+		if (
+			(existingIds.has(asset.id) || declaredIds.has(asset.id)) &&
+			poses.has(asset.id) !== !!asset.pose
+		)
+			errors.push(`「${asset.id}」已登记，姿势与普通表情不能共用一个编号。`)
+		if (asset.pose) poses.add(asset.id)
+		declaredIds.add(asset.id)
+	}
 
 	const isBibleExpression = (id: string): boolean => {
 		const parts = id.split('/')
@@ -74,6 +87,10 @@ export function mergeSynonymousExpressions(input: {
 	}
 
 	for (const [from, to] of Object.entries(input.explicitMerges ?? {})) {
+		if (poses.has(from) || poses.has(to)) {
+			errors.push('姿势不参与同义表情合并，请直接使用要演的姿势编号。')
+			continue
+		}
 		if (from.split('/').length === 3) {
 			if (
 				to.split('/').length !== 3 ||
@@ -107,6 +124,9 @@ export function mergeSynonymousExpressions(input: {
 		}
 		const wanted = normalizeDescription(item.description)
 		const match = pool.find((candidate) => {
+			if (!!candidate.pose !== !!item.pose) return false
+			if (item.pose && candidate.base !== item.base) return false
+			if (item.localEdit || candidate.localEdit) return false
 			if (candidate.id === item.id) {
 				return false
 			}
@@ -140,12 +160,9 @@ export function mergeSynonymousExpressions(input: {
 			continue
 		}
 
-		keptNewAssets.push(item)
-		pool.push({
-			id: item.id,
-			kind: item.kind,
-			description: item.description,
-		})
+		const planned = item.pose ? { ...item } : item
+		keptNewAssets.push(planned)
+		pool.push({ ...planned, localEdit: !!planned.localEdit })
 	}
 
 	const resolveMergeTarget = (id: string): string => {
@@ -167,6 +184,56 @@ export function mergeSynonymousExpressions(input: {
 			? directive
 			: { ...directive, asset: merged }
 	})
+
+	for (const item of keptNewAssets) {
+		if (!item.pose) {
+			if (item.kind === 'expression' && item.base && poses.has(item.base))
+				errors.push('普通表情不能以动作姿势为底图，请选择原站姿。')
+			continue
+		}
+		const [person, , face] = item.id.split('/')
+		const family = assetPrefixOf(item.id)
+		const base = resolveMergeTarget(item.base ?? `${family}/neutral`)
+		const source = pool.find((asset) => asset.id === base)
+		if (
+			item.kind !== 'expression' ||
+			face === 'neutral' ||
+			!input.bibleCharacters?.some((c) => c.id === person && c.major)
+		)
+			errors.push('只有主要角色能新增姿势，请用 expression 并保留原站姿。')
+		else if (
+			!pool.some(
+				(asset) =>
+					asset.kind === 'character' &&
+					!asset.unavailable &&
+					(asset.id === family || asset.id === `${family}/neutral`) &&
+					// 另一章的待绘站姿只有作为本次底图或直接上场才会进入绘制队列。
+					(!asset.pendingElsewhere ||
+						asset.id === base ||
+						rewrittenDirectives.some((d) => d.asset === asset.id)),
+			)
+		)
+			errors.push(`请先为「${family}」准备可用的常态立绘，再登记动作。`)
+		else if (
+			!source ||
+			source.unavailable ||
+			source.pose ||
+			(source.kind !== 'character' && source.kind !== 'expression') ||
+			(base !== family && assetPrefixOf(base) !== family)
+		)
+			errors.push(`「${item.id}」须以同一造型已登记的站姿或表情为底图。`)
+		else if (
+			pool.filter((a) => a.pose && a.id.startsWith(`${person}/`)).length > 2
+		)
+			errors.push('每位主要角色除原站姿外最多再有两种姿势，请复用已有素材。')
+		else if (
+			!rewrittenDirectives.some(
+				(d) => d.asset === item.id && (d.op === 'face' || d.op === 'show'),
+			)
+		)
+			errors.push(`请在本场实际使用「${item.id}」，不需要的姿势不登记。`)
+		else item.base = base
+	}
 
 	return {
 		directives: rewrittenDirectives,
@@ -209,7 +276,7 @@ export function validatePaintAssetId(
 	}
 	return validatePlannedAssetId(id, kind)
 }
-// 重排只清这六种调度；保留原有运镜、移动和停顿，不能假定它们来自自动编排。
+// 重排只清导演调度；保留原有运镜、移动和停顿，不能假定它们来自自动编排。
 const REPLACEABLE: Record<string, true> = {
 	bg: true,
 	show: true,
@@ -217,6 +284,7 @@ const REPLACEABLE: Record<string, true> = {
 	face: true,
 	costume: true,
 	cg: true,
+	shadow: true,
 }
 
 export function applyDirectivesToScene(
@@ -238,18 +306,22 @@ export function applyDirectivesToScene(
 	for (const directive of directives) {
 		const lineId = directive.atLineId.trim().replace(/^#/, '').toLowerCase()
 		const found = lineId === '' ? start : anchored.get(lineId)
+		if (directive.op === 'shadow' && found === undefined)
+			throw new Error(`遮光指令的句子 #${lineId} 不在本场，不能推测揭示时机。`)
 		if (found === undefined) misplaced += 1
 		const at = found ?? previous
 		previous = at
-		const args: Record<string, string | number> =
-			directive.op === 'hide'
-				? { target: directive.target ?? directive.asset ?? '' }
-				: directive.op === 'show'
-					? {
-							asset: directive.asset ?? '',
-							slot: directive.slot ?? 'center',
-						}
-					: { asset: directive.asset ?? '' }
+		let args: StageAction['args']
+		if (directive.op === 'shadow') {
+			const { target, mode } = directive
+			if (!target || !mode || !actionSpec('shadow').required[0].read(target))
+				throw new Error('遮光目标必须是单个角色编号。')
+			args = { target, mode }
+		} else if (directive.op === 'hide') {
+			args = { target: directive.target ?? directive.asset ?? '' }
+		} else if (directive.op === 'show') {
+			args = { asset: directive.asset ?? '', slot: directive.slot ?? 'center' }
+		} else args = { asset: directive.asset ?? '' }
 		if (
 			directive.op === 'hide' &&
 			actionSpec('hide').required[0].read(String(args.target)) === undefined

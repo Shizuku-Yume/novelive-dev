@@ -7,6 +7,7 @@ import {
 	decimalPattern,
 	namePattern,
 	numeric,
+	readNarrationForm,
 	type Value,
 } from './grammar'
 import type { Diagnostic, Inline, Scene, ScriptLine, TextLine } from './schema'
@@ -314,12 +315,22 @@ function parseLine(
 			'文字为空。',
 			'填入文字，或用 @wait 插入无文字停顿。',
 		)
+	const form = fields.kind === 'narration' && readNarrationForm(text)
+	const content = form
+		? inline(form.body, shift(textAt, text.indexOf('}') + 1), marks, report)
+		: inline(text, textAt, marks, report)
+	if (form) {
+		if (!content.some((part) => part.type === 'text' && part.text.trim()))
+			report('E_LINE', textAt, '文字为空。', '在整句标记内填入文字。')
+		content.unshift({ type: 'open', name: 'form', argument: form.form })
+		content.push({ type: 'close', name: 'form' })
+	}
 	return {
 		type: 'text',
 		...at,
 		...fields,
 		...(part.id ? { id: part.id } : {}),
-		content: inline(text, textAt, marks, report),
+		content,
 		click: caption ? tail : !tail,
 	}
 }

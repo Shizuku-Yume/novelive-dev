@@ -118,7 +118,8 @@ export interface PlaybackParams {
 	/** 静态查看起句：直接显示最终画面，不自动推进或响应翻页。 */
 	inspect?: boolean
 	onSnapshot?(snapshot: StageSnapshot): void
-	endText?: string
+	/** null keeps the final page on stage beneath the host's ending controls. */
+	endText?: string | null
 	progress?: PlaybackProgress
 	initialActions?: readonly CompiledAction[]
 	/**
@@ -254,6 +255,7 @@ export async function mountPlayerStage(
 			params.speakerNames ?? {},
 		)
 		const sourceBeats = params.scenes.flatMap((scene) => scene.beats)
+		const lastText = beats.findLastIndex((beat) => beat.cue.kind === 'text')
 		const start = params.restore?.position ?? params.start
 		let startIndex = start
 			? beats.findIndex(
@@ -338,12 +340,28 @@ export async function mountPlayerStage(
 				)
 			}
 		}
+		function parkPage(hidden: boolean) {
+			// 字符本身用 visibility 逐字显现；整个文本层淡出时仍需保留分页尺寸。
+			overlay.style.opacity = hidden ? '0' : ''
+			overlay.inert = hidden
+		}
 		function renderText(
 			text: StageState['text'],
 			auto = beats[index]?.advance.kind !== 'click',
 			skip = false,
 		) {
 			if (signal.aborted) return
+			// 尾声的等待和动作照常清屏；保留排好版的末页，结束时无需重打字。
+			if (
+				!text &&
+				index > lastText &&
+				displayedText &&
+				params.endText === null
+			) {
+				parkPage(true)
+				return
+			}
+			if (overlay.inert) parkPage(false)
 			textRenderer?.dispose()
 			textRenderer = undefined
 			displayedText = text
@@ -359,6 +377,9 @@ export async function mountPlayerStage(
 				box.className =
 					text.kind === 'caption' ? 'nl-player-caption' : 'nl-player-textbox'
 				box.dataset.kind = text.kind
+				const first = text.content[0]
+				if (first?.type === 'open' && first.name === 'form' && first.argument)
+					box.dataset.form = first.argument
 				if (text.kind === 'dialogue' || text.kind === 'inner') {
 					const name = document.createElement('div')
 					name.className = 'nl-player-name'
@@ -390,7 +411,7 @@ export async function mountPlayerStage(
 					millisecondsPerCharacter: textSpeed,
 					auto,
 					continueImmediately: auto && text.kind !== 'caption',
-					minimumLines: text.kind === 'caption' ? 1 : 3,
+					minimumLines: text.kind === 'caption' || box.dataset.form ? 1 : 3,
 					skip,
 					get autoSpeedMultiplier() {
 						return (
@@ -428,9 +449,11 @@ export async function mountPlayerStage(
 			try {
 				const beat = beats[++index]
 				if (!beat) {
-					renderText(null)
-					if (!signal.aborted) {
-						overlay.textContent = params.endText ?? '本章结束'
+					const endText = params.endText
+					if (endText === null) parkPage(false)
+					else {
+						renderText(null)
+						overlay.textContent = endText ?? '本章结束'
 					}
 					params.onBeat?.(undefined)
 					return
@@ -501,6 +524,8 @@ export async function mountPlayerStage(
 		const settingsChanged = () => {
 			renderer.characterLighting = host.dataset.characterLighting !== 'false'
 			if (
+				!overlay.inert &&
+				index < beats.length &&
 				displayedText &&
 				textSpeed !==
 					setting(

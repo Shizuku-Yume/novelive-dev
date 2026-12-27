@@ -9,6 +9,7 @@ import {
 	type AssetPoolRunOptions,
 	ConcurrentAssetPool,
 } from '../../../packages/creator/src/crew'
+import { createArtTools } from '../../../packages/creator/src/crew/tools/art'
 import { createArtPaintTool } from '../../../packages/creator/src/crew/tools/art/paint'
 import { createAbortedRuntimeError } from '../../../packages/creator/src/crew/workflow/recovery'
 import {
@@ -31,7 +32,11 @@ import {
 	paint,
 	pending,
 	plan,
+	ref,
+	requireFormalWrite,
 	scene,
+	sceneId,
+	upload,
 	volumeId,
 	workId,
 } from '../../fixtures/v8-k6'
@@ -40,6 +45,382 @@ import {
 	offlineOutfitTurn,
 } from '../../fixtures/v8-w2/outfits'
 import { draft, recorded, writerReply } from '../../fixtures/writer-runtime'
+
+it('局部变体只送指定区域，候选和采用后都保留框外原像素，可按原编号切回', () =>
+	replayScenario(async (h, project, _, mode) => {
+		const base = 'hall/day'
+		const assetId = 'hall/open'
+		const change = '把小窗推开一半'
+		const pixels = Buffer.alloc(160 * 90 * 3)
+		for (let i = 0; i < pixels.length; i++)
+			pixels[i] = (i * 37 + (i >> 8)) % 256
+		const data = await sharp(pixels, {
+			raw: { width: 160, height: 90, channels: 3 },
+		})
+			.png()
+			.toBuffer()
+		const write = await h
+			.call('bibleAssets.replaceUpload', {
+				workId,
+				assetId: base,
+				anchorId: 'hall',
+				kind: 'location',
+				targetRevision: 0,
+				dataBase64: data.toString('base64'),
+			})
+			.then(requireFormalWrite)
+		const original = await project.readFile(write.asset.filePath)
+		const source = await sharp(original).raw().toBuffer()
+		await scene(
+			project,
+			'@bg hall/day\n: 风起了。 #a001\n: 窗子开了。 #a002\n: 窗子关了。 #a003',
+		)
+		const anchor = {
+			workId,
+			anchorKind: 'chapter' as const,
+			anchorId: chapterId,
+		}
+		const { session: director } = await h.call('session.open', {
+			...anchor,
+			role: 'director',
+		})
+		const tools = createArtTools({
+			project,
+			workId,
+			volumeId,
+			role: 'director',
+			sessionId: director.sessionId,
+		})
+		const look = tools.find((t) => t.name === 'assets_read')
+		const direct = tools.find((t) => t.name === 'art_direct')
+		assert(look && direct)
+		look.onModelInput?.(true, [])
+		const viewed = await look.execute('look', { action: 'look', ids: [base] })
+		const label = viewed.content[0]
+		assert(label.type === 'text')
+		const contentId = label.text.match(/contentId=([a-f0-9]{64})/)?.[1]
+		assert(contentId && contentId === write.currentContent?.contentId)
+		const plan = (x: number, id = assetId, revision = contentId) =>
+			direct.execute('direct', {
+				chapterId,
+				summary: '窗户的开合',
+				scenes: [
+					{
+						sceneId,
+						directives: [
+							{ op: 'bg', asset: id, atLineId: 'a002' },
+							{ op: 'bg', asset: base, atLineId: 'a003' },
+						],
+						newAssets: [
+							{
+								kind: 'variant',
+								id,
+								base,
+								name: '开窗',
+								description: '庭院',
+								localEdit: {
+									contentId: revision,
+									x,
+									y: 200,
+									width: 250,
+									height: 400,
+									change,
+								},
+							},
+						],
+					},
+				],
+			})
+		expect((await plan(250)).isError).toBe(true)
+		look.onModelInput?.(true, [{ toolCallId: 'look', content: [label] }])
+		expect((await plan(250)).isError).toBe(true)
+		look.onModelInput?.(true, [{ toolCallId: 'look', content: viewed.content }])
+		expect((await plan(250, assetId, 'stale')).isError).toBe(true)
+		expect((await plan(900)).isError).toBe(true)
+		expect((await plan(250, 'other/open')).isError).toBe(true)
+		expect(project.store.getAsset(workId, assetId)).toBeFalsy()
+		const planned = await plan(250)
+		expect(planned.isError, JSON.stringify(planned.content)).not.toBe(true)
+		const script = (
+			await project.readFile(projectFiles.scene(ref, sceneId))
+		).toString()
+		expect(script).toContain(
+			'@bg hall/open\n: 窗子开了。 #a002\n@bg hall/day\n: 窗子关了。 #a003',
+		)
+		const { session } = await h.call('session.open', {
+			...anchor,
+			role: 'painter',
+		})
+		const { imageEngine, requests } = artTransport(
+			project,
+			mode,
+			() => 'draw',
+			async (_, refs) => {
+				expect(refs).toHaveLength(1)
+				const expected = await sharp(original)
+					.extract({ left: 40, top: 18, width: 40, height: 36 })
+					.raw()
+					.toBuffer()
+				expect(await sharp(refs[0].bytes).raw().toBuffer()).toEqual(expected)
+			},
+		)
+		const paint = createArtPaintTool({
+			project,
+			workId,
+			volumeId,
+			role: 'painter',
+			sessionId: session.sessionId,
+			imageEngine,
+		})
+		const args = {
+			assetId,
+			kind: 'variant' as const,
+			subject: '窗户',
+			pose: '向外打开',
+			mood: '清晨',
+		}
+		const painted = await paint.execute('paint', args)
+		expect(requests).toEqual([expect.stringContaining(change)])
+		expect(painted.details, JSON.stringify(painted.content)).toMatchObject({
+			checkPassed: true,
+			width: 160,
+			height: 90,
+		})
+		const [candidate] = listAssetCandidates(project, workId, assetId)
+		expect(candidate.state).toBe('pending')
+		expect(candidate.baseRef?.contentId).toBe(write.currentContent?.contentId)
+		const composed = await project.readFile(candidate.filePath)
+		const expected = Buffer.from(source)
+		for (let row = 18; row < 54; row++)
+			expected.fill(
+				Buffer.from([89, 141, 183]),
+				(row * 160 + 40) * 3,
+				(row * 160 + 80) * 3,
+			)
+		expect((await sharp(composed).raw().toBuffer()).equals(expected)).toBe(true)
+		const adopted = await h
+			.call('bibleAssets.adoptCandidate', {
+				workId,
+				assetId,
+				candidateId: candidate.candidateId,
+				targetRevision: candidate.targetRevision,
+			})
+			.then(requireFormalWrite)
+		expect(
+			(await project.readFile(adopted.asset.filePath)).equals(composed),
+		).toBe(true)
+		expect(
+			(await project.readFile(write.asset.filePath)).equals(original),
+		).toBe(true)
+		await h.call('bibleAssets.replaceUpload', {
+			workId,
+			assetId: base,
+			anchorId: 'hall',
+			kind: 'location',
+			targetRevision: write.asset.revision,
+			dataBase64: (await sharp(data).negate().png().toBuffer()).toString(
+				'base64',
+			),
+		})
+		expect((await plan(250, 'hall/again')).isError).toBe(true)
+		expect((await paint.execute('changed', args)).isError).toBe(true)
+		expect(requests).toHaveLength(1)
+	}))
+
+it.each(['edit', 'download', 'retry'] as const)(
+	'局部变体：固定画布保留偏心标记，换底图后只取回已付结果（%s）',
+	(scenario) =>
+		replayScenario(async (h, project, _, mode) => {
+			const baseAssetId = 'gate/day',
+				assetId = 'gate/open'
+			const base = await upload(h, baseAssetId, 'blue', 0, 'location')
+			assert(base.currentContent)
+			const { contentId } = base.currentContent
+			project.store.upsertAsset({
+				workId,
+				assetId,
+				baseAssetId,
+				kind: 'variant',
+				scopeLevel: 'work',
+				scopeId: workId,
+				status: 'pending',
+				filePath: 'assets/gate/open.webp',
+				metadata: {
+					locationId: 'gate',
+					localEdit: {
+						contentId,
+						x: 0,
+						y: 0,
+						width: 225,
+						height: 400,
+						change: '给门的左边贴一张红纸',
+					},
+				},
+			})
+			const { session } = await h.call('session.open', {
+				workId,
+				role: 'painter',
+				anchorKind: 'chapter',
+				anchorId: chapterId,
+			})
+			const context = {
+				project,
+				workId,
+				volumeId,
+				role: 'painter' as const,
+				sessionId: session.sessionId,
+			}
+			const config = createConfigStore(project.root, createTestCipher(), true)
+			await config.update({
+				models: {
+					image: {
+						baseUrl: 'https://relay.invalid/v1',
+						apiKey: 'offline',
+						model: 'seedream-4.5',
+					},
+				},
+			})
+			const methods: string[] = []
+			const draw = async (reopened = false) => {
+				const factory = createCrewToolContextFactory({
+					config,
+					strictReplayOptions: () => ({
+						mode,
+						directory: join(
+							project.root,
+							'..',
+							'..',
+							reopened ? 'resume' : 'images',
+						),
+						onReplay: async (req, res) => {
+							methods.push(req.method)
+							res.headers.set('x-request-id', 'req_local')
+						},
+						fetch: async (input, init) => {
+							const request = new Request(input, init)
+							methods.push(request.method)
+							if (request.method === 'POST') {
+								const headers = { 'x-request-id': 'req_local' }
+								if (scenario === 'retry')
+									return Response.json({ data: [] }, { headers })
+								if (scenario === 'download')
+									return Response.json(
+										{ data: [{ url: 'https://relay.invalid/paid.png' }] },
+										{ headers },
+									)
+								const body = (await request.json()) as {
+									image: string[]
+									size: string
+								}
+								const bytes = Buffer.from(body.image[0].split(',')[1], 'base64')
+								const { width, height } = await sharp(bytes).metadata()
+								expect(`${width}x${height}`).toBe(body.size)
+								const pad = Math.floor((width - height) / 2)
+								const row = await sharp(bytes)
+									.extract({ left: 0, top: 0, width, height: 1 })
+									.removeAlpha()
+									.raw()
+									.toBuffer()
+								expect(row[0]).toBe(128)
+								expect(row[pad * 3 + 2]).toBeGreaterThan(240)
+								const edited = await sharp(bytes)
+									.composite([
+										{
+											left: pad + Math.round(height / 36),
+											top: Math.round(height / 3),
+											input: {
+												create: {
+													width: Math.round(height / 9),
+													height: Math.round(height / 6),
+													channels: 3,
+													background: 'red',
+												},
+											},
+										},
+									])
+									.png()
+									.toBuffer()
+								return Response.json(
+									{ data: [{ b64_json: edited.toString('base64') }] },
+									{ headers },
+								)
+							}
+							if (!reopened) return new Response(null, { status: 404 })
+							const data = await sharp({
+								create: {
+									width: 64,
+									height: 36,
+									channels: 3,
+									background: 'red',
+								},
+							})
+								.png()
+								.toBuffer()
+							return new Response(new Uint8Array(data), {
+								headers: { 'content-type': 'image/png' },
+							})
+						},
+					}),
+				})
+				const { imageEngine } = await factory(context)
+				return createArtPaintTool({
+					...context,
+					imageEngine,
+					manualImagePool: new ConcurrentAssetPool(1),
+				}).execute('manual', {
+					assetId,
+					kind: 'variant',
+					subject: '门',
+					pose: '半开',
+					mood: '清晨',
+				})
+			}
+			const initial = await draw()
+			if (scenario !== 'edit') {
+				expect(initial.details, JSON.stringify(initial.content)).toMatchObject(
+					scenario === 'retry'
+						? { requestUncertain: true }
+						: { localDeliveryPending: true },
+				)
+				const restarted = await h.restart()
+				if (scenario === 'retry') {
+					const [point] = restarted.entries[0].resumeRefs
+					assert(point.requestKey && point.manualImage)
+					await h.call('crew.request.retry', {
+						workId,
+						executionId: point.executionId,
+						requestKey: point.requestKey,
+					})
+				}
+				await upload(h, baseAssetId, 'green', base.asset.revision, 'location')
+				const resumed = await draw(true)
+				if (scenario === 'retry') {
+					expect(resumed.details?.errorMessage).toContain('基准背景已更换')
+					expect(methods).toEqual(['POST'])
+					return
+				}
+				expect(methods).toEqual(['POST', 'GET', 'GET'])
+				expect(
+					resumed.details?.checkPassed,
+					JSON.stringify(resumed.content),
+				).toBe(true)
+			} else
+				expect(
+					initial.details?.checkPassed,
+					JSON.stringify(initial.content),
+				).toBe(true)
+			const [candidate] = listAssetCandidates(project, workId, assetId)
+			expect(candidate.baseRef?.contentId).toBe(contentId)
+			const rgb = await sharp(await project.readFile(candidate.filePath))
+				.removeAlpha()
+				.raw()
+				.toBuffer()
+			expect(rgb[(15 * 160 + 3) * 3]).toBeGreaterThan(230)
+			if (scenario === 'edit')
+				expect(rgb[(15 * 160 + 9) * 3 + 2]).toBeGreaterThan(230)
+			expect(rgb[(15 * 160 + 36) * 3 + 2]).toBeGreaterThan(230)
+		}),
+)
 
 it('同一回执的 URL、内嵌图分别成候选，坏图不补发、不重复记账', async () => {
 	await replayScenario(async (h, project, _, mode) => {
@@ -266,6 +647,11 @@ it('F22：同一人物的两套首章造型并发，分开持久化候选，等�
 			})
 			const person = firstChapterCast(true).find((c) => c.id === 'xiaoman')
 			assert(person)
+			person.costumes?.push({
+				id: 'wrap',
+				description: '裹着棉被。',
+				eventOnly: true,
+			})
 			await p.write(
 				projectFiles.character({ level: 'work', volumeId, workId }, person.id),
 				{ formatVersion, entries: [person] },

@@ -162,6 +162,8 @@ export function expand(
 						...attrs,
 					}),
 				)
+				if (stage.sprites[sprite.slot]?.shadow)
+					restore.push(action('shadow', { target, mode: 'on' }))
 				if (sprite.position && sprite.position !== sprite.slot)
 					restore.push(
 						action('move', {
@@ -266,6 +268,9 @@ function checkRetime(
 				: !spriteAt(now, id)
 		)
 			invalid('移动指令后原来的人物已不在该位置。')
+	} else if (name === 'shadow') {
+		if (!spriteAt(now, String(args.target)))
+			invalid('移动遮光指令后人物已离场。')
 	} else if (name === 'show') {
 		const who = String(args.asset).split('/')[0]
 		const occupant = character(now, String(args.slot))

@@ -15,7 +15,7 @@ import {
 import { AdjustmentFilter, GlitchFilter } from 'pixi-filters'
 import type { SpriteState, StageState } from '../contract/stage'
 import type { AssetWindow } from './assets'
-import { portraitTint } from './lighting'
+import { portraitShadow, portraitTint } from './lighting'
 import { dissolvePortrait } from './motion'
 import { SpeakerPresence } from './speaker'
 import { captureThumbnail } from './thumbnail'
@@ -72,6 +72,7 @@ export class PixiStage {
 	private canvasFilter = 'none'
 	private portraits = new Map<string, Container>()
 	private readonly speaker = new SpeakerPresence()
+	private readonly shaded = new Map<Sprite, Texture>()
 	private lighting = true
 	private background?: Sprite
 	private outgoingPictures?: Container
@@ -80,9 +81,20 @@ export class PixiStage {
 	set characterLighting(enabled: boolean) {
 		if (enabled === this.lighting) return
 		this.lighting = enabled
+		for (const [sprite, original] of this.shaded)
+			sprite.texture = enabled ? portraitShadow(original) : original
 		if (!enabled && this.outgoingPictures)
 			this.tintPortraits(this.outgoingPictures, 0xffffff)
 		this.lightPortraits(true)
+	}
+
+	// 换表情和转场时新旧立绘会同时在画面上，切换设置时两张都要更新。
+	private shade(sprite: Sprite) {
+		const original = sprite.texture
+		if (original === Texture.EMPTY) return
+		this.shaded.set(sprite, original)
+		sprite.once('destroyed', () => this.shaded.delete(sprite))
+		if (this.lighting) sprite.texture = portraitShadow(original)
 	}
 
 	private tintPortraits(pictures: Container, tint: number) {
@@ -242,9 +254,11 @@ export class PixiStage {
 			const portrait = new Container()
 			pictures.addChild(portrait)
 			portrait.position.set(item.transform.x, item.transform.y)
-			this.portraits.set(item.assetId.split('/')[0], portrait)
+			const character = item.assetId.split('/')[0]
+			this.portraits.set(character, portrait)
 			const sprite = image(assets.get(item.assetId), portrait, true)
 			stand(sprite, item, assets)
+			if (item.shadow) this.shade(sprite)
 			const prior = previous?.sprites[slot as keyof typeof slotX]
 			const portraitChange = actions.find(
 				(action) =>
@@ -256,6 +270,7 @@ export class PixiStage {
 				prior &&
 				prior.assetId !== item.assetId &&
 				duration > 0 &&
+				prior.assetId.split('/')[0] === character &&
 				!instant &&
 				sprite.texture !== Texture.EMPTY &&
 				!state.cg &&
@@ -266,6 +281,7 @@ export class PixiStage {
 				if (texture !== Texture.EMPTY) {
 					const outgoing = image(texture, portrait, true)
 					stand(outgoing, prior, assets)
+					if (item.shadow) this.shade(outgoing)
 					this.animate(
 						duration,
 						dissolvePortrait(

@@ -189,7 +189,11 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 		for (const i of rows) {
 			if (i === rows[rows.length - 1]) break
 			const face = reactionAsset(timeline[i], timeline[i + 1])
-			if (face) {
+			// 姿势也用 face 上台，不能建议把有剧情时点的手势提前到旁白。
+			if (
+				face &&
+				project?.store.getAsset(input.workId, face)?.metadata.pose !== true
+			) {
 				groups.push({ kind: 'reaction', subject: face, lines: [i, i + 1] })
 				hit.add(i)
 			} else if (

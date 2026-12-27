@@ -117,6 +117,7 @@ export async function executeImage(
 		): Promise<AssetPoolTaskResult | undefined> => {
 			if (
 				task.requestedAttemptId ||
+				task.metadata?.pose === true ||
 				choosingOutfit() ||
 				(task.failurePolicy ?? 'use_placeholder') !== 'use_placeholder'
 			)

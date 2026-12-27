@@ -1,5 +1,10 @@
 import type { CommandOutput, DraftContent } from '@novelive/creator/contract'
-import { compileEditorScript, editScriptLine } from '@novelive/format/script'
+import {
+	compileEditorScript,
+	editScriptLine,
+	type NarrationForm,
+	readNarrationForm,
+} from '@novelive/format/script'
 import { call, type Position } from '../source'
 
 export type Editor = CommandOutput<'editor.open'>
@@ -10,11 +15,23 @@ export type Line = {
 	speaker: string
 	alias: string
 	inner: boolean
+	form?: NarrationForm
 	kind: 'say' | 'wait' | 'caption'
 	body: string
 	continuation: boolean
 	original?: string
 }
+export function formLabel(form: NarrationForm, t: (key: string) => string) {
+	switch (form) {
+		case 'letter':
+			return t('书信')
+		case 'signature':
+			return t('署名')
+		case 'announcement':
+			return t('报幕')
+	}
+}
+
 export type Scene = {
 	sceneId: string
 	sourceIds: string[]
@@ -49,6 +66,9 @@ export function readLine(raw: string, actions: string[], id: string): Line {
 			: 'say'
 	const body = text.replace(/^(?:@(?:wait|caption)\b|[^:]*:)\s*/, '')
 	const marker = kind === 'caption' ? /\s+wait$/ : /\s+cont$/
+	const content = body.replace(marker, '')
+	const form =
+		!speaker && kind === 'say' ? readNarrationForm(content) : undefined
 	return {
 		id,
 		actions,
@@ -56,7 +76,7 @@ export function readLine(raw: string, actions: string[], id: string): Line {
 		alias,
 		inner: !!(before ?? after),
 		kind,
-		body: body.replace(marker, ''),
+		...(form ?? { body: content }),
 		continuation: marker.test(body),
 		original: raw,
 	}
@@ -113,13 +133,16 @@ export function inserted(lines: Line[], speaker: string, body = ''): Line {
 	}
 }
 export function amend(line: Line, patch: Partial<Line>): Line {
-	return { ...line, original: undefined, ...patch }
+	const next = { ...line, original: undefined, ...patch }
+	if (next.speaker) delete next.form
+	return next
 }
 export const changeSpeaker = (line: Line, speaker: string) =>
 	amend(line, { speaker, alias: '', kind: 'say', inner: false })
 export function lineText(line: Line) {
 	if (line.original !== undefined) return line.original
-	const { speaker, inner, alias, kind, body, continuation, id } = line
+	const { speaker, inner, alias, kind, form, continuation, id } = line
+	const body = form ? `{form ${form}}${line.body}{/form}` : line.body
 	const head =
 		kind !== 'say'
 			? '@' + kind
@@ -367,6 +390,7 @@ export type CueLabels = {
 	bg: string
 	action: string
 	hide: string
+	shadow: (mode: string) => string
 	wait: (sec: string) => string
 	picture: (n: number) => string
 	expression: (n: number) => string
@@ -424,9 +448,10 @@ export function formatCue(
 		const slot = parts[2] ? labels.slots[parts[2]] : undefined
 		return [speaker, slot, expr].filter(Boolean).join(' · ')
 	}
-	if (head === '@hide' && parts[1]) {
+	if ((head === '@hide' || head === '@shadow') && parts[1]) {
 		const speaker = editor.speakerNames[parts[1]]
-		return speaker ? `${labels.hide} · ${speaker}` : labels.hide
+		const label = head === '@shadow' ? labels.shadow(parts[2]) : labels.hide
+		return speaker ? `${label} · ${speaker}` : label
 	}
 	if (head === '@wait' && parts[1]) return labels.wait(parts[1])
 	return labels.action

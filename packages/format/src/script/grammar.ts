@@ -33,6 +33,16 @@ export const builtInMarks = [
 	'hl',
 ] as const
 
+export type NarrationForm = 'letter' | 'signature' | 'announcement'
+
+// Only a whole-line wrapper has layout semantics. A registered {form} without
+// an argument remains an ordinary custom mark.
+export function readNarrationForm(text: string) {
+	const match =
+		/^\{form\s+(letter|signature|announcement)\}(.*)\{\/form\}$/.exec(text)
+	if (match) return { form: match[1] as NarrationForm, body: match[2] }
+}
+
 export type Value = string | number
 type Read = (token: string) => Value | undefined
 type Parameter = { name: string; read: Read; default?: Value }
@@ -100,6 +110,7 @@ export const actions = {
 		optional: [easing('ease-in-out'), duration(0.3)],
 	},
 	face: { required: [arg('asset', asset)], optional: [duration(0.2)] },
+	shadow: { required: [arg('target', id), arg('mode', choice(['on', 'off']))] },
 	costume: {
 		required: [arg('asset', typedAsset(2))],
 		optional: [duration(0.2)],

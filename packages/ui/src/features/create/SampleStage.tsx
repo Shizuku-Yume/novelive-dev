@@ -37,6 +37,7 @@ export function SampleStage({
 	const [ended, setEnded] = useState(false)
 	const [ready, setReady] = useState(false)
 	const [issue, fail] = useState('')
+	const [settingsIssue, setSettingsIssue] = useState('')
 	const [round, replay] = useState(0)
 	const [settings, setSettings] = useState(defaultPlayerSettings)
 	const [settingsReady, setSettingsReady] = useState(false)
@@ -58,7 +59,7 @@ export function SampleStage({
 			(error) => {
 				if (!live) return
 				setSettingsReady(true)
-				fail(formatErrorText(humanizeError(error)))
+				setSettingsIssue(formatErrorText(humanizeError(error)))
 			},
 		)
 		return () => {
@@ -117,7 +118,7 @@ export function SampleStage({
 	// biome-ignore lint/correctness/useExhaustiveDependencies: round restarts the same checked script.
 	useEffect(() => {
 		const surface = host.current
-		if (!stage || !surface) return
+		if (!stage || !surface || !settingsReady) return
 		const controller = new AbortController()
 		const { signal } = controller
 		const { script, speakers, speakerNames, customMarks } = playback
@@ -183,7 +184,7 @@ export function SampleStage({
 			controller.abort()
 			setControls(undefined)
 		}
-	}, [stage, playback, registry, chapter, round, t])
+	}, [stage, settingsReady, playback, registry, chapter, round, t])
 
 	useEffect(() => {
 		if (!controls) return
@@ -228,7 +229,7 @@ export function SampleStage({
 				<StageSurface
 					ref={host}
 					data-contained=""
-					data-character-lighting={settingsReady && settings.characterLighting}
+					data-character-lighting={settings.characterLighting}
 				/>
 				{ready && !ended && <NextGlyph host={host} />}
 				{ended && (
@@ -237,14 +238,14 @@ export function SampleStage({
 					</div>
 				)}
 			</div>
-			{issue && <p role="alert">{issue}</p>}
+			{(issue || settingsIssue) && <p role="alert">{issue || settingsIssue}</p>}
 			<div className={s.lineup}>
 				<div className={s.transport}>
 					<Button
 						size="sm"
 						variant="ghost"
 						icon={RotateCcw}
-						disabled={!stage}
+						disabled={!stage || !settingsReady}
 						onClick={() => replay((n) => n + 1)}
 					>
 						{t('重新播放')}

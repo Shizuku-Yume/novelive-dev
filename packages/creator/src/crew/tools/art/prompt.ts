@@ -153,6 +153,20 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 			.join(' ')
 	}
 
+	if (input.poseVariant) {
+		return [
+			`Edit Image ${firstReference} in place. Change only the requested gesture and gaze: ${content}`,
+			input.portraitNote,
+			stripNegativePhrasing(input.slots.expressionCue ?? ''),
+			feedback,
+			'Keep the exact transparent canvas, head position, scale, framing, identity, clothing, light and drawing style. Preserve the original expression unless specified. Replace the moving limbs and their held objects, leaving no duplicate hands or props at the old position. Keep the rest pixel-aligned.',
+			ART_SPRITE_MARGINS,
+			...keep,
+		]
+			.filter(Boolean)
+			.join(' ')
+	}
+
 	if (input.kind === 'expression') {
 		const cue =
 			stripNegativePhrasing(input.slots.expressionCue ?? '') ||
@@ -180,10 +194,13 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 			? `Image ${styleIndices[0]}`
 			: `Images ${styleIndices[0]}–${styleIndices.at(-1)}`
 	const identity = input.references.some(({ role }) => role === 'identity')
+	const sceneLooks = input.kind === 'cg' && input.worn?.length
 	const subjectRule = identity
 		? input.kind === 'character'
 			? 'Use the character description and identity reference for the subject, never the style reference. Compose a pose from the brief, not the style reference’s pose or silhouette.'
-			: 'Every named character keeps the face, hairstyle, colors and outfit of their own design reference; never take them from the people in the style references.'
+			: sceneLooks
+				? 'Never take character designs or outfits from the people in the style references.'
+				: 'Every named character keeps the face, hairstyle, colors and outfit of their own design reference; never take them from the people in the style references.'
 		: `Do not copy the people in ${styleIndices.length === 1 ? 'it' : 'them'}: face, hairstyle, hair and eye color, outfit and accessories come only from the description below.`
 	const declaration = styleIndices.length
 		? `${numbered} ${styleIndices.length === 1 ? 'is a style reference' : 'are style references'} only. Match how ${styleIndices.length === 1 ? 'it is' : 'they are'} drawn: line quality, coloring and shading method, brushwork, level of detail, lighting and overall color treatment, including whether ${styleIndices.length === 1 ? 'it is' : 'they are'} in color or monochrome. ${subjectRule}`
@@ -208,7 +225,9 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 		)
 	else if (identity && appearance.length)
 		appearance.push(
-			'Clothing and accessories follow each design reference wherever these words differ.',
+			sceneLooks
+				? 'Keep each person’s face, hair, eye color and build from their own design reference. A scene outfit specified above overrides that person’s reference for clothing, headwear and accessories. For anyone without a scene outfit, keep what they wear in their own design reference.'
+				: 'Clothing and accessories follow each design reference wherever these words differ.',
 		)
 	const colors =
 		input.kind === 'character' || input.kind === 'cg'

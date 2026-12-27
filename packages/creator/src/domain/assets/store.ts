@@ -24,6 +24,7 @@ import {
 	insertAssetCandidate,
 } from './candidates'
 import { workAssetLabel } from './display-names'
+import { compositeLocalEdit, type LocalPatch } from './local-edit'
 import {
 	type AssetRegistryEntry,
 	resolveInheritedAssetRegistry,
@@ -65,6 +66,7 @@ export type RegisterPainterCandidateInput = AssetTarget & {
 	promptSummary?: string
 	inspectionSummary?: string
 	additionalImages?: readonly Uint8Array[]
+	localPatch?: LocalPatch
 	onRecord?: (
 		candidate: AssetCandidate,
 		siblings: readonly AssetCandidate[],
@@ -265,11 +267,14 @@ export async function registerPainterCandidate(
 				input.assetId,
 			)
 			const files = new Map<string, Uint8Array>()
+			const encode = async (bytes: Uint8Array) =>
+				input.localPatch
+					? compositeLocalEdit(input.localPatch, bytes)
+					: (await convertToStandardWebp(bytes)).buffer
 			let filePath: string
 			if (input.imageData !== undefined) {
-				const converted = await convertToStandardWebp(input.imageData)
 				filePath = `volumes/${input.volumeId}/works/${input.workId}/candidates/${candidateId}.webp`
-				files.set(filePath, converted.buffer)
+				files.set(filePath, await encode(input.imageData))
 			} else {
 				filePath = input.filePath
 				if (
@@ -293,7 +298,7 @@ export async function registerPainterCandidate(
 				input.signal?.throwIfAborted()
 				const id = randomUUID()
 				const path = `volumes/${input.volumeId}/works/${input.workId}/candidates/${id}.webp`
-				files.set(path, (await convertToStandardWebp(bytes)).buffer)
+				files.set(path, await encode(bytes))
 				alternatives.push({ candidateId: id, filePath: path })
 			}
 			const baseRef =

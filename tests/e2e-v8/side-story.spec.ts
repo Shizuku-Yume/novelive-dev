@@ -168,22 +168,61 @@ test('W4 · 工程和安装包选段，改稿后手动发布并在离线播放�
 			})
 			await installed.click()
 			await card.getByRole('button', { name: '开始游玩' }).click()
-			for (const text of ['最后一艘小船靠了岸', '西岸传来了歌声']) {
+			const firstLine = '最后一艘小船靠了岸'
+			const lastLine = '西岸传来了歌声'
+			const advance = async (text: string, key = 'PageDown') => {
+				await expect(page.locator('.nl-text-display')).toContainText(text)
 				await expect(page.locator('.nl-player-text')).toHaveAttribute(
 					'data-text-finished',
 					'true',
 				)
-				await expect(page.locator('.nl-text-display')).toContainText(text)
-				await page.keyboard.press('PageDown')
+				await page.keyboard.down(key)
+				if (key !== 'PageDown') {
+					await expect(page.getByText('全书完')).toBeFocused()
+					await page.keyboard.down(key)
+				}
+				await page.keyboard.up(key)
 			}
-			await expect(page.getByText('已读到最新进度')).toBeVisible()
+			const finish = async (key = 'PageDown') => {
+				await advance(lastLine, key)
+				await expect(
+					page.getByRole('heading', { name: '全书完' }),
+				).toBeVisible()
+				await expect(page.locator('.nl-text-display')).toContainText(lastLine)
+				await expect(b('重新播放')).toBeVisible()
+				await expect(b('回到书库')).toBeVisible()
+				await expect(b('自动')).toHaveCount(0)
+				await expect(b('菜单')).toBeVisible()
+				if (key === 'Space') await shot('player-complete-ending')
+				await page.keyboard.press('Tab')
+				await expect(b('重新播放')).toBeFocused()
+				if (key === 'Space') await shot('player-complete-replay')
+				await page.keyboard.press('Tab')
+				await expect(b('回到书库')).toBeFocused()
+			}
+			await advance(firstLine)
+			await finish('Enter')
 			await shot('story-side-offline')
 			expect(calls).toBe(count)
 			expect(await readSaves()).toEqual(saves)
 			expect(
 				(await callCreator(page, 'production.playerChapter', at)).script,
 			).toBe(before.script)
-			await page.goto(page.url().replace(/#.*/, '#/'))
+			await b('回到书库').click()
+			await page.getByRole('tab', { name: '我的工程', exact: true }).click()
+			await card.getByRole('button', { name: '开始游玩' }).click()
+			await advance(firstLine)
+			await finish('Space')
+			await shot('player-complete-library')
+			await b('菜单').click()
+			await b('返回游戏').click()
+			await expect(page.getByText('全书完')).toBeFocused()
+			await b('重新播放').click()
+			await advance(firstLine)
+			await advance(lastLine)
+			await expect(page.getByText('重看结束')).toBeVisible()
+			await b('菜单').click()
+			await b('返回书库').click()
 			await installed.click()
 			await page
 				.getByTestId('library-book')

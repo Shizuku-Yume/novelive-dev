@@ -43,6 +43,7 @@ const text = obj({
 })
 const sprite = obj({
 	assetId: id,
+	shadow: opt(lit(true)),
 	position: oneOf(['left', 'center', 'right']),
 	layer: num(),
 	transform: obj({

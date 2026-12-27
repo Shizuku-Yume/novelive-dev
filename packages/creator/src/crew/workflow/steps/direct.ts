@@ -59,7 +59,9 @@ export async function directPrompt(
 		`在 art_direct 的 summary 里用一两句话说明本章的演出重点，不另发总结。沿用舞台、不加指令的场次也要列出，填 directives: []。补交时只提交缺少或失败的场次。\n${densityGuide[density]}`,
 		request
 			? '按创作者的要求编排动作，不为动作补图。'
-			: '先看不动是否更好。只在当事人反应值得单独看一拍、且已绘立绘确实演得出来时，才用 performances 的 focus 推近，下一句恢复。对准反应本身，不要落在事后解释上；转向物件或环境前收回。不要用停顿或冲击，不添图。',
+			: '交稿前从读者视角过一遍：关键动作发生时，画面是否仍是垂手站姿？若动作传递了新信息，优先复用能演出来的图；需要新姿势时在本场登记 pose 并安排切回。听者的态度在哪里变了？有共同台词、确实在场的围观者可共用一张群像。没有这些需要，保留静止。',
+		!request &&
+			'运镜另算：仅当已画好的反应值得单独看一拍时，用 performances 的 focus 推近，下一句恢复。不要为推镜添图，不加停顿或冲击。',
 		current &&
 			`### 编剧留给导演的提示（原文段号，仅供参考，以现稿和创作者要求为准）\n${notes.join('\n')}`,
 		await directBrief(project, { workId, volumeId, chapterId }, !request),

@@ -37,10 +37,14 @@ export function renderIcon(Icon: LucideIcon, size = 16) {
 
 export function QuickBar({
 	state,
+	complete,
 	onCloseProducer,
 	exit,
 	onLibrary,
-}: Pick<PlayerControlsProps, 'onCloseProducer' | 'exit' | 'onLibrary'> & {
+}: Pick<
+	PlayerControlsProps,
+	'complete' | 'onCloseProducer' | 'exit' | 'onLibrary'
+> & {
 	state: PlayerControlState
 }) {
 	const quick = (
@@ -66,10 +70,26 @@ export function QuickBar({
 				action()
 			}}
 		>
-			{renderIcon(Icon)}
+			{renderIcon(Icon, complete ? 20 : 16)}
 		</Button>
 	)
 	const { settings, auto, setScreen, canSave, hasQuickSave } = state
+	const navigation = (
+		<>
+			{quick(Menu, t('菜单'), () => setScreen('menu'), {
+				tip: t('播放菜单'),
+			})}
+			{exit
+				? quick(X, exit.label, exit.run)
+				: quick(X, t('返回书库'), onLibrary)}
+		</>
+	)
+	if (complete)
+		return (
+			<div className="play-quick-bar play-finale-nav">
+				<div className="play-qgroup">{navigation}</div>
+			</div>
+		)
 	return (
 		<div className="play-quick-bar">
 			<div className="play-qgroup">
@@ -130,12 +150,7 @@ export function QuickBar({
 					settings.fullscreen ? t('退出全屏') : t('全屏'),
 					state.fullscreen,
 				)}
-				{quick(Menu, t('菜单'), () => setScreen('menu'), {
-					tip: t('播放菜单'),
-				})}
-				{exit
-					? quick(X, exit.label, exit.run)
-					: onLibrary && quick(X, t('返回书库'), onLibrary)}
+				{navigation}
 			</div>
 		</div>
 	)

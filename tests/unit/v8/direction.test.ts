@@ -189,6 +189,30 @@ it('preserves no-change and need-art replies; disabled directing does not block 
 	expect(requests).toHaveLength(1)
 })
 
+it('restores a concealed identity after a bounded manual exit', async () => {
+	const { draft, manual, project } = await fixture()
+	draft.scenes[0].nvs = draft.scenes[0].nvs.replace(
+		'@move',
+		'@shadow ada on\n@move',
+	)
+	const exit = await manual({
+		op: 'exit',
+		atLineId: 'b001',
+		target: 'ada',
+		untilLineId: 'b002',
+	})
+	const { selection } = await directionContext(project, {
+		...draft,
+		scenes: exit.scenes,
+	})
+	expect(selection.lines[0].stage.sprites.left).toBeUndefined()
+	expect(selection.lines[1].stage.sprites.left).toMatchObject({
+		shadow: true,
+		transform: { x: 720 },
+	})
+	expect(exit.groups[0].influence).toBeUndefined()
+})
+
 it('shows downstream influence, restores expressions and exits, and accepts a bounded single sentence', async () => {
 	const { manual, draft, call } = await fixture()
 	draft.toLineId = draft.fromLineId

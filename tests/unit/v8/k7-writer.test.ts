@@ -3,6 +3,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { projectFiles } from '@novelive/format/model'
+import { compileScript } from '@novelive/format/script'
 import { assert, expect, it } from 'vitest'
 import { persistAgentMessage } from '../../../packages/creator/src/agent-runtime'
 import { parseImportedRegexRules } from '../../../packages/creator/src/config'
@@ -673,6 +674,76 @@ it('C37 · 不指定作品的片段试写独立记账，沿用供应商默认', 
 		).toMatchObject([{ groupKey: 'sample', requestCount: 2 }])
 		expect((await call('usage.list', { workId })).totals.requestCount).toBe(0)
 	}))
+
+it('试写保留独立等候，动作续接不串人，后置语气归回问答各自的说话人', () =>
+	recorded(
+		async ({ call }) => {
+			const result = await call('writer.presets.test', {
+				preset: {
+					...preset,
+					writerSettings: {
+						...preset.writerSettings,
+						replacements: [{ find: '关门', replace: '关城门' }],
+					},
+				},
+				sampleText:
+					'老子停了一会儿，接着说。「要关门么？」他迟疑地问。「慢着！」守吏喊道。他按住门闩，说：「有人来了。」我暗想，谁会来呢？',
+			})
+			expect(result.validation.ok).toBe(true)
+			const compiled = compileScript(result.afterText, {
+				assets: [],
+				speakers: ['sage', 'guard', 'witness'],
+				paragraphIds: ['p0001'],
+			})
+			assert(compiled.ok, JSON.stringify(compiled.diagnostics))
+			const { beats } = compiled.scenes[0]
+			expect(beats.map((beat) => beat.advance.kind)).toEqual([
+				'click',
+				'click',
+				'click',
+				'auto',
+				'click',
+				'click',
+			])
+			expect(beats.map((beat) => beat.line)).toMatchObject([
+				{ kind: 'narration', content: [{ text: '老子停了一会儿，接着说。' }] },
+				{
+					speaker: 'sage',
+					content: [
+						{ text: '要……' },
+						{ type: 'pause', seconds: 0.4 },
+						{ text: '关城门么？' },
+					],
+				},
+				{
+					speaker: 'guard',
+					content: [
+						{ type: 'open', name: 'shout' },
+						{ text: '慢着！' },
+						{ type: 'close', name: 'shout' },
+					],
+				},
+				{
+					kind: 'narration',
+					content: [{ text: '他按住门闩。' }, { type: 'pause', seconds: 1.2 }],
+				},
+				{ speaker: 'guard', kind: 'dialogue' },
+				{ speaker: 'witness', kind: 'inner' },
+			])
+		},
+		(r, n) =>
+			n === 1
+				? writerReply(r)
+				: textSse(`scene 关口
+source p0001
+
+: 老子停了一会儿，接着说。
+sage as 老子: 要……{wait 0.4}关门么？
+guard as 守吏: {shout}慢着！{/shout}
+: 他按住门闩。{wait 1.2} cont
+guard as 守吏: 有人来了。
+witness (inner) as 我: 谁会来呢？`),
+	))
 
 it('离线 W4 能区分备料笔记和无工具 .nvs 落笔', async () => {
 	const server = await startW4OfflineModelServer()

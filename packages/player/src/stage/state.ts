@@ -24,6 +24,7 @@ export function previewOpening(
 	return actions.reduce((opening, action) => {
 		if (
 			!['cg', 'fg'].includes(action.name) &&
+			!(action.name === 'shadow' && action.args.mode === 'on') &&
 			!(
 				['bg', 'show', 'hide'].includes(action.name) &&
 				action.args.transition === 'none'

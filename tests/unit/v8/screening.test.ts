@@ -379,6 +379,7 @@ it('does not turn a departure phrase, a return, deliberate direction or CG cover
 		'@hide ada',
 		'@cg cg-waves',
 		'@hide ada\n@show ada/coat/neutral center',
+		'@shadow ada on',
 		'ada: 回来了。 #0022',
 	]) {
 		const input = handoff(6)
@@ -407,6 +408,8 @@ ada: 没事。 #0013`)
 		through: '0013',
 	})
 	const nvs = input.scenes[0].nvs
+	input.scenes[0].nvs = nvs.replace(': 她轻轻', '@shadow ada on\n: 她轻轻')
+	expect(reaction()).toBeUndefined()
 	for (const cue of [
 		'@wait 1 #0014',
 		'@cg cg-waves',

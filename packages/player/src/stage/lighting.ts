@@ -1,8 +1,30 @@
-import { DOMAdapter, Texture } from 'pixi.js'
+import { CanvasSource, DOMAdapter, Texture } from 'pixi.js'
 import type { StageState } from '../contract/stage'
 
 // AssetWindow replaces the Texture on a hot reload, even if the asset id is unchanged.
 const tones = new WeakMap<Texture, number>()
+const shadows = new WeakMap<Texture, Texture>()
+
+/** 只给明确指定的立绘遮光。按膝上构图从脸到肩淡出，保留衣着和原图透明边缘。 */
+export function portraitShadow(original: Texture) {
+	const cached = shadows.get(original)
+	if (cached) return cached
+	const { width, height } = original
+	const canvas = DOMAdapter.get().createCanvas(width, height)
+	const context = canvas.getContext('2d')
+	if (!context) return original
+	context.drawImage(original.source.resource, 0, 0, width, height)
+	context.globalCompositeOperation = 'source-atop'
+	const shade = context.createLinearGradient(0, height * 0.22, 0, height * 0.36)
+	shade.addColorStop(0, 'rgba(13, 18, 23, 0.83)')
+	shade.addColorStop(1, 'rgba(13, 18, 23, 0.27)')
+	context.fillStyle = shade
+	context.fillRect(0, 0, width, height)
+	const shadow = new Texture({ source: new CanvasSource({ resource: canvas }) })
+	shadows.set(original, shadow)
+	original.once('destroy', () => shadow.destroy(true))
+	return shadow
+}
 
 function sampleTone(texture: Texture) {
 	const width = 32

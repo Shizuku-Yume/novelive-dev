@@ -98,7 +98,7 @@ function characterText(c: Character, outfitId?: string) {
 			`  这张图里穿：${worn.id}（${worn.description}）。外貌和锚点里提到的别的衣着饰物属于其他时期，不算。`,
 		!worn &&
 			c.costumes?.length &&
-			`  造型：${c.costumes.map((x) => `${x.id}（${x.description}）`).join('；')}`,
+			`  造型：${c.costumes.map((x) => `${x.id}${x.eventOnly ? '（仅用于事件插画）' : ''}（${x.description}）`).join('；')}`,
 	]
 		.filter(Boolean)
 		.join('\n')
@@ -146,14 +146,18 @@ export async function assetBrief(
 	const text = task.promptSummary ?? ''
 	const shown = (entry: { id: string; name: string; aliases?: string[] }) =>
 		entry.id === head || text.includes(entry.id) || mentions(entry, text)
+	const kind = toDbAssetKind(task.kind)
 	const listed = task.depicts?.characters
 	const people = withDrawnGuests(project, workId, bible.character).filter(
-		(c) => (listed ? listed.includes(c.id) : shown(c)),
+		(c) => {
+			// 基准立绘只取本人的造型；群像描述里提到的视线对象不入画。
+			if (kind === 'character') return c.id === head
+			return listed ? listed.includes(c.id) : shown(c)
+		},
 	)
 	const places = bible.location.filter(
 		(l) => l.id === task.depicts?.location || shown(l),
 	)
-	const kind = toDbAssetKind(task.kind)
 	let portraitNote: string | undefined
 	if (kind === 'character' || kind === 'expression') {
 		const character = people.find((c) => c.id === head)
@@ -174,6 +178,9 @@ export async function assetBrief(
 		styleText(bible),
 		people.length + places.length > 0 &&
 			`### 相关设定\n${[...people.map((c) => characterText(c, c.id === head ? look : wornOutfit(task.metadata, c.id))), ...places.map(locationText)].join('\n')}`,
+		kind === 'expression' &&
+			task.metadata?.pose === true &&
+			'这是姿势差分，不是普通换脸。按指定动作改变手和道具的位置；沿用底图的身份、造型、机位、比例和光照。',
 		portraitNote,
 	)
 }
@@ -243,12 +250,15 @@ export async function mainVisualBrief(
 
 /** 素材编号看不出画了什么：带上名字；背景、CG 和造型再带一句画面。 */
 function assetText(id: string, asset: AssetRecord | undefined) {
-	const { name, description } = asset?.metadata ?? {}
+	const { name, description, pose } = asset?.metadata ?? {}
 	const pictured =
-		typeof description === 'string' && asset?.kind !== 'expression'
+		typeof description === 'string' &&
+		(asset?.kind !== 'expression' || pose === true)
 			? description.slice(0, 60)
 			: ''
-	const about = [name, pictured].filter(Boolean).join('：')
+	const about = [pose === true && '姿势', name, pictured]
+		.filter(Boolean)
+		.join('：')
 	return about ? `${id}（${about}）` : id
 }
 
@@ -384,9 +394,11 @@ export async function directBrief(
 	)
 	for (const asset of project.store.listAssets(ref.workId))
 		known.set(asset.assetId, asset)
+	const majors = bible.character.filter((c) => c.major).map((c) => c.id)
 	return join(
 		bible.character.length > 0 &&
 			`### 角色\n${bible.character.map((c) => characterText(c)).join('\n')}`,
+		majors.length > 0 && `可登记关键姿势的主要角色：${majors.join('、')}。`,
 		bible.location.length > 0 &&
 			`### 地点\n${bible.location.map(locationText).join('\n')}`,
 		known.size > 0

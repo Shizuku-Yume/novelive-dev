@@ -53,10 +53,12 @@ describe('M5 package contract', () => {
 
 	it('separates unreadable package versions from corrupt same-format data', () => {
 		expect(packageFormatVersion).toBe(1)
-		expect(packageReaderVersion).toBe(1)
+		expect(packageVersionStatus(1, 2)).toBe('current')
 		expect(packageVersionStatus(1, 1)).toBe('current')
 		expect(packageVersionStatus(2, 1)).toBe('unsupported_format')
-		expect(packageVersionStatus(1, 2)).toBe('unsupported_reader')
+		expect(packageVersionStatus(1, packageReaderVersion + 1)).toBe(
+			'unsupported_reader',
+		)
 		expect(packageVersionStatus(1, '1')).toBe('invalid_version')
 		expect(packageVersionStatus(0)).toBe('invalid_version')
 		expect(

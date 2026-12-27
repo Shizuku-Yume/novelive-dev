@@ -200,6 +200,101 @@ it.each(['calm', 'smile'])(
 	},
 )
 
+function portraitCanvas() {
+	return vi.spyOn(DOMAdapter.get(), 'createCanvas').mockImplementation(
+		(width, height) =>
+			({
+				width,
+				height,
+				getContext: () => ({
+					drawImage() {},
+					createLinearGradient: () => ({ addColorStop() {} }),
+					fillRect() {},
+				}),
+			}) as unknown as ICanvas,
+	)
+}
+
+it('does not dissolve a concealed former occupant into a replacement’s first expression', async () => {
+	portraitCanvas()
+	const stage = createStage()
+	const pair = recordComposite(stage)
+	const guest = new Texture()
+	const hero = new Texture()
+	const window = {
+		get: (id: string) => (id.startsWith('guest/') ? guest : hero),
+		stature: () => undefined,
+	} as unknown as AssetWindow
+	const initial = [
+		action('show', { slot: 'center' }, 'guest/coat/calm'),
+		action('shadow', { target: 'guest', mode: 'on' }),
+	].reduce(direct, emptyStage())
+	await stage.commit(initial, window, [], true)
+	const replacement = [
+		action('show', { slot: 'center', transition: 'none' }, 'hero/coat/calm'),
+		action('face', { duration: 0.4 }, 'hero/coat/smile'),
+	]
+	const finish = stage.commit(
+		replacement.reduce(direct, initial),
+		window,
+		replacement,
+	)
+	const current = internals(stage).pictures.children[0].children[0] as Sprite
+	expect(current.texture).toBe(hero)
+	expect(pair()).toBeUndefined()
+	await finish
+	guest.destroy(true)
+	hero.destroy(true)
+})
+
+it('shades only the designated portrait, respects manual focus and restores its current face on a light switch', async () => {
+	vi.stubGlobal('matchMedia', () => ({ matches: true }))
+	const canvas = portraitCanvas()
+	const stage = createStage()
+	const original = new Texture()
+	const smile = new Texture()
+	const window = {
+		get: (id: string) => (id.endsWith('/smile') ? smile : original),
+		stature: () => undefined,
+	} as unknown as AssetWindow
+	const state = [
+		action('show', { slot: 'left' }, 'hero/coat/calm'),
+		action('show', { slot: 'right' }, 'guest/coat/calm'),
+		action('shadow', { target: 'guest', mode: 'on' }),
+		action('zoom', { scale: 1.2, target: 'left' }),
+	].reduce(direct, emptyStage())
+	state.text = { kind: 'dialogue', speaker: 'guest', content: [] }
+	const portraits = () =>
+		internals(stage).pictures.children.map(
+			(p) => (p.children[0] as Sprite).texture,
+		)
+	stage.characterLighting = false
+	await stage.commit(state, window, [], true)
+	expect(canvas).not.toHaveBeenCalled()
+	stage.characterLighting = true
+	const [hero, concealed] = portraits()
+	expect(hero).toBe(original)
+	expect(concealed).not.toBe(original)
+	expect(internals(stage).pictures.children[0].tint).toBe(0xffffff)
+	const face = action('face', { duration: 0.3 }, 'guest/coat/smile')
+	const listening = direct(state, face)
+	await stage.commit(listening, window, [face])
+	const shadedSmile = portraits()[1]
+	expect(shadedSmile).not.toBe(smile)
+	expect(shadedSmile).not.toBe(concealed)
+	stage.characterLighting = false
+	expect(portraits()[1]).toBe(smile)
+	stage.characterLighting = true
+	expect(portraits()[1]).toBe(shadedSmile)
+	const reveal = action('shadow', { target: 'guest', mode: 'off' })
+	await stage.commit(direct(listening, reveal), window, [reveal])
+	expect(portraits()[1]).toBe(smile)
+	smile.destroy(true)
+	expect(shadedSmile.destroyed).toBe(true)
+	original.destroy(true)
+	expect(concealed.destroyed).toBe(true)
+})
+
 it('snaps expression changes under reduced motion without allocating a composite', async () => {
 	vi.stubGlobal('matchMedia', () => ({ matches: true }))
 	const stage = createStage()

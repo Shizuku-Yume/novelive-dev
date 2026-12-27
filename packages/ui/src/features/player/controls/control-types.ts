@@ -35,7 +35,7 @@ export interface PlayerControlsProps extends ProgressControlsProps {
 	}
 	currentSceneId?: string
 	onChapter(target: string | SentenceRef): void
-	onLibrary?: () => void
+	onLibrary(): void
 	/** PLY-1：手动挑对目录后提供「记住这个位置」（library.relocate）。 */
 	onRelocate?: () => void
 	relocating?: boolean
@@ -51,7 +51,8 @@ export interface PlayerControlsProps extends ProgressControlsProps {
 	ended?: boolean
 	reread?: boolean
 	nextChapter?: ControlChapter
-	onReplayChapter?: () => void
+	complete: boolean
+	onReplay(): void
 	onOverlayChange?: (active: boolean) => void
 	onCloseProducer?: () => void
 }

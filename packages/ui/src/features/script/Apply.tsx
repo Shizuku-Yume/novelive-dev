@@ -20,6 +20,7 @@ import {
 	type CueLabels,
 	type Editor,
 	formatCue,
+	formLabel,
 	plain,
 	readLine,
 	type Scene,
@@ -36,6 +37,7 @@ function useCueLabels(): CueLabels {
 		bg: t('背景'),
 		action: t('演出指令'),
 		hide: t('退场'),
+		shadow: (mode) => (mode === 'on' ? t('隐藏面容') : t('恢复面容')),
 		wait: (sec) => t('停顿 {{sec}} 秒', { sec }),
 		picture: (n) => t('画面 {{n}}', { n }),
 		expression: (n) => t('表情 {{n}}', { n }),
@@ -88,6 +90,7 @@ export function RenderText({ text, editor }: { text: string; editor: Editor }) {
 					</div>
 				)
 			const speaker =
+				(line.form && formLabel(line.form, t)) ||
 				line.alias ||
 				editor.speakerNames[line.speaker] ||
 				(value.includes(':') ? t('旁白') : '')

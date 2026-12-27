@@ -77,6 +77,32 @@ it('表情以基准的轮廓为准：画外杂线清掉，稍微画小画偏放�
 	).toMatchObject({ ok: false, usable: true })
 })
 
+it('姿势差分保留抬起的手，不把原来垂下的手补回来；普通换脸仍锁定轮廓', async () => {
+	const body = [65, 40, 70, 260] as const
+	const base = await figure([...body], [135, 140, 15, 90])
+	const raised = await figure([...body], [135, 120, 45, 20])
+	const face = await check(raised, base)
+	const pose = await runDeterministicImageChecks(raised, size, {
+		transparent: true,
+		base,
+		poseVariant: true,
+	})
+	for (const [result, expected] of [
+		[pose, [255, 0]],
+		[face, [0, 255]],
+	] as const) {
+		if (!result.ok) throw new Error(result.issue)
+		const alpha = await sharp(result.png)
+			.extractChannel('alpha')
+			.raw()
+			.toBuffer()
+		expect([
+			alpha[130 * size.width + 160],
+			alpha[200 * size.width + 140],
+		]).toEqual(expected)
+	}
+})
+
 it('腿平切在半空的立绘落到底边；带脚的全身像原样保留', async () => {
 	const bottomGap = async (...boxes: [number, number, number, number][]) => {
 		const checked = await runDeterministicImageChecks(

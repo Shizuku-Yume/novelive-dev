@@ -20,6 +20,7 @@ import {
 	type Series,
 	workSchema,
 } from '@novelive/format/model'
+import { packageReaderVersion } from '@novelive/format/package'
 import { assertRealpathContained, isProjectRelativePath } from '../containment'
 import {
 	DomainProjectError,
@@ -79,7 +80,7 @@ function decode<T>(file: ProjectDocument<T>, input: unknown): T {
 			file.schema === workSchema &&
 			'minReaderVersion' in input &&
 			typeof input.minReaderVersion === 'number' &&
-			input.minReaderVersion > formatVersion
+			input.minReaderVersion > packageReaderVersion
 		) {
 			throw new ProjectError(
 				'unsupported_reader',

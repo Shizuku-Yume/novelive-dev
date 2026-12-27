@@ -185,6 +185,107 @@
 	opacity: 0.78;
 }
 
+/* 显字只切换字形的可见性，测量层和显示层始终按整封信断行。 */
+.surface
+	:global(.nl-player-textbox)[data-form="letter"]
+	:global(.nl-text-viewport) {
+	text-wrap: balance;
+}
+
+/* 纸片仍以对话区为锚。内边距留在外框，让测量层和显示层始终等宽。 */
+.surface
+	:global(.nl-player-textbox):is(
+		[data-form="letter"],
+		[data-form="signature"]
+	) {
+	--slip-room: calc(100% - var(--play-hud-end, 0px));
+	--slip-gap: min(var(--slip-room) * 0.07, var(--space-8));
+	--slip-edge: calc(var(--dialogue-gap) + var(--slip-gap));
+	--slip-end: calc(var(--dialogue-end) + var(--slip-gap));
+	--slip-padding: min(var(--slip-room) * 0.06, var(--space-7));
+	padding: calc(var(--fade-height) + var(--space-5))
+		calc(var(--slip-end) + var(--slip-padding))
+		calc(var(--footer-height) + var(--space-5))
+		calc(var(--slip-edge) + var(--slip-padding));
+}
+
+.surface
+	:global(.nl-player-textbox):is(
+		[data-form="letter"],
+		[data-form="signature"]
+	)::before {
+	content: "";
+	position: absolute;
+	inset: var(--fade-height) var(--slip-end) var(--footer-height)
+		var(--slip-edge);
+	border-radius: 0;
+	box-shadow: var(--shadow-raised);
+	background: color-mix(
+		in srgb,
+		var(--surface-raised) var(--dialogue-alpha),
+		transparent
+	);
+}
+
+.surface:not([data-dialogue-style="paper"])
+	:global(.nl-player-textbox):is(
+		[data-form="letter"],
+		[data-form="signature"]
+	)::before {
+	--slip-paper: color-mix(
+		in srgb,
+		var(--stage-ink) 78%,
+		var(--stage-paper-tint)
+	);
+	background: color-mix(
+		in srgb,
+		var(--slip-paper) var(--dialogue-alpha),
+		transparent
+	);
+}
+
+.surface
+	:global(.nl-player-textbox):is(
+		[data-form="letter"],
+		[data-form="signature"]
+	)::after {
+	content: "";
+	position: absolute;
+	inset: var(--fade-height) var(--slip-end) auto auto;
+	border: var(--space-3) solid var(--stage-paper-tint);
+	border-block-start-color: var(--stage-frame);
+	border-inline-end-color: var(--stage-frame);
+	opacity: var(--player-dialogue-opacity);
+}
+
+.surface:not([data-dialogue-style="paper"])
+	:global(.nl-player-textbox):is([data-form="letter"], [data-form="signature"])
+	:global(.nl-text-viewport) {
+	color: var(--stage-frame);
+	text-shadow: none;
+}
+
+.surface :global(.nl-player-textbox)[data-form="signature"] {
+	text-align: end;
+	letter-spacing: 0.12em;
+}
+
+.surface :global(.nl-player-textbox)[data-form="announcement"] {
+	text-align: center;
+	letter-spacing: 0.12em;
+	font-weight: 500;
+}
+
+.surface :global(.nl-player-textbox)[data-form="announcement"]::after {
+	content: "";
+	position: absolute;
+	inset-inline: var(--dialogue-gap) var(--dialogue-end);
+	margin-inline: auto;
+	width: var(--space-8);
+	top: calc(var(--fade-height) - var(--space-3));
+	border-block-end: var(--space-px-2) solid var(--stage-accent);
+}
+
 @media (max-width: 700px) {
 	.surface :global(.nl-player-textbox) {
 		--dialogue-gap: 9.52%;

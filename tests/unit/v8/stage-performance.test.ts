@@ -6,6 +6,7 @@ import { direct, emptyStage, toPlaybackBeats } from '@novelive/format/playback'
 import { compileEditorScript } from '@novelive/format/script'
 import { afterEach, expect, it } from 'vitest'
 import { createArtDirectTool } from '../../../packages/creator/src/crew/tools/art/direct'
+import { assetBrief } from '../../../packages/creator/src/crew/workflow/steps/brief'
 import {
 	readChapterScripts,
 	readSceneScript,
@@ -124,6 +125,49 @@ async function fixture(body: string, previous?: string, reactionOnly = false) {
 	}
 	return { project, submit, source, revision, play }
 }
+
+it('同一群人两次出场只登记一张立绘，不带入同名画外人或被看者的造型', async () => {
+	const { project, submit, source } = await fixture(
+		'guests as 客人: 真是她！ #b001\nvoice as 客人: 外面还有人。 #b002\nguests as 客人: 她回来了！ #b003',
+	)
+	await project.write(
+		projectFiles.character({ level: 'work', volumeId, workId }, 'ada'),
+		{
+			formatVersion,
+			entries: [{ id: 'ada', name: '阿达', aliases: [], status: 'confirmed' }],
+		},
+	)
+	const asset = 'guests/plain/neutral'
+	const result = await submit(undefined, {
+		directives: [
+			{ op: 'show', atLineId: 'b001', asset, slot: 'left' },
+			{ op: 'hide', atLineId: 'b002', target: 'guests' },
+			{ op: 'show', atLineId: 'b003', asset, slot: 'left' },
+		],
+		newAssets: [
+			{
+				kind: 'character',
+				id: asset,
+				name: '客人',
+				description: '两名短衣客人一高一矮，向右看着阿达笑。',
+			},
+		],
+	})
+	expect(result.details?.plannedAssetIds).toEqual([asset])
+	expect(await source()).toContain(
+		`@show ${asset} left\nguests as 客人: 真是她！ #b001\n@hide guests\nvoice as 客人: 外面还有人。 #b002\n@show ${asset} left\nguests as 客人: 她回来了！ #b003`,
+	)
+	const planned = project.store.getAsset(workId, asset)
+	expect(planned?.metadata.characterId).toBe('guests')
+	const brief = (assetId: string) =>
+		assetBrief(project, ref, {
+			kind: 'character',
+			assetId,
+			promptSummary: String(planned?.metadata.description),
+		})
+	expect(await brief(asset)).not.toContain('阿达')
+	expect(await brief(neutral)).toContain('阿达')
+})
 
 it('plays the current draft, restores original framing at the boundary and does not accumulate cues on redelivery', async () => {
 	const { project, submit, source, revision, play } = await fixture(

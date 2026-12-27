@@ -922,7 +922,8 @@ function Book({ work, onSelectWork }: { work: LibrarySelection } & Switcher) {
 			const colors = c.appearance?.keyColors
 			const source = data.provenance.character[c.id]
 			const planned = (c.costumes ?? []).filter(
-				({ id }) =>
+				({ id, eventOnly }) =>
+					eventOnly ||
 					!visual.some(
 						(a) => a.currentContent && a.assetId.startsWith(`${c.id}/${id}/`),
 					),

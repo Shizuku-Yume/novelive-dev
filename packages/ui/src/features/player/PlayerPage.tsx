@@ -48,7 +48,11 @@ import { readDraft } from '../script'
 import { useSessions } from '../sessions'
 import { ChapterTitle } from './ChapterTitle'
 import { type ControlChapter, PlayerControls } from './controls/PlayerControls'
-import { containsSentence, restoredChapterMode } from './controls/position'
+import {
+	containsSentence,
+	isWorkFinale,
+	restoredChapterMode,
+} from './controls/position'
 import { useChapterWait } from './controls/useChapterWait'
 import { LoadSerializer } from './load-serializer'
 import {
@@ -626,6 +630,10 @@ function Playback({
 			setRelocating(false)
 		}
 	}
+	// 读到章末时目录可能已经更新；不因发布状态变化重启本章。
+	const endText = useEffectEvent(() =>
+		loaded && isWorkFinale(chapters, loaded, playtest) ? null : '',
+	)
 	useEffect(() => {
 		if (!loaded || loaded.workId !== id || awaitingClick || !host.current)
 			return
@@ -645,7 +653,7 @@ function Playback({
 			const frame = controls.frame()
 			setEnded(frame.ended)
 			setTextFinished(
-				!frame.ended &&
+				frame.ready &&
 					host.current?.querySelector<HTMLElement>('.nl-player-text')?.dataset
 						.textFinished === 'true',
 			)
@@ -702,6 +710,8 @@ function Playback({
 				if (playerStage.current === entry) playerStage.current = undefined
 				throw error
 			}
+			// 舞台与菜单照常挂载，首帧须在本轮偏好已写入舞台后再显示。
+			await controls.settingsApplied
 			if (controller.signal.aborted) return
 			const started = await stage.play({
 				scenes: loaded.scenes,
@@ -709,7 +719,9 @@ function Playback({
 				speakerNames: loaded.speakerNames,
 				onBeat: controls.rendered,
 				customMarks: loaded.customMarks,
-				endText: '',
+				get endText() {
+					return endText()
+				},
 				chapterId: loaded.chapterId,
 				restore: loaded.restore,
 				start: loaded.start,
@@ -979,19 +991,19 @@ function Playback({
 			off()
 		}
 	}, [id, version, loadProject, toastError, toast])
-	const replayChapter = useCallback(() => {
+	const complete = ended && !!loaded && isWorkFinale(chapters, loaded, playtest)
+	function replay() {
 		if (!loaded) return
-		setEnded(false)
 		void loadProject(
 			undefined,
-			loaded.chapterId,
-			loaded.mode,
+			complete ? chapters[0].chapterId : loaded.chapterId,
+			complete ? 'reread' : loaded.mode,
 			false,
 			undefined,
 			undefined,
 			true,
 		)
-	}, [loaded, loadProject])
+	}
 	const historyStep = useEffectEvent(restoreHistory)
 	useEffect(() => {
 		const key = (event: KeyboardEvent) => {
@@ -1160,7 +1172,6 @@ function Playback({
 		>
 			<StageSurface
 				className="play-player-surface"
-				data-character-lighting="false"
 				data-chat-open={producerOpen || undefined}
 				hidden={!loaded}
 				ref={host}
@@ -1178,12 +1189,16 @@ function Playback({
 			{loading && !loaded && (
 				<span className="play-enter-veil-loading">{t('正在载入章节…')}</span>
 			)}
-			{loaded && currentChapterTitle && !loaded.restore && !loaded.start && (
-				<ChapterTitle
-					key={`title:${loaded.chapterId}`}
-					{...splitChapterTitle(currentChapterTitle)}
-				/>
-			)}
+			{!complete &&
+				loaded &&
+				currentChapterTitle &&
+				!loaded.restore &&
+				!loaded.start && (
+					<ChapterTitle
+						key={`title:${loaded.chapterId}`}
+						{...splitChapterTitle(currentChapterTitle)}
+					/>
+				)}
 			{loaded?.mode === 'reread' && !overlayActive && (
 				<div className="play-reread-badge" aria-hidden="true">
 					{t('重看')}
@@ -1258,7 +1273,8 @@ function Playback({
 							? chapters.find((c) => c.chapterId === loaded.chapterId)
 							: nextChapter
 					}
-					onReplayChapter={replayChapter}
+					complete={complete}
+					onReplay={replay}
 					onOverlayChange={setOverlayActive}
 					onCloseProducer={
 						playtest && producerOpen ? () => closeWork(id) : undefined

@@ -1,4 +1,5 @@
 import type { Character } from '@novelive/format/model'
+import type { LocalEdit } from '../../../domain/assets'
 import type { CrewRole, DomainProject } from '../../../domain/project'
 
 export interface ArtPaintReference {
@@ -9,6 +10,8 @@ export interface ArtPaintReference {
 }
 
 export interface ArtPromptInput {
+	/** 导演明确登记的姿势差分；普通表情也有画师填写的 slots.pose。 */
+	poseVariant?: boolean
 	kind:
 		| 'character'
 		| 'expression'
@@ -75,6 +78,8 @@ export interface StyleAuditItems {
 }
 
 export interface ArtImageRenderRequest {
+	/** 只送选区；提供方有固定画幅时先补边，返回后再取出选区。 */
+	localEdit?: { baseAssetId: string; contentId: string }
 	requestKey: string
 	onAccepted(providerRef: string): void
 	onRefusal?(): void
@@ -143,6 +148,8 @@ export interface CrewStyleSummary {
 	thumbnailKey?: string
 }
 export interface ArtToolsContext {
+	/** assets_read 与 art_direct 只共享本次模型输入里实际可见的正式背景。 */
+	viewedBackgrounds?: Map<string, string>
 	imageTurnSignal?: () => AbortSignal | undefined
 	listStyles?: (query: string, limit: number) => Promise<CrewStyleSummary[]>
 	project: DomainProject
@@ -188,13 +195,15 @@ export interface ArtToolsContext {
 export interface DirectiveInputItem {
 	/** 从这一句起生效：写在它前面。空串是场景开头。 */
 	atLineId: string
-	op: 'bg' | 'show' | 'hide' | 'face' | 'costume' | 'cg'
+	op: 'bg' | 'show' | 'hide' | 'face' | 'costume' | 'cg' | 'shadow'
+	mode?: 'on' | 'off'
 	asset?: string
 	slot?: 'left' | 'center' | 'right'
 	target?: string
 }
 
 export interface PlannedAssetInputItem {
+	outfits?: Record<string, string>
 	characterId?: string
 	locationId?: string
 	characters?: string[]
@@ -204,10 +213,17 @@ export interface PlannedAssetInputItem {
 	description: string
 	reason?: string
 	base?: string
+	pose?: boolean
+	localEdit?: LocalEdit & { contentId: string }
 }
 
 export interface ExistingAssetCandidate {
 	id: string
 	kind: string
+	localEdit?: boolean
+	unavailable?: boolean
+	pendingElsewhere?: boolean
 	description?: string
+	pose?: boolean
+	base?: string
 }

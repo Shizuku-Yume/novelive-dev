@@ -274,7 +274,16 @@ it('71 + 73 · 已采用画风且关闭章节绘图，未登记的首章造型�
 		await call('config.update', connections)
 		const input = { workId }
 		const queue = () => call('crew.queue', {})
-		expect(initialOutfits(p, workId).missing).toEqual([])
+		await p.write(projectFiles.character({ level: 'series' }, 'bo'), {
+			formatVersion,
+			entries: [
+				{
+					...bo,
+					costumes: [{ id: 'wrap', description: '灰布', eventOnly: true }],
+				},
+			],
+		})
+		expect(initialOutfits(p, workId)).toEqual({ outfits: [], missing: [] })
 		expect((await call('config.preflight', input)).ok).toBe(true)
 		expect(
 			(await call('crew.start', { workId, autoStart: false })).queued,

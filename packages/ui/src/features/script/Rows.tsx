@@ -43,6 +43,7 @@ import {
 	changeSpeaker,
 	type Editor,
 	formatCue,
+	formLabel,
 	type InlineMark,
 	inserted,
 	type Line,
@@ -78,6 +79,7 @@ function useCueLabels(): CueLabels {
 		bg: t('背景'),
 		action: t('演出指令'),
 		hide: t('退场'),
+		shadow: (mode) => (mode === 'on' ? t('隐藏面容') : t('恢复面容')),
 		wait: (sec) => t('停顿 {{sec}} 秒', { sec }),
 		picture: (n) => t('画面 {{n}}', { n }),
 		expression: (n) => t('表情 {{n}}', { n }),
@@ -217,7 +219,9 @@ export function Rows({
 							? t('停顿')
 							: line.kind === 'caption'
 								? t('字幕')
-								: (editor.speakerNames[line.speaker] ?? t('旁白'))
+								: line.form
+									? formLabel(line.form, t)
+									: (editor.speakerNames[line.speaker] ?? t('旁白'))
 					return (
 						<div
 							className={s.speechRow}
@@ -818,6 +822,22 @@ function Inspector({
 								}
 							}}
 						/>
+						{!line.speaker && (
+							<SegmentedTabs
+								size="sm"
+								ariaLabel={t('旁白')}
+								value={line.form ?? 'default'}
+								items={[
+									{ value: 'default', label: t('默认') },
+									{ value: 'letter', label: t('书信') },
+									{ value: 'signature', label: t('署名') },
+									{ value: 'announcement', label: t('报幕') },
+								]}
+								onChange={(form) =>
+									update({ form: form === 'default' ? undefined : form })
+								}
+							/>
+						)}
 						{line.speaker && (
 							<div className={s.inlineField}>
 								<label htmlFor={aliasId}>{t('显示名')}</label>

@@ -234,6 +234,9 @@ function compileAction(
 		case 'move':
 			if (!cast.has(slot)) return absent(slot)
 			break
+		case 'shadow':
+			if (!onStage(String(args.target))) return absent(String(args.target))
+			break
 		case 'face': {
 			const [character, second, expression] = input.split('/')
 			if (expression) {
@@ -408,8 +411,8 @@ export function prepareStageEdit(
 		const scene = i === index ? next : old
 		stage.relocations = i === index ? relocations : undefined
 		compileScene(scene, stage, find, undefined, (code, at, message, hint) => {
-			if (code.startsWith('W_')) return
 			const action = at as StageAction
+			if (code.startsWith('W_') && action.name !== 'shadow') return
 			issues.set(
 				at,
 				`「${scene.title}」无法执行「${formatLine(action)}」：${message}。${hint}`,

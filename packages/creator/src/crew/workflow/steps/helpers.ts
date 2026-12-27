@@ -1,8 +1,13 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import type { TextContent } from '@earendil-works/pi-ai'
-import { projectFiles } from '@novelive/format/model'
-import { resolveInheritedBible } from '../../../domain/bible'
+import { type Character, projectFiles } from '@novelive/format/model'
+import {
+	biblePage,
+	eventOnlyLook,
+	resolveInheritedBible,
+} from '../../../domain/bible'
 import { unverifiedImageRequests } from '../../../domain/execution'
+import { outfitOwner } from '../../../domain/gates'
 import { outlineRevision } from '../../../domain/outline'
 import type {
 	AnchorKind,
@@ -236,8 +241,23 @@ export function collectPendingChapterAssets(
 	const byId = new Map(assets.map((asset) => [asset.assetId, asset]))
 	const selected = new Map<string, AssetRecord>()
 
+	const people = new Map<string, Character | undefined>()
 	const includeWithBase = (asset: AssetRecord) => {
 		if (selected.has(asset.assetId)) return
+		// 首章定调后修订了设定，旧的待绘立绘不能在章节绘制时被重新派发。
+		if (asset.kind === 'character' || asset.kind === 'expression') {
+			const { characterId, outfitId } = outfitOwner(asset)
+			if (!people.has(characterId)) {
+				const { resolved } = biblePage(project, {
+					workId,
+					domain: 'character',
+					objectId: characterId,
+				})
+				people.set(characterId, resolved.character[0])
+			}
+			const person = people.get(characterId)
+			if (person && eventOnlyLook(person, outfitId)) return
+		}
 		selected.set(asset.assetId, asset)
 		if (asset.baseAssetId) {
 			const base = byId.get(asset.baseAssetId)

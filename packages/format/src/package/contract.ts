@@ -2,7 +2,7 @@ import { compile, int, obj, type Static } from '@earendil-works/pi-schema'
 import { entityId, formatVersion, sceneId, workId } from '../model/metadata'
 
 export const packageFormatVersion = formatVersion
-export const packageReaderVersion = 1
+export const packageReaderVersion = 2
 export const packageMimetype = {
 	path: 'mimetype',
 	index: 0,

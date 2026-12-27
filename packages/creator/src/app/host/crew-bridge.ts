@@ -35,6 +35,7 @@ import type { ReplayOptions } from '../../replay'
 import type { StyleLibraryStore } from '../../style-library'
 import { beginCrewUsage, usageConnections } from '../../usage'
 import type { CrewAppDependencies } from '../runtime'
+import { extractLocalEdit, padLocalEdit } from './local-edit-canvas'
 
 function hasSourceParagraphTable(
 	database: ConstructorParameters<typeof SourceIndex>[0],
@@ -334,6 +335,8 @@ export function createCrewToolContextFactory(deps: {
 						: await Promise.all(
 								req.references.map(async (ref) => {
 									req.signal?.throwIfAborted()
+									if (req.localEdit && ref.role === 'base')
+										return padLocalEdit(ref.bytes, req, requestSize)
 									const meta = await sharp(ref.bytes).metadata()
 									if (meta.format === 'png') {
 										return ref.bytes
@@ -369,6 +372,21 @@ export function createCrewToolContextFactory(deps: {
 								? req.resumeImage.url
 								: undefined,
 						onDispatch: () => {
+							if (
+								req.localEdit &&
+								ctx.project.store.getAsset(
+									ctx.workId,
+									req.localEdit.baseAssetId,
+								)?.currentContent?.contentId !== req.localEdit.contentId
+							)
+								throw new AgentRuntimeError({
+									code: 'invalid_state',
+									title: '基准背景已更换',
+									message: '局部变化的基准背景已更换，未发送绘图请求。',
+									suggestion: '请重新看图并框定范围。',
+									actions: ['none'],
+									retryable: false,
+								})
 							const usage = beginCrewUsage(ctx.project, {
 								requestKey,
 								kind: 'image',
@@ -474,6 +492,7 @@ export function createCrewToolContextFactory(deps: {
 
 						req.signal?.throwIfAborted()
 						const meta = await sharp(workingBytes).metadata()
+						if (req.localEdit) return extractLocalEdit(workingBytes, req, meta)
 						const fit =
 							meta.width &&
 							meta.height &&

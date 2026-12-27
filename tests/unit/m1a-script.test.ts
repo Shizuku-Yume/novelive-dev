@@ -6,6 +6,7 @@ import {
 	compileScript,
 	formatScript,
 	parseScript,
+	readNarrationForm,
 	sceneSchema,
 } from '../../packages/format/src/script'
 import { context } from '../fixtures/script/context'
@@ -48,6 +49,49 @@ test('normalizes BOM, CRLF and one outer fence, parses structured tags and valid
 			{ type: 'text', text: '像是从墙里传出。 {？}' },
 		]),
 	})
+})
+
+test('whole-line forms preserve nested marks, custom names and manual advancement', () => {
+	const script = single(
+		[
+			': {form letter}{ruby あさ}朝{/ruby}{wait 0.2}に。{/form} cont #aa40',
+			': {form signature}A.{/form} #42f1',
+			': {form announcement}Act II{/form} #0010',
+			': {form}普通标记{/form} #0011',
+		].join('\n'),
+	)
+	const options = { ...scalarContext, customMarks: ['form'] }
+	const parsed = parseScript(script, options)
+	expect(parsed.diagnostics).toEqual([])
+	const encoded = formatScript(parsed.scenes)
+	expect(encoded).toContain(script.slice(script.indexOf(': ')))
+	const compiled = compileScript(encoded, options)
+	if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics))
+	expect(compiled.scenes[0].beats.map((beat) => beat.advance.kind)).toEqual([
+		'auto',
+		'click',
+		'click',
+		'click',
+	])
+})
+
+test('retains the selected form in an empty draft but requires text to publish it', () => {
+	const empty = '{form letter}{/form}'
+	expect(readNarrationForm(empty)).toEqual({ form: 'letter', body: '' })
+	expect(
+		parseScript(single(`: ${empty} #aa40`)).diagnostics.map((d) => d.code),
+	).toEqual(['E_LINE'])
+})
+
+test.each([
+	': {form letter}一半{/form}是旁白。',
+	': {form letter}信里的{form signature}名字{/form}{/form}',
+	': {form unknown}未知{/form}',
+	': {form signature}{wait 0.2}{/form}',
+	'traveler (inner): {form letter}谁的信？{/form}',
+	'@caption {form announcement}第二幕{/form}',
+])('rejects invalid form placement: %s', (line) => {
+	expect(compileScript(single(line), scalarContext).ok).toBe(false)
 })
 
 test('compiles every command to beats, resolves defaults and carries cast across scenes', () => {

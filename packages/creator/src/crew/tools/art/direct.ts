@@ -28,7 +28,7 @@ import {
 	sceneDisplayLabel,
 	workAssetLabel,
 } from '../../../domain/assets'
-import { resolveInheritedBible } from '../../../domain/bible'
+import { eventOnlyLook, resolveInheritedBible } from '../../../domain/bible'
 import {
 	DomainScriptError,
 	readChapterScripts,
@@ -47,6 +47,7 @@ import {
 	resolveLocationBaseAssetId,
 	workScope,
 } from './helpers'
+import { localEditSchema, validateLocalEdits } from './local-edit'
 import { performanceSchema, performScene } from './performances'
 import { stagingAdvice, stagingDoubts } from './staging'
 import type { ArtToolsContext, ExistingAssetCandidate } from './types'
@@ -56,13 +57,25 @@ const directiveItemSchema = obj({
 		description:
 			'从哪一句开始生效：这一句显示出来时，画面已经换好。生气地说一句话，就填那句话自己的编号。填该句行尾的 4 位编号（如 "a1b2"），不填正文；填 "" 表示场景开头。',
 	}),
-	op: oneOf(['bg', 'show', 'hide', 'face', 'costume', 'cg'] as const),
+	op: oneOf(['bg', 'show', 'hide', 'face', 'costume', 'cg', 'shadow'] as const),
+	mode: opt(
+		oneOf(['on', 'off'] as const, {
+			description:
+				'仅 shadow 必填：target 填已登场的角色编号，on 暂时遮住面容，off 恢复原色。不填素材。',
+		}),
+	),
 	asset: opt(str()),
 	slot: opt(oneOf(['left', 'center', 'right'] as const)),
 	target: opt(str()),
 })
 
 const plannedAssetItemSchema = obj({
+	outfits: opt(
+		map(str({ minLength: 1 }), {
+			description:
+				'事件插画里与舞台不同的衣着，按角色编号填造型编号。仅用于事件的造型写在这里，不登记立绘。',
+		}),
+	),
 	characterId: opt(str({ minLength: 1 })),
 	locationId: opt(str({ minLength: 1 })),
 	characters: opt(
@@ -87,6 +100,13 @@ const plannedAssetItemSchema = obj({
 	description: str({ minLength: 1 }),
 	reason: opt(str()),
 	base: opt(str({ minLength: 1 })),
+	pose: opt(
+		bool({
+			description:
+				'仅主要角色的关键动作差分填 true，kind 用 expression。全作每人至多两张额外姿势，不是配额。base 选同造型原站姿或表情，description 写清手、道具和视线；用 face 切入，动作结束再切回。',
+		}),
+	),
+	localEdit: opt(localEditSchema),
 })
 
 const sceneSchema = obj({
@@ -164,6 +184,11 @@ function rebaseExpressions(
 	// 类型由编号就能认出来：带表情段的是立绘，不为填错类型退回整场。
 	const planned = (params.newAssets ?? []).map((asset) => {
 		const face = asset.id.split('/')[2]
+		if (asset.pose)
+			return {
+				...asset,
+				base: asset.base ?? `${assetPrefixOf(asset.id)}/neutral`,
+			}
 		if (!face || asset.kind === 'character' || asset.kind === 'expression')
 			return asset
 		return {
@@ -178,15 +203,15 @@ function rebaseExpressions(
 				.map((id) => id.split('/'))
 				.filter(([head, , face]) => head === character && face === 'neutral')
 				.map(([, outfit]) => outfit),
-			...(characters.find((c) => c.id === character)?.costumes ?? []).map(
-				(c) => c.id,
-			),
+			...(characters.find((c) => c.id === character)?.costumes ?? [])
+				.filter((c) => !c.eventOnly)
+				.map((c) => c.id),
 		]),
 	]
 	const renamed = new Map<string, string>()
-	for (const { id, kind } of planned) {
+	for (const { id, kind, pose } of planned) {
 		const [character, outfit, face] = id.split('/')
-		if (kind !== 'expression' || !face) continue
+		if (pose || kind !== 'expression' || !face) continue
 		const known = outfits(character)
 		if (!known.length || known.includes(outfit)) continue
 		const target = known.includes('default') ? 'default' : known[0]
@@ -195,6 +220,7 @@ function rebaseExpressions(
 	for (const { asset } of params.directives) {
 		const [character, outfit, face] = asset?.split('/') ?? []
 		if (!asset || !face || renamed.has(asset)) continue
+		if (planned.some((a) => a.id === asset && a.pose)) continue
 		const known = outfits(character)
 		if (known.length === 1 && known[0] !== outfit)
 			renamed.set(asset, `${character}/${known[0]}/${face}`)
@@ -344,6 +370,14 @@ function useSpeakerIds(
 			base: rename(asset.base),
 			characterId: rename(asset.characterId),
 			characters: asset.characters?.map((id) => rename(id) ?? id),
+			outfits:
+				asset.outfits &&
+				Object.fromEntries(
+					Object.entries(asset.outfits).map(([id, look]) => [
+						rename(id) ?? id,
+						look,
+					]),
+				),
 		})),
 		merges:
 			scene.merges &&
@@ -481,6 +515,25 @@ async function directScene(
 				errorMessage: '舞台隐藏指令缺少必填的目标参数。',
 			})
 		}
+		if (directive.op === 'shadow') {
+			if (
+				directive.target &&
+				directive.mode &&
+				!directive.asset &&
+				!directive.slot
+			)
+				continue
+			const message = '遮光指令只填写在场角色 target 和开关 mode（on 或 off）。'
+			return artError<SceneDetails>(message, {
+				chapterId: params.chapterId,
+				sceneId: params.sceneId,
+				directivesApplied: 0,
+				sceneUpdated: false,
+				plannedAssetIds: [],
+				mergedExpressions: {},
+				errorMessage: message,
+			})
+		}
 		if (directive.op !== 'hide' && !directive.asset) {
 			return artError<SceneDetails>(
 				`舞台指令 @${directive.op} 缺少必填参数 asset。`,
@@ -504,10 +557,39 @@ async function directScene(
 	)
 	const bible = await resolveInheritedBible(ctx.project, workScope(ctx))
 
+	const eventPortrait = (id: string) => {
+		const [owner, outfit] = id.split('/')
+		const person = bible.character.find((c) => c.id === owner)
+		return person && eventOnlyLook(person, outfit)
+	}
+	// 绘制按整章排队，当前场若整场替换，不能再借用将被删除的引用。
+	const retainedRefs = newAssets.some((a) => a.pose)
+		? new Set(
+				ctx.project.database
+					.prepare(
+						'SELECT asset_id FROM chapter_asset_ref WHERE work_id=? AND chapter_id=? AND scene_id<>?',
+					)
+					.all(
+						ctx.workId,
+						params.chapterId,
+						params.replaceScene ? params.sceneId : '',
+					)
+					.map((row) => String(row.asset_id)),
+			)
+		: undefined
 	const existingCandidates: ExistingAssetCandidate[] = [
 		...existingRecords.map((record) => ({
 			id: record.assetId,
 			kind: record.kind,
+			unavailable: record.status !== 'drawn' && record.status !== 'pending',
+			pendingElsewhere:
+				record.status === 'pending' &&
+				record.metadata.chapterId !== undefined &&
+				record.metadata.chapterId !== params.chapterId &&
+				!retainedRefs?.has(record.assetId),
+			pose: record.metadata.pose === true,
+			base: record.baseAssetId ?? undefined,
+			localEdit: !!record.metadata.localEdit,
 			description:
 				typeof record.metadata.description === 'string'
 					? record.metadata.description
@@ -518,9 +600,43 @@ async function directScene(
 			.map((entry) => ({
 				id: entry.id,
 				kind: entry.type,
+				unavailable: entry.status !== 'drawn',
 			})),
-	]
+	].filter(
+		(a) =>
+			(a.kind !== 'character' && a.kind !== 'expression') ||
+			!eventPortrait(a.id),
+	)
 
+	const errors = new Set<string>()
+	const checkPortrait = (id: string) => {
+		if (eventPortrait(id))
+			errors.add(
+				`${id} 只用于事件插画，不能登记立绘或表情。请在插画的 outfits 里指定造型。`,
+			)
+	}
+	for (const asset of newAssets) {
+		if (asset.kind === 'character' || asset.kind === 'expression') {
+			checkPortrait(asset.id)
+			if (asset.base) checkPortrait(asset.base)
+		}
+		if (!asset.outfits) continue
+		for (const [owner, outfit] of Object.entries(asset.outfits)) {
+			const person = bible.character.find((c) => c.id === owner)
+			if (
+				asset.kind !== 'cg' ||
+				!asset.characters?.includes(owner) ||
+				!person?.costumes?.some((c) => c.id === outfit)
+			)
+				errors.add(
+					`${asset.id} 的 outfits 只能指定画中角色已登记的造型，请核对 ${owner}/${outfit}。`,
+				)
+		}
+	}
+	for (const { asset, op } of params.directives) {
+		if (!asset || op === 'hide' || op === 'bg' || op === 'cg') continue
+		checkPortrait(asset)
+	}
 	const combined = mergeSynonymousExpressions({
 		...rebaseExpressions(
 			params,
@@ -530,8 +646,15 @@ async function directScene(
 		existingAssets: existingCandidates,
 		bibleCharacters: bible.character,
 	})
-	if (combined.errors.length > 0) {
-		return artError<SceneDetails>(combined.errors.join(' '), {
+	validateLocalEdits(
+		newAssets,
+		existingRecords,
+		ctx.viewedBackgrounds,
+		combined.errors,
+	)
+	for (const id of Object.values(combined.appliedMerges)) checkPortrait(id)
+	if (errors.size || combined.errors.length) {
+		return artError<SceneDetails>([...errors, ...combined.errors].join(' '), {
 			chapterId: params.chapterId,
 			sceneId: params.sceneId,
 			directivesApplied: 0,
@@ -803,12 +926,16 @@ async function directScene(
 					: {}),
 				metadata: {
 					planned: true,
+					...(asset.pose ? { pose: true } : {}),
 					...(resolvedCharacterId ? { characterId: resolvedCharacterId } : {}),
 					...(resolvedOutfitId ? { outfitId: resolvedOutfitId } : {}),
 					...(resolvedLocationId ? { locationId: resolvedLocationId } : {}),
 					name: asset.name,
 					description: asset.description,
-					...(asset.kind === 'cg' ? { outfits: wornAt(asset.id) } : {}),
+					...(asset.localEdit ? { localEdit: asset.localEdit } : {}),
+					...(asset.kind === 'cg'
+						? { outfits: { ...wornAt(asset.id), ...asset.outfits } }
+						: {}),
 					...(asset.reason ? { reason: asset.reason } : {}),
 					chapterId: params.chapterId,
 					sceneId: params.sceneId,

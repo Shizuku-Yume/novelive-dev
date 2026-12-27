@@ -38,6 +38,7 @@ export function reactionAsset(before: Row, after: Row) {
 	)
 	if (
 		sprite &&
+		!sprite.shadow &&
 		before.state.sprites[sprite.position]?.assetId ===
 			`${person}/${costume}/neutral` &&
 		after.used.some(
@@ -81,6 +82,7 @@ export function* silentTails(timeline: Row[], rows: number[]) {
 				!visible(next) ||
 				next.line.speaker === person ||
 				occupant.assetId !== sprite.assetId ||
+				occupant.shadow !== sprite.shadow ||
 				next.actions.some(
 					({ args, assets, name }) =>
 						(name === 'move' && args.slot === sprite.position) ||

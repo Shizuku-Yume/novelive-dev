@@ -130,6 +130,7 @@ export function snapshot(stage: StageState) {
 			slot,
 			asset: s.assetId,
 			x: s.transform.x,
+			...(s.shadow && { shadow: true }),
 		})),
 	}
 }

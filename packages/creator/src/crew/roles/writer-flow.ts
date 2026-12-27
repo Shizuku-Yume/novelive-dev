@@ -1023,6 +1023,9 @@ function formatDraft(
 			: null,
 		`- 目标语言：${targetLanguage}（直接以此语言创作，严禁先写源语言再机翻）`,
 		`- 改编强度：${ADAPTATION_LABELS[adaptation] ?? adaptation}`,
+		options.revision
+			? '- 只改交办处。先核对引语前后的说话人，保留原有心声、语气、等待与演出落点。'
+			: '- 按点击顺序读一遍：姓名栏或心声已交代的归属不另占一击；动作和语气跟对人，有意的沉默和转折独立留拍。纸上实际写下的信文或字条逐句用旁白 {form letter}…{/form}，落款用 {form signature}…{/form}；不要把读写动作或心声也包进去。',
 		`- 演出密度：${DENSITY_LABELS[density] ?? density}（由导演编排，正文不写舞台指令）`,
 		allCustomMarks.length > 0
 			? `- 已登记自定义文本标记：${allCustomMarks.map((m) => `{${m}}…{/${m}}`).join('、')}`

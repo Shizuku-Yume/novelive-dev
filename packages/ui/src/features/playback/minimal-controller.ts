@@ -23,7 +23,11 @@ export function minimalControlsController(
 	mode: PlaybackMode,
 	progress: PlaybackProgress,
 	signal: AbortSignal,
-): PlayerControlsController & { rendered(beat: Beat | undefined): void } {
+): PlayerControlsController & {
+	rendered(beat: Beat | undefined): void
+	settingsApplied: Promise<void>
+} {
+	const initial = Promise.withResolvers<void>()
 	const beats = scenes.flatMap(({ scene, beats }) =>
 		beats.map((beat) => ({ sceneId: scene.id, beat })),
 	)
@@ -75,12 +79,14 @@ export function minimalControlsController(
 		() => {
 			observer.disconnect()
 			listeners.clear()
+			initial.resolve()
 		},
 		{ once: true },
 	)
 	return {
 		rendered,
 		mode,
+		settingsApplied: initial.promise,
 		frame: () => current,
 		subscribe(listener) {
 			listeners.add(listener)
@@ -111,6 +117,7 @@ export function minimalControlsController(
 				String(settings.autoPlaySpeedMultiplier),
 			)
 			host.dispatchEvent(new Event('novelive:player-settings'))
+			initial.resolve()
 		},
 	}
 }

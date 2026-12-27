@@ -97,10 +97,8 @@
 
 /* 画框不占正文高度，不改变舞台底栏、会话侧栏和注音的预留位置。 */
 [data-reading-theme][data-dialogue-style="soft"]
-	:is(
-		[data-kind="narration"],
-		[data-kind="dialogue"],
-		[data-kind="inner"]
+	:is([data-kind="narration"], [data-kind="dialogue"], [data-kind="inner"]):not(
+		[data-form]
 	)::before {
 	content: "";
 	position: absolute;
@@ -129,7 +127,7 @@
 }
 
 [data-reading-theme="brass"][data-dialogue-style="soft"]
-	[data-kind="narration"]::before {
+	[data-kind="narration"]:not([data-form])::before {
 	content: none;
 }
 

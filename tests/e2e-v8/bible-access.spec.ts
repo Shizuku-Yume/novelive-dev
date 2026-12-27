@@ -31,6 +31,18 @@ test('设定集 · 长角色表查别名，核对出处后回到原档案', asyn
 			id: `cast${String(i + 1).padStart(2, '0')}`,
 			name,
 			major: i === 0,
+			costumes:
+				i === 0
+					? [
+							{ id: 'coat', name: '制服', description: '深蓝色值班制服。' },
+							{
+								id: 'blanket',
+								name: '毛毯',
+								description: '一条灰白格毛毯裹住双腿。',
+								eventOnly: true,
+							},
+						]
+					: undefined,
 			identity: '旧校舍值班员',
 			aliases: name === '程望舒' ? ['提灯人'] : [],
 			status: 'confirmed',
@@ -86,6 +98,14 @@ test('设定集 · 长角色表查别名，核对出处后回到原档案', asyn
 
 		await openBible.click()
 		await expect(main.getByRole('heading', { name: '沈明远' })).toBeVisible()
+		await tab('造型与表情').click()
+		const section = (name: string) =>
+			main.getByRole('heading', { name, exact: true }).locator('..')
+		await expect(section('还没画的造型')).toContainText('值班制服')
+		await expect(section('还没画的造型')).not.toContainText('毛毯')
+		await expect(section('仅用于事件插画')).toContainText('灰白格毛毯')
+		await shot('bible-event-costume', main)
+		await resize(1280, 800)
 		await page.keyboard.press('Control+f')
 		const search = bible.getByRole('searchbox', { name: '搜索角色' })
 		await expect(search).toBeFocused()

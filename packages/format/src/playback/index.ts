@@ -83,6 +83,7 @@ export type StageSlot = NonNullable<CompiledAction['assets'][number]['slot']>
 
 export interface SpriteState {
 	assetId: AssetId
+	shadow?: true
 	position: StageSlot
 	transform: {
 		x: number

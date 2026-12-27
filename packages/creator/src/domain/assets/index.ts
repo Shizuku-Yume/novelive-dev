@@ -39,6 +39,7 @@ export {
 	cardSlugLabel,
 	chapterHeading,
 } from './labels'
+export { type LocalEdit, prepareLocalEdit, validLocalEdit } from './local-edit'
 export {
 	type AssetReference,
 	listAssetReferences,

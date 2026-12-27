@@ -155,8 +155,8 @@ it('rebuilds the cut from package entries alone, including implicit CG and locat
 		sceneIds: ['12345678', '22345678', '32345678'],
 	}
 	const sources = [
-		'scene 窗边\nsource p0001\n@bg room/dusk\n@show traveler/coat/calm left\n@zoom 1.1 target center\n: 暮色。 #0001\n@zoom 1.5 target left\n@shake\n: 回头！ #0002\n@zoom 1.1 target center\n@cg cg-window\n: 窗外。 #0003\n',
-		'scene 入夜\nsource p0002\n: 雨声。 #0004\n@bg room/night\n: 雨停。 #0005\n',
+		'scene 窗边\nsource p0001\n@bg room/dusk\n@show traveler/coat/calm left\n@shadow traveler on\n@zoom 1.1 target center\n: 暮色。 #0001\n@zoom 1.5 target left\n@shake\n: 回头！ #0002\n@zoom 1.1 target center\n@cg cg-window\n: 窗外。 #0003\n',
+		'scene 入夜\nsource p0002\n: 雨声。 #0004\n@bg room/night\n@shadow traveler off\n: 雨停。 #0005\n',
 		'scene 街口\nsource p0003\n@bg street/day\n: 天亮。 #0006\n',
 	]
 	const registry = projectFiles.assetRegistry({ level: 'series' })
@@ -209,17 +209,18 @@ it('rebuilds the cut from package entries alone, including implicit CG and locat
 				stage.cg,
 				stage.sprites.left?.assetId,
 				stage.background?.assetId,
+				stage.sprites.left?.shadow,
 			]
 		},
 	)
 	const actor = 'traveler/coat/calm'
 	expect(frames).toEqual([
-		[1.1, null, actor, 'room/dusk'],
-		[1.5, null, actor, 'room/dusk'],
-		[1.1, 'cg-window', actor, 'room/dusk'],
-		[1.1, 'cg-window', actor, 'room/dusk'],
-		[1.1, null, actor, 'room/night'],
-		[1.1, null, undefined, 'street/day'],
+		[1.1, null, actor, 'room/dusk', true],
+		[1.5, null, actor, 'room/dusk', true],
+		[1.1, 'cg-window', actor, 'room/dusk', true],
+		[1.1, 'cg-window', actor, 'room/dusk', true],
+		[1.1, null, actor, 'room/night', undefined],
+		[1.1, null, undefined, 'street/day', undefined],
 	])
 })
 

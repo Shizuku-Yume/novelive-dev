@@ -863,6 +863,18 @@ describe('Task 48 real-run contract fixes', () => {
 							asset: 'jiang_xiaoman/default/neutral',
 							slot: 'center',
 						},
+						{
+							atLineId: '0001',
+							op: 'shadow',
+							target: 'jiang_xiaoman',
+							mode: 'on',
+						},
+						{
+							atLineId: '0002',
+							op: 'shadow',
+							target: 'jiang_xiaoman',
+							mode: 'off',
+						},
 					],
 					newAssets: [
 						{
@@ -890,7 +902,12 @@ describe('Task 48 real-run contract fixes', () => {
 		expect(res.isError).toBeFalsy()
 
 		const updated = await readSceneScript(project, ref, SCENE_ID)
-		expect(updated.source).toContain('@show jiang_xiaoman/default/neutral')
+		expect(updated.source).toContain(
+			'@show jiang_xiaoman/default/neutral center\n@shadow jiang_xiaoman on\n: 秋风',
+		)
+		expect(updated.source).toContain(
+			'@shadow jiang_xiaoman off\njiang_xiaoman:',
+		)
 
 		const charAsset = project.store.getAsset(
 			WORK_ID,
@@ -1708,7 +1725,13 @@ describe('71 首章主要角色造型', () => {
 		{ scenario: '全自动仍生产、监修和采用', manual: false, cast: true },
 		{ scenario: '没有首章主要角色，直接继续', manual: true, cast: false },
 		{ scenario: '空设定集无造型任务', manual: true, cast: false, empty: true },
-	])('$scenario', async ({ manual, cast, empty }) => {
+		{
+			scenario: '主要角色只有事件造型，不等立绘确认',
+			manual: true,
+			cast: false,
+			seated: true,
+		},
+	])('$scenario', async ({ manual, cast, empty, seated }) => {
 		let images: string[]
 		await replayScenario(
 			async (h, p) => {
@@ -1741,6 +1764,22 @@ describe('71 首章主要角色造型', () => {
 						],
 					})
 				const scope = { level: 'work', volumeId, workId } as const
+				if (seated)
+					await p.write(projectFiles.character(scope, 'guest'), {
+						formatVersion,
+						entries: [
+							{
+								id: 'guest',
+								name: '来客',
+								major: true,
+								aliases: [],
+								status: 'confirmed',
+								costumes: [
+									{ id: 'wrap', description: '旧毯', eventOnly: true },
+								],
+							},
+						],
+					})
 				for (const person of empty ? [] : firstChapterCast(cast))
 					await p.write(projectFiles.character(scope, person.id), {
 						formatVersion,

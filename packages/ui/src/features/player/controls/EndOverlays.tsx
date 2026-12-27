@@ -34,6 +34,11 @@ export function progressText(progress?: string) {
 		.join(' · ')
 }
 
+// 让 Tab 从结尾动作开始；不要把翻页时仍按住的回车交给重播按钮。
+function focusEnding(title: HTMLHeadingElement | null) {
+	title?.focus({ focusVisible: false })
+}
+
 export function EndOverlays({
 	approval,
 	onDraftEnd,
@@ -48,7 +53,8 @@ export function EndOverlays({
 	onResume,
 	exit,
 	onLibrary,
-	onReplayChapter,
+	complete,
+	onReplay,
 }: {
 	approval?: PlaytestApproval
 	onDraftEnd?: () => void
@@ -62,8 +68,9 @@ export function EndOverlays({
 	skipRead: boolean
 	onResume(): void
 	exit?: PlayerControlsProps['exit']
-	onLibrary?: () => void
-	onReplayChapter?: () => void
+	onLibrary(): void
+	complete: boolean
+	onReplay(): void
 }) {
 	if (ended && onDraftEnd) {
 		if (screen) return null
@@ -78,7 +85,7 @@ export function EndOverlays({
 						<Button variant="primary" onClick={onDraftEnd}>
 							{t('去剧本修改')}
 						</Button>
-						<Button icon={RotateCcw} onClick={onReplayChapter}>
+						<Button icon={RotateCcw} onClick={onReplay}>
 							{t('重新播放')}
 						</Button>
 					</div>
@@ -111,11 +118,7 @@ export function EndOverlays({
 						>
 							{t('确认本章')}
 						</Button>
-						<Button
-							variant="secondary"
-							icon={RotateCcw}
-							onClick={onReplayChapter}
-						>
+						<Button variant="secondary" icon={RotateCcw} onClick={onReplay}>
 							{t('重新播放')}
 						</Button>
 					</div>
@@ -123,10 +126,33 @@ export function EndOverlays({
 			</div>
 		)
 	}
+	if (complete) {
+		if (screen) return null
+		return (
+			<div className="play-end-overlay play-finale">
+				<h3 ref={focusEnding} tabIndex={-1}>
+					{t('全书完')}
+				</h3>
+				<div className="play-finale-actions">
+					<Button
+						className="play-finale-replay"
+						variant="ghost"
+						icon={RotateCcw}
+						onClick={onReplay}
+					>
+						{t('重新播放')}
+					</Button>
+					<Button variant="ghost" icon={LibraryBig} onClick={onLibrary}>
+						{t('回到书库')}
+					</Button>
+				</div>
+			</div>
+		)
+	}
 	const waitProgress = waiting
 		? chapterPhaseFraction(waiting.progress.split(' · '))
 		: undefined
-	const finale = exit ?? (onLibrary && { label: t('返回书库'), run: onLibrary })
+	const finale = exit ?? { label: t('返回书库'), run: onLibrary }
 	return (
 		<>
 			{waiting && (
@@ -186,21 +212,19 @@ export function EndOverlays({
 								{reread ? t('重看结束') : t('已读到最新进度')}
 							</h3>
 							<div className="play-end-actions">
-								{finale && (
-									<Button
-										className="play-action"
-										variant="primary"
-										icon={exit ? LogOut : LibraryBig}
-										onClick={finale.run}
-									>
-										{finale.label}
-									</Button>
-								)}
+								<Button
+									className="play-action"
+									variant="primary"
+									icon={exit ? LogOut : LibraryBig}
+									onClick={finale.run}
+								>
+									{finale.label}
+								</Button>
 								<Button
 									className="play-action"
 									variant="secondary"
 									icon={RotateCcw}
-									onClick={() => onReplayChapter?.()}
+									onClick={onReplay}
 								>
 									{t('重新播放')}
 								</Button>

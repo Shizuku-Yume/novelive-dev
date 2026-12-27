@@ -83,6 +83,7 @@ export async function defaultInspectAsset(
 		const review = await preparePortraitReview(
 			bytes,
 			base ? await project.readFile(base.path) : undefined,
+			input.task.metadata?.pose === true,
 		)
 		images = review.images
 		portraitNote = review.note

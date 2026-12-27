@@ -1,4 +1,3 @@
-import type { Style } from '@novelive/format/model'
 import {
 	AgentRuntimeError,
 	type CrewTool,
@@ -17,6 +16,7 @@ import {
 	getAttempt,
 	listAssetCandidates,
 	listAssetReferences,
+	prepareLocalEdit,
 	primaryStyle,
 	recordAttemptCandidate,
 	registerPainterCandidate,
@@ -60,6 +60,12 @@ import {
 	workScope,
 } from './helpers'
 import { paintDelivery, savePaintInput } from './paint-delivery'
+import {
+	readFrozenBytes,
+	type StyleSnapshot,
+	saveStyleSnapshot,
+	selectStyleRefsForKind,
+} from './paint-references'
 import { type ArtPaintArgs, artPaintSchema } from './paint-schema'
 import {
 	buildAppearanceLock,
@@ -73,8 +79,8 @@ import type {
 	ArtImageRenderRequest,
 	ArtImageRenderResult,
 	ArtPaintReference,
-	ArtPromptInput,
 	ArtToolsContext,
+	PlannedAssetInputItem,
 } from './types'
 import { usageNote } from './usage-note'
 
@@ -101,81 +107,6 @@ interface ArtPaintDetails {
 	/** 正在用这张图的章节；采用新图后一起换。 */
 	usedIn?: string[]
 	errorMessage?: string
-}
-
-function selectStyleRefsForKind(
-	style: Style | undefined,
-	kind: ArtPromptInput['kind'],
-	limit: number,
-): ArtPaintReference[] {
-	const isMain = (ref: { description: string }) =>
-		ref.description.includes('主视觉')
-	// 重画主视觉不拿旧主视觉当画风，否则越改越像原来那张。
-	const refs = (style?.references ?? []).filter(
-		(ref) => kind !== 'main-visual' || !isMain(ref),
-	)
-	const wantedAssetType =
-		kind === 'character' || kind === 'expression'
-			? 'sprite'
-			: kind === 'location' || kind === 'variant'
-				? 'scene'
-				: kind === 'cg'
-					? 'cg'
-					: undefined
-
-	const matching = wantedAssetType
-		? refs.filter((ref) => !ref.assetType || ref.assetType === wantedAssetType)
-		: refs
-	const pool =
-		matching.length || style?.source?.kind === 'library' ? matching : refs
-
-	// 主视觉优先作为第一张风格参考，其余补充风格参考紧随其后（默认最多 3 张：主视觉 + 2 张补充参考）
-	const sorted = [...pool].sort((a, b) => Number(isMain(b)) - Number(isMain(a)))
-
-	return sorted.slice(0, limit).map((ref) => ({
-		path: ref.path,
-		role: 'style',
-		label: ref.description,
-	}))
-}
-
-type StyleSnapshot = {
-	selectByKind?: boolean
-	style: Style | null
-	references: { source: string; data: string }[]
-}
-
-async function readFrozenBytes(ctx: ArtToolsContext, ref: ContentRef) {
-	const bytes = await ctx.project.readFile(ref.path)
-	if (contentRefForBytes(ref.path, bytes).contentId !== ref.contentId)
-		throw new DomainProjectError(
-			'invalid_document',
-			'原绘制的参考资料与快照不一致。',
-		)
-	return bytes
-}
-
-async function saveStyleSnapshot(
-	ctx: ArtToolsContext,
-	style: Style | undefined,
-	refs: ArtPaintReference[],
-	signal?: AbortSignal,
-) {
-	const snapshot = Buffer.from(
-		JSON.stringify({
-			style: style ?? null,
-			references: refs.flatMap((ref) =>
-				ref.role === 'style' && ref.bytes
-					? [{ source: ref.path, data: ref.bytes.toString('base64') }]
-					: [],
-			),
-		} satisfies StyleSnapshot),
-	)
-	const prefix = `volumes/${ctx.volumeId}/works/${ctx.workId}/inputs/image-style`
-	const ref = contentRefForBytes(prefix, snapshot)
-	ref.path = `${prefix}/${ref.contentId}.json`
-	await savePaintInput(ctx, ref.path, snapshot, signal)
-	return ref
 }
 
 export function createArtPaintTool(ctx: ArtToolsContext) {
@@ -531,6 +462,8 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 
 				const derived =
 					params.kind === 'expression' || params.kind === 'variant'
+				const poseVariant =
+					params.kind === 'expression' && existingAsset?.metadata.pose === true
 				const transparent =
 					params.kind === 'character' || params.kind === 'expression'
 				const target = transparent
@@ -598,6 +531,8 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					ctx.workId,
 					params.assetId,
 				)
+				const localEdit = existingAsset?.metadata
+					.localEdit as PlannedAssetInputItem['localEdit']
 				const currentPath =
 					params.change && params.kind !== 'expression'
 						? (candidates.find((c) => c.candidateId === params.candidateId)
@@ -605,9 +540,11 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 							existingAsset?.currentContent?.path ??
 							candidates.at(-1)?.filePath)
 						: undefined
-				const currentBytes =
+				const editSource =
 					currentPath &&
 					(await readOptionalProjectBytes(ctx.project, currentPath))
+				// 局部修订只借用候选的选区，框外和版本回执始终取自导演看过的正式背景。
+				const currentBytes = localEdit ? undefined : editSource
 				const requiredCount =
 					(currentBytes || derived || resolvedBaseAssetId ? 1 : 0) +
 					(sourceCandidate ? 1 : 0) +
@@ -811,6 +748,29 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					baseImage?.bytes && (!currentBytes || annotated)
 						? contentRefForBytes(baseImage.path, baseImage.bytes)
 						: null
+				if (
+					localEdit &&
+					(!baseImage?.bytes ||
+						!imageRef ||
+						!resolvedBaseAssetId ||
+						localEdit.contentId !== imageRef.contentId)
+				) {
+					const errorMessage =
+						'局部变化的基准背景已更换，请重新看图并框定范围。'
+					return artError<ArtPaintDetails>(errorMessage, {
+						assetId,
+						checkPassed: false,
+						referenceCount: 0,
+						errorMessage,
+					})
+				}
+				const localPatch =
+					localEdit && baseImage?.bytes
+						? await prepareLocalEdit(baseImage.bytes, localEdit)
+						: undefined
+				const renderSize = localPatch
+					? { width: localPatch.area.width, height: localPatch.area.height }
+					: target
 				const portraitNote = annotated
 					? buildPortraitNote(
 							annotated,
@@ -822,6 +782,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					: undefined
 				const compiledPrompt = compileArtPrompt({
 					kind: params.kind,
+					poseVariant,
 					description: params.description ?? params.subject,
 					style: styleText,
 					slots: {
@@ -846,7 +807,11 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 						?.description,
 					keep: params.keep,
 					retryNote: params.retryNote,
-					...(currentBytes ? { change: params.change } : {}),
+					change: localEdit
+						? [localEdit.change, params.change].filter(Boolean).join('；')
+						: currentBytes
+							? params.change
+							: undefined,
 				})
 
 				const inputDir = `volumes/${ctx.volumeId}/works/${ctx.workId}/inputs`
@@ -868,6 +833,15 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				if (!currentBytes && baseRef && baseImage?.bytes) {
 					baseRef.path = `${inputDir}/image-base/${baseRef.contentId}.webp`
 					await savePaintInput(ctx, baseRef.path, baseImage.bytes, signal)
+				}
+				if (localPatch) {
+					for (const ref of assembledRefs) {
+						if (!ref.bytes) continue
+						if (ref === baseImage)
+							ref.bytes = await localPatch.crop(editSource || ref.bytes)
+						else if (ref.path === sourceCandidate?.filePath)
+							ref.bytes = await localPatch.crop(ref.bytes)
+					}
 				}
 				const styleSnapshotRef = await saveStyleSnapshot(
 					ctx,
@@ -932,6 +906,28 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					)
 				}
 
+				const patchBase =
+					localEdit && resolvedBaseAssetId
+						? {
+								baseAssetId: resolvedBaseAssetId,
+								contentId: localEdit.contentId,
+							}
+						: undefined
+				if (
+					!resumeKey &&
+					patchBase &&
+					ctx.project.store.getAsset(ctx.workId, patchBase.baseAssetId)
+						?.currentContent?.contentId !== patchBase.contentId
+				) {
+					const errorMessage =
+						'局部变化的基准背景已更换，请重新看图并框定范围。'
+					return artError<ArtPaintDetails>(errorMessage, {
+						assetId,
+						checkPassed: false,
+						referenceCount: 0,
+						errorMessage,
+					})
+				}
 				const assistant = !resumeKey
 					? ctx.project.database
 							.prepare(
@@ -997,6 +993,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					let rendered: ArtImageRenderResult
 					try {
 						const imageInput = {
+							localEdit: patchBase,
 							requestKey: activeRequest.requestKey,
 							checkpoint: (image, index = 0) =>
 								delivery.save(activeRequest.requestKey, image, index),
@@ -1015,8 +1012,8 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 									label: ref.label,
 									bytes: ref.bytes,
 								})),
-							width: target.width,
-							height: target.height,
+							width: renderSize.width,
+							height: renderSize.height,
 							transparent,
 							quality: params.quality,
 							signal,
@@ -1172,12 +1169,15 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					const { prepared, checkResult } = await preparePaintCandidates(
 						ctx.imageEngine,
 						rendered,
-						target,
+						renderSize,
 						{
 							transparent,
-							base: derived ? assembledRefs[0]?.bytes : undefined,
+							base:
+								derived && !localPatch ? assembledRefs[0]?.bytes : undefined,
+							poseVariant,
 							cutAtKnees:
-								params.kind === 'character' && (character?.stature ?? 1) >= 0.5,
+								(params.kind === 'character' || poseVariant) &&
+								(character?.stature ?? 1) >= 0.5,
 						},
 						signal,
 					)
@@ -1187,8 +1187,10 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					const dbKind: AssetKind =
 						params.kind === 'main-visual' ? 'style' : params.kind
 					let rejected: string | undefined
+					let previewPath: string | undefined
 					if (prepared.length) {
-						await registerPainterCandidate(ctx.project, {
+						const registered = await registerPainterCandidate(ctx.project, {
+							localPatch,
 							workId: ctx.workId,
 							volumeId: ctx.volumeId,
 							assetId: params.assetId,
@@ -1244,6 +1246,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 							actor: ctx.role,
 							signal,
 						})
+						if (localPatch) previewPath = registered.candidate.filePath
 						await delivery.clear()
 					}
 
@@ -1274,16 +1277,22 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 					}
 
 					const candidateId = candidateIds[0]
+					const { width, height } = localPatch ?? checkResult
 					const { usedIn, unused } = usageNote(ctx, params.assetId)
 
 					// 只在创作者的对话里带图：流程里的图另有监修验收。垫中灰底，抠坏的地方才看得出来。
 					const seen =
 						vision && ctx.adoptCandidate
-							? await prepareLlmImage(checkResult.png, {
-									maxEdge: 768,
-									flattenAlpha: true,
-									background: '#8c9098',
-								})
+							? await prepareLlmImage(
+									previewPath
+										? await ctx.project.readFile(previewPath)
+										: checkResult.png,
+									{
+										maxEdge: 768,
+										flattenAlpha: true,
+										background: '#8c9098',
+									},
+								)
 							: undefined
 
 					return {
@@ -1291,7 +1300,7 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 							{
 								type: 'text',
 								text:
-									`已完成资产「${params.assetId}」绘制并通过技术校验，候选版本为 ${candidateId}（${checkResult.width}×${checkResult.height}）。${ctx.adoptCandidate ? '图已直接显示在本对话里，创作者可以当场采用或放弃。他明说过画好直接换上，才用 assets_adopt 替他换；说先看看就等他表态。要照这张接着画表情，得先采用它。' : '接下来由美术监修看图验收，要改会带着意见回来。'}` +
+									`已完成资产「${params.assetId}」绘制并通过技术校验，候选版本为 ${candidateId}（${width}×${height}）。${ctx.adoptCandidate ? '图已直接显示在本对话里，创作者可以当场采用或放弃。他明说过画好直接换上，才用 assets_adopt 替他换；说先看看就等他表态。要照这张接着画表情，得先采用它。' : '接下来由美术监修看图验收，要改会带着意见回来。'}` +
 									(candidateIds.length > 1
 										? `同次绘制另有候选：${candidateIds.slice(1).join('、')}。`
 										: '') +
@@ -1330,13 +1339,13 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 							assetId: params.assetId,
 							versionId: candidateId,
 							candidateIds,
-							width: checkResult.width,
+							width,
 							assetLabel: workAssetLabel(
 								ctx.project,
 								ctx.workId,
 								params.assetId,
 							),
-							height: checkResult.height,
+							height,
 							checkPassed: true,
 							usedIn,
 							referenceCount: assembledRefs.length,

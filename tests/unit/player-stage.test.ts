@@ -1,3 +1,4 @@
+import { playerProgressRequest } from '@novelive/creator/contract'
 import { compileScript } from '@novelive/format/script'
 import { PlaybackProgress } from '@novelive/player/progress'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -139,6 +140,69 @@ it('preserves main custom-mark styling and viewport metrics when mounting stage 
 	abort.abort()
 })
 
+it('keeps the reveal in its own click and restores the note without inventing a speaker', async () => {
+	const compiled = compileScript(
+		[
+			'scene 夜',
+			'source p0001',
+			': 信上写着： #d19c',
+			': {form letter}我到了。{/form} #aa40',
+			': {form signature}小林。{/form} #42f1',
+			': {form announcement}第二幕{/form} #0010',
+			': 小林。 #0011',
+		].join('\n'),
+		{ ...context, paragraphIds: ['p0001'], sceneIds: [position.sceneId] },
+	)
+	if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics))
+	const abort = new AbortController()
+	const host = new Element()
+	const player = await mount(
+		host as unknown as HTMLElement,
+		compiled.scenes,
+		abort.signal,
+		{
+			chapterId: position.chapterId,
+		},
+	)
+	const advance = async (id: string) => {
+		host.dispatchEvent(new Event('click'))
+		await vi.waitFor(() =>
+			expect(player?.snapshot?.position.sentenceId).toBe(id),
+		)
+	}
+	await advance('aa40')
+	const note = player?.snapshot
+	if (!note || !player) throw new Error('Missing letter snapshot')
+	expect(note.stage.text).toMatchObject({
+		kind: 'narration',
+		content: [
+			{ type: 'open', name: 'form', argument: 'letter' },
+			{ type: 'text', text: '我到了。' },
+			{ type: 'close', name: 'form' },
+		],
+	})
+	await advance('42f1')
+	expect(player.snapshot?.stage.text?.content[0]).toMatchObject({
+		argument: 'signature',
+	})
+	await advance('0010')
+	expect(player.snapshot?.stage.text?.content[0]).toMatchObject({
+		argument: 'announcement',
+	})
+	await advance('0011')
+	expect(player.snapshot?.stage.text?.content).toEqual([
+		{ type: 'text', text: '小林。' },
+	])
+	await player.restore(note)
+	expect(mountText).toHaveBeenLastCalledWith(
+		expect.anything(),
+		note.stage.text?.content,
+		expect.objectContaining({ auto: false }),
+	)
+	await advance('42f1')
+	abort.abort()
+})
+
 it('does not install a blank opening for empty preview history before the first background fade', async () => {
 	const scenes = fixture()
 	scenes[0].beats[0].actions[0].args = { transition: 'fade', duration: 0.5 }
@@ -196,6 +260,56 @@ it('starts at the requested sentence, reconstructs prior state, and delivers ori
 	host.dispatchEvent(new Event('click'))
 	await vi.waitFor(() => expect(rendered).toHaveBeenLastCalledWith(undefined))
 	expect(snapshots).toHaveBeenCalledTimes(2)
+	abort.abort()
+})
+
+it('keeps the final text page until leaving the stage when the host supplies the ending', async () => {
+	const abort = new AbortController()
+	const host = new Element()
+	const rendered = vi.fn()
+	const snapshots = vi.fn()
+	await mount(host as unknown as HTMLElement, fixture(), abort.signal, {
+		start: { ...position, sentenceId: '0003' },
+		endText: null,
+		onBeat: rendered,
+		onSnapshot: snapshots,
+	})
+	const text = vi.mocked(mountText).mock.results.at(-1)?.value
+	host.dispatchEvent(new Event('click'))
+	expect(rendered).toHaveBeenLastCalledWith(undefined)
+	expect(snapshots).toHaveBeenCalledOnce()
+	expect(text.dispose).not.toHaveBeenCalled()
+	abort.abort()
+	expect(text.dispose).toHaveBeenCalledOnce()
+})
+
+it('restores the same final page after a trailing wait and stage direction', async () => {
+	const compiled = compileScript(
+		'scene 夜\nsource p0001\n@show traveler/coat/calm center\n: Last #0001\n@wait #0002\n@move center left duration 0.01',
+		{ ...context, paragraphIds: ['p0001'], sceneIds: [position.sceneId] },
+	)
+	if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics))
+	const abort = new AbortController()
+	const host = new Element()
+	const rendered = vi.fn()
+	const player = await mount(
+		host as unknown as HTMLElement,
+		compiled.scenes,
+		abort.signal,
+		{ endText: null, onBeat: rendered },
+	)
+	const text = vi.mocked(mountText).mock.results[0].value
+	const overlay = vi.mocked(mountText).mock.calls[0][2]?.viewport?.element
+	host.dispatchEvent(new Event('click'))
+	await vi.waitFor(() => expect(overlay?.inert).toBe(true))
+	expect(player.state.text).toBeNull()
+	host.dispatchEvent(new Event('click'))
+	await vi.waitFor(() => expect(rendered).toHaveBeenLastCalledWith(undefined))
+	expect(player.state.sprites.center?.transform.x).toBe(240)
+	expect(overlay?.inert).toBe(false)
+	expect(text.dispose).not.toHaveBeenCalled()
+	expect(mountText).toHaveBeenCalledOnce()
+	expect(player.progress.history.entries).toHaveLength(1)
 	abort.abort()
 })
 
@@ -347,6 +461,81 @@ it('prefers restored position over start, replays saved state, and does not reru
 		expect.objectContaining({ auto: false }),
 	)
 	abort.abort()
+})
+
+it('keeps an identity hidden through replay and loading, not past its reveal or into another chapter', async () => {
+	const compiled = compileScript(
+		`scene 路口
+source p0001
+@show traveler/coat/calm center
+@shadow traveler on
+: 灯下。 #0001
+@face traveler/smile
+@move center left
+: 灯下。 #0002
+@shadow traveler off
+: 灯下。 #0003`,
+		{
+			...context,
+			paragraphIds: ['p0001'],
+			sceneIds: [position.sceneId],
+			playback: true,
+		},
+	)
+	if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics))
+	const stage = await mountPlayerStage(
+		new Element() as unknown as HTMLElement,
+		resources,
+	)
+	const params = {
+		scenes: compiled.scenes,
+		chapterId: position.chapterId,
+		onAssetFailure: vi.fn(),
+		onError: vi.fn(),
+	}
+	try {
+		const player = await stage.play({ ...params, start: position })
+		const saved = player.snapshot
+		if (!saved) throw new Error('Missing save')
+		expect(saved.stage.sprites.center).toMatchObject({
+			shadow: true,
+			assetId: 'traveler/coat/smile',
+			transform: { x: 240 },
+		})
+		expect(
+			playerProgressRequest.check({
+				operation: 'saveSlot',
+				workId: 'work',
+				slot: { kind: 'quick' },
+				snapshot: saved,
+				rect: { x: 0, y: 0, width: 960, height: 540 },
+			}),
+		).toBe(true)
+		const reveal = await stage.play({
+			...params,
+			start: { ...position, sentenceId: '0003' },
+			progress: player.progress,
+		})
+		expect(reveal.state.sprites.center?.shadow).toBeUndefined()
+		const previous = reveal.progress.rollback()
+		if (!previous) throw new Error('Missing history')
+		await reveal.restore(previous)
+		expect(reveal.state).toEqual(saved.stage)
+		const loaded = await stage.play({
+			...params,
+			restore: JSON.parse(JSON.stringify(saved)),
+		})
+		expect(loaded.state).toEqual(saved.stage)
+		const next = await stage.play({
+			...params,
+			chapterId: 'next',
+			scenes: fixture(),
+		})
+		expect(next.state.sprites.center?.assetId).toBe('traveler/coat/calm')
+		expect(next.state.sprites.center?.shadow).toBeUndefined()
+	} finally {
+		await stage.destroy()
+	}
 })
 
 it('reconstructs carried CG, cast and prior zoom on seek and restore without replaying the impact', async () => {

@@ -110,6 +110,14 @@ export function useDirectionLabels(workId: string, editor: Editor) {
 		if (['bg', 'show', 'face', 'costume', 'cg', 'fg'].includes(kind))
 			detail = first === 'none' ? t('移除') : asset(first)
 		if (kind === 'hide') detail = editor.speakerNames[first] ?? slot[first]
+		if (kind === 'shadow')
+			return [
+				second === 'on' ? t('隐藏面容') : t('恢复面容'),
+				editor.speakerNames[first] ??
+					book?.bible.character.find((c) => c.id === first)?.name,
+			]
+				.filter(Boolean)
+				.join(' · ')
 		if (kind === 'move') detail = [slot[first], slot[second]].join(' → ')
 		if (kind === 'camera') detail = motions[first]
 		if (kind === 'zoom')

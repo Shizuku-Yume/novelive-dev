@@ -3,6 +3,75 @@ import { callCreator, publishV8Chapter } from './support/project'
 import { holdTurn } from './support/source-turn'
 import { localCrew, onStudio } from './support/studio'
 
+test('整句旁白形式：预览、改字、纸笺大字分页和署名', async () => {
+	await onStudio(test.info(), async (page, { workId }) => {
+		await publishV8Chapter(page, workId)
+		const button = (name: string) =>
+			page.getByRole('button', { name, exact: true })
+		const tab = (name: string) => page.getByRole('tab', { name, exact: true })
+		const script = page.getByTestId('script')
+		const line = (n: number) =>
+			script.getByRole('textbox', { name: `第 ${n} 行`, exact: true })
+		const details = async (n: number) => {
+			await script
+				.getByTestId('script-line')
+				.nth(n - 1)
+				.hover()
+			await button(`编辑第 ${n} 行细节`).click()
+		}
+		await button('剧本').click()
+		await details(1)
+		await tab('书信').click()
+		await button('收起细节').click()
+		await line(1).clear()
+		await expect(script.getByText('已暂存', { exact: true })).toBeVisible()
+		await button('设定集').click()
+		await button('剧本').click()
+		await details(1)
+		await expect(tab('书信')).toHaveAttribute('aria-selected', 'true')
+		await button('收起细节').click()
+		const letter = '灯下见。手紙を読んでください。請等我。See you tonight. '
+			.repeat(4)
+			.trim()
+		await line(1).fill(letter)
+		await details(2)
+		await tab('旁白').click()
+		await tab('署名').click()
+		await button('收起细节').click()
+		await line(2).fill('小林。')
+		await line(1).click()
+		await button('预览编辑').click()
+		const draft = page.getByTestId('draft-stage')
+		await expect(
+			draft.locator('[data-form="letter"] .nl-text-display'),
+		).toHaveText(letter)
+		await button('全屏试玩').click()
+		const stage = page.locator('.nl-player .nl-player-stage')
+		const viewport = stage.locator('.nl-player-text')
+		await expect(stage.locator('[data-form="letter"]')).toBeVisible()
+		await button('设置').click()
+		await page.getByRole('slider', { name: '字号' }).press('End')
+		await page.getByRole('slider', { name: '文字速度' }).press('End')
+		await tab('浅色纸笺').click()
+		await button('返回游戏').click()
+		await expect(viewport).toHaveCSS('font-size', '48px')
+		const pages = Number(await viewport.getAttribute('data-pages'))
+		expect(pages).toBeGreaterThan(1)
+		for (let pageNumber = 1; pageNumber <= pages; pageNumber++) {
+			await expect(viewport).toHaveAttribute('data-page', String(pageNumber))
+			await expect(viewport).toBeInViewport({ ratio: 1 })
+			if (pageNumber < pages) await page.keyboard.press('PageDown')
+		}
+		await expect(viewport).toHaveAttribute('data-text-finished', 'true')
+		await page.keyboard.press('PageDown')
+		await expect(
+			stage.locator('[data-form="signature"] .nl-text-display'),
+		).toHaveText('小林。')
+		await expect(viewport).toHaveCSS('text-align', 'end')
+		await expect(stage.locator('.nl-player-name')).toHaveCount(0)
+	})
+})
+
 test('S14 / R618–619：原文分界、舞台、讨论、待选改写', async () => {
 	test.setTimeout(240000)
 	await onStudio(test.info(), async (page, { workId }, shot) => {

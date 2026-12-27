@@ -19,11 +19,12 @@ import {
 	type PackageExportOptions,
 	type PackageWork,
 } from '@novelive/format/package/codec'
+import { parseScript } from '@novelive/format/script'
 import type { ExportPreview, Release } from '../contract/share'
 import { DomainProject, primaryStyle } from '../domain'
 import { withNames, withStature } from '../domain/assets'
 import { resolveInheritedBible } from '../domain/bible'
-import { snapshot } from '../domain/publication'
+import { type FrozenChapter, snapshot } from '../domain/publication'
 import { optionalFile } from '../project'
 
 type Selection = {
@@ -130,6 +131,23 @@ async function freezeBible({ project, files }: State, scope: ProjectScope) {
 	}
 }
 
+// Only the frozen, playable script counts. Escaped braces, ordinary custom
+// marks named form and dialogue mentioning @shadow still work on reader 1.
+function needsReader2({ script, customMarks }: FrozenChapter) {
+	if (!script.includes('@shadow') && !script.includes('{form')) return false
+	const { scenes } = parseScript(script, {
+		customMarks: Object.keys(customMarks),
+	})
+	return scenes.some((scene) =>
+		scene.lines.some((line) => {
+			if (line.type === 'action') return line.name === 'shadow'
+			if (line.type !== 'text' || line.kind !== 'narration') return false
+			const first = line.content[0]
+			return first?.type === 'open' && first.name === 'form' && !!first.argument
+		}),
+	)
+}
+
 async function freezeWork(
 	state: State,
 	volumeId: string,
@@ -139,6 +157,7 @@ async function freezeWork(
 	const { project, files, warnings } = state
 	const { workId, title } = work
 	const version = nextExportVersion(work.version)
+	let { minReaderVersion } = work
 	const scope = { level: 'work' as const, volumeId, workId }
 	const file = projectFiles.work(volumeId, workId)
 	const root = posix.dirname(file.path)
@@ -248,6 +267,7 @@ async function freezeWork(
 				})
 		}
 		if (refs.length !== assets.length) continue
+		if (minReaderVersion < 2 && needsReader2(scene)) minReaderVersion = 2
 		for (const assetId of publication.placeholderIds)
 			warnings.push({
 				workId,
@@ -356,7 +376,7 @@ async function freezeWork(
 		title,
 		version,
 		chapterIds: work.chapterIds,
-		minReaderVersion: work.minReaderVersion,
+		minReaderVersion,
 		appVersion: work.appVersion,
 		language: work.language,
 		settings: {

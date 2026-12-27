@@ -67,7 +67,8 @@ export function PlayerControls(props: PlayerControlsProps) {
 		ended = false,
 		reread = false,
 		nextChapter,
-		onReplayChapter,
+		complete,
+		onReplay,
 		onCloseProducer,
 	} = props
 	const state = usePlayerControlState(props)
@@ -134,11 +135,16 @@ export function PlayerControls(props: PlayerControlsProps) {
 					onResume={onResume}
 					exit={exit}
 					onLibrary={onLibrary}
-					onReplayChapter={onReplayChapter}
+					complete={complete}
+					onReplay={() => {
+						if (complete) state.stopPlayback()
+						onReplay()
+					}}
 				/>
 			)}
 			{!hidden && !screen && controller && (
 				<QuickBar
+					complete={complete}
 					onCloseProducer={onCloseProducer}
 					state={state}
 					exit={exit}

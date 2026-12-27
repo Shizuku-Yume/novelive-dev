@@ -75,6 +75,13 @@ export function direct(state: StageState, action: CompiledAction): StageState {
 							}
 			}
 			break
+		case 'shadow':
+			for (const sprite of Object.values(next.sprites)) {
+				if (sprite.assetId.split('/')[0] !== a.target) continue
+				if (a.mode === 'on') sprite.shadow = true
+				else delete sprite.shadow
+			}
+			break
 		case 'face':
 		case 'costume':
 			for (const item of action.assets) {

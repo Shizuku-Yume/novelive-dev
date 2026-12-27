@@ -94,11 +94,13 @@ export async function fallbackToPlaceholder(input: {
 	})
 	input.signal?.throwIfAborted()
 
+	const pose = task.metadata?.pose === true
+	const fallback = base ? (pose ? '原姿势' : '常态立绘') : '占位图'
 	const fields: UiCardField[] = [
 		{ label: '资产', value: assetLabel },
 		{
 			label: '当前状态',
-			value: base ? '需要处理（先用常态立绘）' : '需要处理（占位图）',
+			value: base ? `需要处理（先用${fallback}）` : '需要处理（占位图）',
 		},
 		{ label: '失败原因', value: safeReason },
 		...(maxAttempts !== undefined
@@ -112,8 +114,10 @@ export async function fallbackToPlaceholder(input: {
 		{
 			kind: 'asset_preview',
 			status: 'warning',
-			title: base ? '表情没画好，先用常态立绘' : '画面未完成，已暂用占位图',
-			summary: `「${assetLabel}」没有画成，先用${base ? '常态立绘' : '占位图'}顶着，等你处理：${safeReason}`,
+			title: base
+				? `${pose ? '动作' : '表情'}没画好，先用${fallback}`
+				: '画面未完成，已暂用占位图',
+			summary: `「${assetLabel}」没有画成，先用${fallback}顶着，等你处理：${safeReason}`,
 			assetIds: [task.assetId],
 			fields,
 		},

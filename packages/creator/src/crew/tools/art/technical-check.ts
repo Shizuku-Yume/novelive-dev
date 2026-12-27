@@ -79,6 +79,7 @@ export async function runDeterministicImageChecks(
 	options: {
 		transparent: boolean
 		base?: Buffer
+		poseVariant?: boolean
 		/** 常人立绘从头画到膝上，画面底边必须切到身体；掌心大小的角色画全身，不算。 */
 		cutAtKnees?: boolean
 	},
@@ -134,7 +135,7 @@ export async function runDeterministicImageChecks(
 			return { ok: false, issue: '立绘绘制了棋盘格背景。', png }
 		}
 		// 表情只该改脸：放回基准的大小和位置，轮廓以基准为准，换表情时人不会跳。
-		if (options.base) {
+		if (options.base && !options.poseVariant) {
 			const base = await readRgbaPixels(options.base)
 			const fit = fitToBase(raster, base)
 			const placed = registerToBase(raster, base, fit)
@@ -168,7 +169,7 @@ export async function runDeterministicImageChecks(
 		}
 		// 表情照已定稿的基准画，基准本来就顶边时不能再要求画小。
 		if (
-			!options.base &&
+			(!options.base || options.poseVariant) &&
 			((frame.top === 0 &&
 				edgeContactCount(raster, 'top') >
 					raster.width * MAX_EDGE_CONTACT_RATIO) ||

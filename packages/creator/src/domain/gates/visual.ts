@@ -1,3 +1,4 @@
+import type { Character } from '@novelive/format/model'
 import {
 	attemptIsCurrent,
 	DomainAssetError,
@@ -5,7 +6,7 @@ import {
 	type getAttempt,
 	primaryStyle,
 } from '../assets'
-import { biblePage } from '../bible'
+import { biblePage, eventOnlyLook } from '../bible'
 import { adaptationChapters } from '../outline'
 import type { AssetRecord, DomainProject } from '../project'
 
@@ -50,6 +51,7 @@ export function initialOutfits(
 		string,
 		{ characterId: string; outfitId: string; description: string }
 	>()
+	const eventLooks = new Map<string, Character>()
 	const first = adaptationChapters(project, workId)[0]
 	if (first) {
 		let cursor: string | null = null
@@ -62,11 +64,14 @@ export function initialOutfits(
 				...(cursor ? { cursor } : {}),
 			})
 			for (const character of page.resolved.character) {
+				if (character.costumes?.some((look) => look.eventOnly))
+					eventLooks.set(character.id, character)
 				if (!character.major) continue
 				const costumes = character.costumes?.length
 					? character.costumes
 					: [{ id: 'default', description: '' }]
 				for (const costume of costumes) {
+					if (costume.eventOnly) continue
 					needed.set(`${character.id}/${costume.id}`, {
 						characterId: character.id,
 						outfitId: costume.id,
@@ -84,10 +89,15 @@ export function initialOutfits(
 		} while (cursor)
 	}
 	// 前面各卷带来的造型早就定过，不重审。编号对不上时，只有一套的角色仍是那一套。
+	const eventOnly = (id: string, outfit: string) => {
+		const character = eventLooks.get(id)
+		return character && eventOnlyLook(character, outfit)
+	}
 	const carried = new Map<string, Set<string>>()
 	for (const asset of assets) {
 		if (asset.metadata.initialVisual !== false || asset.baseAssetId) continue
 		const { characterId, outfitId } = outfitOwner(asset)
+		if (eventOnly(characterId, outfitId)) continue
 		if (asset.metadata.chapterId) {
 			// 样片只定了被采用的那一套，不能让另一套新造型也免画。
 			if (asset.status === 'drawn' && asset.currentContent)
@@ -113,9 +123,9 @@ export function initialOutfits(
 		const key = `${characterId}/${outfitId}`
 		if (
 			asset.metadata.initialVisual === false ||
+			eventOnly(characterId, outfitId) ||
 			(!needed.has(key) &&
-				asset.metadata.chapterId &&
-				!asset.metadata.initialVisual)
+				(asset.metadata.chapterId || asset.metadata.initialVisual))
 		)
 			continue
 		if (!existing.has(key) || asset.assetId === `${key}/neutral`)
