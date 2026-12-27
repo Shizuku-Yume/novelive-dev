@@ -1,5 +1,5 @@
 import type { ScreeningFinding } from '@novelive/creator/contract'
-import type { Beat } from '@novelive/format/script'
+import { type Beat, nameplate } from '@novelive/format/script'
 import { mountPlayerStage } from '@novelive/player'
 import { stageCaptureRect } from '../playback'
 import { assetUrl, compile, type Editor, type Scene } from './document'
@@ -155,7 +155,7 @@ export async function screeningFrames(
 			const dialogue =
 				line?.type === 'text'
 					? [
-							line.alias ?? editor.speakerNames[line.speaker ?? ''],
+							nameplate(line, editor.speakerNames[line.speaker ?? '']),
 							line.content
 								.map((part) => (part.type === 'text' ? part.text : ''))
 								.join(''),

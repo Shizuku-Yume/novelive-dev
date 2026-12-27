@@ -33,6 +33,7 @@ const problem = obj({
 	kind: oneOf([
 		'away',
 		'misattributed',
+		'unfocused',
 		'state',
 		'gaze',
 		'flat',

@@ -127,7 +127,7 @@ type Presence = Cue & {
 	entrant: boolean
 	subject: string
 	visibleNames: string[]
-	kind: 'misattributed' | 'away' | 'solo'
+	kind: 'misattributed' | 'away' | 'solo' | 'unfocused'
 }
 
 /** 上游按改稿后的句子核过收据；这里按场、句、身份逐人核对。别名只管显示。 */
@@ -142,18 +142,15 @@ export function checkPresence(
 		speakerNames: Readonly<Record<string, string>>
 		depicted: Depicted
 		changes?: readonly (Cue & { entrants?: readonly string[] })[]
-		offscreen?: readonly (Cue & { characterId: string })[]
+		offscreen?: readonly (Cue & { characterId: string; reaction?: string })[]
 	},
 ) {
 	const arrivals = new Map<string, readonly string[]>()
 	for (const { sceneId, lineId, entrants } of changes)
 		if (entrants?.length) arrivals.set(`${sceneId}:${lineId}`, entrants)
-	const voices = new Set(
-		offscreen.map(
-			({ sceneId, lineId, characterId }) =>
-				`${sceneId}:${lineId}:${characterId}`,
-		),
-	)
+	const voices = new Map<string, string | undefined>()
+	for (const { sceneId, lineId, characterId, reaction } of offscreen)
+		voices.set(`${sceneId}:${lineId}:${characterId}`, reaction?.trim())
 	// 旁白先写登场时，沿用此人第一次开口时的称呼；之后才随名字条更新。
 	const names = new Map<string, string>()
 	const name = (id: string) => names.get(id) ?? speakerNames[id] ?? id
@@ -178,7 +175,7 @@ export function checkPresence(
 			names.set(speaker, line.alias ?? speakerNames[speaker] ?? speaker)
 		const cast = visibleCast(state, depicted)
 		function report(characterId: string, kind: Presence['kind']) {
-			if (voices.has(`${key}:${characterId}`)) return
+			if (kind !== 'unfocused' && voices.has(`${key}:${characterId}`)) return
 			issues.push({
 				index,
 				sceneId,
@@ -190,8 +187,24 @@ export function checkPresence(
 				visibleNames: cast.map(name),
 			})
 		}
-		if (speaker && !cast.includes(speaker))
-			report(speaker, cast.length ? 'misattributed' : 'away')
+		if (speaker) {
+			const present = cast.includes(speaker)
+			const voice = `${key}:${speaker}`
+			if (!present && !voices.has(voice))
+				report(speaker, cast.length ? 'misattributed' : 'away')
+			// 独立立绘在播放时按身份压暗听者。整张插画不能单独照亮其中一人；
+			// 名单里即使只有主角，画外喊话也不能借主角的脸证明声源。
+			// 登记两个人不意味着远景，双人近景可以照常对话。
+			else if (
+				line.kind === 'dialogue' &&
+				!line.voiceSource &&
+				(present
+					? cast.length > 2 && overlay(state, depicted)
+					: !voices.get(voice) &&
+						(cast.length > 1 || (cast.length && overlay(state, depicted))))
+			)
+				report(speaker, 'unfocused')
+		}
 		if (entrants) {
 			for (const entrant of entrants)
 				if (entrant !== speaker && !cast.includes(entrant))

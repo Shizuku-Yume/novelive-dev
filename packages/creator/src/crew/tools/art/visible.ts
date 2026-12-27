@@ -42,7 +42,17 @@ export const decisionsSchema = arr(
 	{ description: '按本场审稿交接逐句选择实际演出；一项一次，不加 #。' },
 )
 export const offscreenSchema = arr(
-	obj({ lineId: str({ minLength: 1 }), characterId: str({ minLength: 1 }) }),
+	obj({
+		lineId: str({ minLength: 1 }),
+		characterId: str({ minLength: 1 }),
+		reaction: opt(
+			str({
+				minLength: 1,
+				description:
+					'仅在有意保留听者反应、隐藏来处或原文没有方位依据时，说明为什么不应标明声源。不替代可以交代的方位。',
+			}),
+		),
+	}),
 	{
 		description:
 			'只闻其声或有意不露脸的登场，按本场原句和剧本角色编号逐一标明；清空或压暗可能被错认的人。',
@@ -326,7 +336,26 @@ export function verifyShots(
 	})) {
 		if (item.sceneId !== sceneId) continue
 		const { lineId, characterId } = item
-		if (item.kind === 'solo') {
+		if (item.kind === 'unfocused') {
+			const message = `#${lineId} 不易看出 ${characterId} 在哪里开口。优先切回已有近景或立绘，压暗听者；保留群像或反应镜头时，在 voiceSources 填 lineId 和有正文或画面依据的方位 source，不猜左右、不揭身份、不为路人新画立绘。`
+			if (
+				voices.some((v) => v.lineId === lineId && v.characterId === characterId)
+			) {
+				const row = rows[item.index]
+				const held = [rows[item.index - 1], rows[item.index + 1]].some(
+					(other) =>
+						other?.line.speaker &&
+						other.line.speaker !== characterId &&
+						(other.state.foreground ?? other.state.cg) ===
+							(row.state.foreground ?? row.state.cg),
+				)
+				if (item.visibleNames.length > 1 || held)
+					errors.add(
+						`${message} 确需隐去来处时在 offscreen 的 reaction 说明理由。`,
+					)
+				else advice.push(message)
+			} else errors.add(message)
+		} else if (item.kind === 'solo') {
 			if ((facts.get(lineId)?.entrants?.length ?? 0) > 1) continue
 			// 切回先前露过面的人，不等于新人物第一次登场。
 			if (!firstSeen.size)

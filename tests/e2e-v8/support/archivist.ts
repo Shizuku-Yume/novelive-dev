@@ -33,7 +33,11 @@ export async function withToolSession(
 	workId: string,
 	target:
 		| { role: 'archivist'; anchorKind: 'import'; anchorId: string }
-		| { role: 'reviewer'; anchorKind: 'chapter'; anchorId: string },
+		| {
+				role: 'reviewer' | 'director'
+				anchorKind: 'chapter'
+				anchorId: string
+		  },
 	run: (
 		turn: (tool: string, args: unknown, subject: string) => Promise<void>,
 	) => Promise<void>,

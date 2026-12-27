@@ -26,6 +26,7 @@ import {
 	readLine,
 	type Scene,
 	sourceLabel,
+	speakerLabel,
 } from './document'
 import s from './Script.module.css'
 
@@ -80,8 +81,7 @@ export function RenderText({
 				)
 			const speaker =
 				(line.form && formLabel(line.form, t)) ||
-				line.alias ||
-				editor.speakerNames[line.speaker] ||
+				speakerLabel(line, editor.speakerNames[line.speaker]) ||
 				(value.includes(':') ? t('旁白') : '')
 			return (
 				<div key={key} className={s.diffLine}>

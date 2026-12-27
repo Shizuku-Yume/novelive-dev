@@ -25,6 +25,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Compare adjacent shots for a missing prop, a change of clothing or an expression that resets after an illustration. You choose whether to send the two frames for visual review.
 - Local screening can flag a long passage repeated in another scene, even when the speaker changes. You can compare both locations and keep deliberate repetitions.
 - Screening can take you to a line where a planned change is missing or the wrong person appears to be speaking. The director can keep a voice offstage or leave a change to the text and explain why.
+- Screening checks what returns after an illustration or gesture and who is shown during an introduction. When a voice is hard to place in a crowd, the speaker’s name can include a location for that line.
 - A brief appearance no longer needs a portrait up front. The director can still request one when a scene needs it.
 - In Enter the story, you can speak privately to someone in the scene. Different storylines keep separate records of who learned what and who holds each item.
 - Enter the story keeps the names you mention in dialogue without treating them as proof of someone’s identity. People you meet appear in the cast even without a portrait, with names instead of speaker numbers.
@@ -104,6 +105,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 成片检查可对照姿势或插图切换前后的画面，核对手持物、衣着与神情是否接得上。是否将两帧送交视觉模型，由你决定。
 - 成片检查可以在本地找出不同场次里重复的长段台词或旁白，即使说话人换了也能对照两处位置。刻意重复的段落可以保留。
 - 成片检查能定位到画面没跟上剧情、容易认错说话人或新来者的那一句。导演可以明确安排画外音，或说明为什么把变化留在文字里。
+- 插画或动作结束后，成片检查会核对是否又回到旧画面，也会提示旁白介绍的人与镜头不符。群像里难辨谁在说话时，名字条可以只在这一句标出声音来自哪里。
 - 临时出场的角色或造型不必提前画立绘。分镜确实需要时，导演仍能安排上台。
 - 在「进入故事」里，可以单独和在场的人说话。每条分支分别记录谁知道了什么、物品到了谁手里。
 - 「进入故事」保留你在对话中提到的名字，不再把提名当成认出了眼前的人。没画立绘的人也会出现在人物栏，台词署名显示称呼而不是数字。

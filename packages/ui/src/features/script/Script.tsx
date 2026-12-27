@@ -84,6 +84,7 @@ import {
 	type SceneGroup,
 	savedSentence,
 	sceneCandidates,
+	speakerLabel,
 	withSource,
 } from './document'
 import { PendingView } from './PendingImages'
@@ -417,8 +418,7 @@ function ConflictView({
 		if (!line) return <span className={s.muted}>{t('无')}</span>
 		const speaker =
 			(line.form && formLabel(line.form, t)) ||
-			line.alias ||
-			editor.speakerNames[line.speaker] ||
+			speakerLabel(line, editor.speakerNames[line.speaker]) ||
 			(line.kind === 'wait'
 				? t('停顿')
 				: line.kind === 'caption'

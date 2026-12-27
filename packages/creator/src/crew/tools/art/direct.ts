@@ -8,6 +8,7 @@ import {
 	prepareStageEdit,
 	type Scene,
 	speakersOnStage,
+	withExtraSpeakers,
 } from '@novelive/format/script'
 import {
 	defineCrewTool,
@@ -17,6 +18,7 @@ import {
 import {
 	cardSlugLabel,
 	chapterDisplayLabel,
+	plannedAssetName,
 	resolveInheritedAssetRegistry,
 	sceneDisplayLabel,
 	workAssetLabel,
@@ -68,6 +70,7 @@ import {
 	verifyFollowing,
 	verifyShots,
 } from './visible'
+import { applyVoiceSources } from './wide-speech'
 
 type SceneArgs = DirectSceneInput & {
 	chapterId: string
@@ -820,8 +823,20 @@ async function directScene(
 							known,
 						)
 					: baseScene
-				const arranged = setSceneAudio(picture, params)
-				audioChanged = arranged !== picture
+				const labeled = applyVoiceSources(
+					picture,
+					params.voiceSources,
+					params.replaceScene,
+					params.voiceSources?.length
+						? withExtraSpeakers(
+								Object.fromEntries(bible.character.map((c) => [c.id, c.name])),
+								chapter.scenes.flatMap((s) => s.parsed),
+								(id) => plannedAssetName(ctx.project, ctx.workId, id),
+							)
+						: undefined,
+				)
+				const arranged = setSceneAudio(labeled, params)
+				audioChanged = arranged !== labeled
 				if (visual) {
 					staged = [
 						...chapter.scenes.slice(0, index).map((s) => s.parsed[0]),
@@ -855,7 +870,7 @@ async function directScene(
 					)
 				const original = target.source
 				let formatted =
-					changed || audioChanged ? formatScript([arranged]) : original
+					changed || arranged !== picture ? formatScript([arranged]) : original
 				let selection: SceneSelection | undefined
 				const select = () =>
 					(selection ??= selectScene(
@@ -1297,11 +1312,11 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 				const preserve =
 					!scene.replaceScene &&
 					!scene.directives.length &&
-					!scene.decisions &&
-					!scene.offscreen &&
-					!automatic
+					(!!scene.voiceSources?.length ||
+						(!scene.decisions && !scene.offscreen && !automatic))
 				const verify = !!(
 					scene.decisions?.length ||
+					scene.voiceSources?.length ||
 					scene.offscreen?.length ||
 					(automatic &&
 						(facts?.length ||
@@ -1322,12 +1337,16 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 						verify,
 						source: target?.source,
 						...(preserve && {
-							decisions: plan.decisions
-								.filter((d) => d.sceneId === sceneId)
-								.map(({ sceneId: _, ...d }) => d),
-							offscreen: plan.offscreen
-								.filter((v) => v.sceneId === sceneId)
-								.map(({ sceneId: _, ...v }) => v),
+							decisions:
+								scene.decisions ??
+								plan.decisions
+									.filter((d) => d.sceneId === sceneId)
+									.map(({ sceneId: _, ...d }) => d),
+							offscreen:
+								scene.offscreen ??
+								plan.offscreen
+									.filter((v) => v.sceneId === sceneId)
+									.map(({ sceneId: _, ...v }) => v),
 						}),
 					},
 					signal,

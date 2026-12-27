@@ -14,6 +14,7 @@ import { continuitySchema } from './continuity'
 import { localEditSchema } from './local-edit'
 import { performanceSchema } from './performances'
 import { decisionsSchema, offscreenSchema } from './visible'
+import { voiceSourcesSchema } from './wide-speech'
 
 const directiveItemSchema = obj({
 	atLineId: str({
@@ -134,6 +135,7 @@ const sceneSchema = obj({
 		),
 	),
 	offscreen: opt(offscreenSchema),
+	voiceSources: opt(voiceSourcesSchema),
 	sound: opt(
 		oneOf([...ambientSounds, 'none'] as const, {
 			description:

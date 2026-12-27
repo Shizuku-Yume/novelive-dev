@@ -23,6 +23,7 @@ export interface VoiceOff {
 	sceneId: string
 	lineId: string
 	characterId: string
+	reaction?: string
 }
 
 /** 排演会改变行位置和章节版本，但不改变原句与说话人。 */

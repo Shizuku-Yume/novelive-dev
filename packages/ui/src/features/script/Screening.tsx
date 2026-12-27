@@ -219,6 +219,8 @@ export function Screening(props: Props) {
 	const describe = (f: ScreeningFinding) => {
 		if (f.kind === 'state')
 			return t('需要处理 · 画面未变：{{change}}', { change: f.subject })
+		if (f.kind === 'unfocused')
+			return t('不易辨认{{name}}的声音来自哪里', { name: f.subject })
 		if (f.kind === 'misattributed') {
 			if (f.narration === 'early')
 				return t('需要处理 · 旁白介绍的人物提前入画了')

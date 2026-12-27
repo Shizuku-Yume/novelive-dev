@@ -767,7 +767,7 @@ it('遮住的立绘和错误的群像不能替代新来者，旁白入场和下�
 			},
 		],
 	)
-	const shot = (characters: string[]) =>
+	const shot = (characters: string[], source?: string) =>
 		h.submit({
 			sceneId,
 			directives: [
@@ -775,6 +775,7 @@ it('遮住的立绘和错误的群像不能替代新来者，旁白入场和下�
 				{ ...show, asset: eve },
 				{ op: 'cg', asset: 'cg-night', atLineId: 'aaaa' },
 			],
+			voiceSources: source ? [{ lineId: 'bbbb', source }] : undefined,
 			newAssets: [
 				guest,
 				{
@@ -795,7 +796,8 @@ it('遮住的立绘和错误的群像不能替代新来者，旁白入场和下�
 	})
 	expect(await h.source()).not.toContain('@show')
 	expect((await shot(['eve'])).isError).toBe(true)
-	expect((await shot(['eve', 'ben'])).isError).not.toBeTruthy()
+	expect((await shot(['eve', 'ben', 'ada'])).isError).toBe(true)
+	expect((await shot(['eve', 'ben', 'ada'], '门外')).isError).not.toBeTruthy()
 })
 
 it('画外音必须绑定原句本人且画面消歧，压暗旧人不额外画图', async () => {

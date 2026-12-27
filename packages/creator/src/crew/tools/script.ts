@@ -902,6 +902,8 @@ export function createScriptTools(ctx: ScriptToolsContext) {
 								updated.kind !== line.kind ||
 								updated.speaker !== line.speaker ||
 								updated.alias !== line.alias ||
+								updated.voiceSource?.source !== line.voiceSource?.source ||
+								updated.voiceSource?.fallback !== line.voiceSource?.fallback ||
 								updated.click !== line.click ||
 								!updated.content.some(
 									(part) => part.type === 'text' && part.text.trim(),

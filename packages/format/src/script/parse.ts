@@ -12,6 +12,7 @@ import {
 	type Value,
 } from './grammar'
 import type { Diagnostic, Inline, Scene, ScriptLine, TextLine } from './schema'
+import { readNameplate } from './speakers'
 
 type Point = Pick<Diagnostic, 'line' | 'col'>
 type Report = (
@@ -253,7 +254,7 @@ function parseLine(
 ): ScriptLine | undefined {
 	const action = /^@([^\s]+)(?:\s+|$)/.exec(line)
 	let textAt: Point
-	let fields: Pick<TextLine, 'kind' | 'speaker' | 'alias'>
+	let fields: Pick<TextLine, 'kind' | 'speaker' | 'alias' | 'voiceSource'>
 	let raw: string
 	if (action) {
 		const name = action[1]
@@ -299,7 +300,8 @@ function parseLine(
 		fields = {
 			kind: inner ? 'inner' : speaker ? 'dialogue' : 'narration',
 			...(speaker ? { speaker } : {}),
-			...(alias ? { alias: alias.trim() } : {}),
+			...(alias &&
+				(inner ? { alias: alias.trim() } : readNameplate(alias.trim()))),
 		}
 		textAt = shift(at, prefix[0].length)
 		raw = line.slice(prefix[0].length)

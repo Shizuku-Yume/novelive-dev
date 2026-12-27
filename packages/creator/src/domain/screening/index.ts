@@ -2,6 +2,7 @@ import { direct, emptyStage } from '@novelive/format/playback'
 import {
 	type CompiledAction,
 	compileEditorScript,
+	nameplate,
 	type ScriptLine,
 } from '@novelive/format/script'
 import type { ScreeningFinding } from '../../contract'
@@ -80,7 +81,7 @@ export function screeningTimeline(input: ScreeningDraft) {
 				sceneId,
 				lineId: line.id,
 				number: index + 1,
-				speaker: line.alias ?? speakerNames[line.speaker ?? ''] ?? '',
+				speaker: nameplate(line, speakerNames[line.speaker ?? '']) ?? '',
 				text: line.content
 					.map((part) => (part.type === 'text' ? part.text : ''))
 					.join(''),

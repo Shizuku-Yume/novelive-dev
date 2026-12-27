@@ -3,7 +3,10 @@ import {
 	compileEditorScript,
 	editScriptLine,
 	type NarrationForm,
+	nameplate,
+	readNameplate,
 	readNarrationForm,
+	type TextLine,
 } from '@novelive/format/script'
 import { call, type Position } from '../source'
 
@@ -14,6 +17,7 @@ export type Line = {
 	actions: string[]
 	speaker: string
 	alias: string
+	voiceSource?: TextLine['voiceSource']
 	inner: boolean
 	form?: NarrationForm
 	kind: 'say' | 'wait' | 'caption'
@@ -87,7 +91,8 @@ export function readLine(raw: string, actions: string[], id: string): Line {
 		id,
 		actions,
 		speaker,
-		alias,
+		alias: '',
+		...(before || after ? { alias } : readNameplate(alias.trim())),
 		inner: !!(before ?? after),
 		kind,
 		...(form ?? { body: content }),
@@ -199,16 +204,48 @@ export function inserted(lines: Line[], speaker: string, body = ''): Line {
 		actions: [],
 	}
 }
-export function amend(line: Line, patch: Partial<Line>): Line {
+export function amend(
+	line: Line,
+	patch: Partial<Line>,
+	speakerName?: string,
+): Line {
 	const next = { ...line, original: undefined, ...patch }
 	if (next.speaker) delete next.form
+	if (next.speaker !== line.speaker || next.inner || next.kind !== 'say')
+		delete next.voiceSource
+	else if (
+		next.voiceSource &&
+		(patch.alias !== undefined || patch.voiceSource)
+	) {
+		const fallback =
+			speakerName ?? next.voiceSource.fallback ?? line.voiceSource?.fallback
+		if (!next.alias && !fallback) delete next.voiceSource
+		else
+			next.voiceSource = {
+				source: next.voiceSource.source,
+				...(!next.alias && { fallback }),
+			}
+	}
 	return next
 }
 export const changeSpeaker = (line: Line, speaker: string) =>
-	amend(line, { speaker, alias: '', kind: 'say', inner: false })
+	amend(line, {
+		speaker,
+		alias: '',
+		kind: 'say',
+		inner: false,
+		voiceSource: undefined,
+	})
+export function speakerLabel(line: Line, name?: string) {
+	return nameplate(
+		{ alias: line.alias || undefined, voiceSource: line.voiceSource },
+		name,
+	)
+}
 export function lineText(line: Line) {
 	if (line.original !== undefined) return line.original
-	const { speaker, inner, alias, kind, form, continuation, id } = line
+	const { speaker, inner, kind, form, continuation, id } = line
+	const alias = speakerLabel(line)
 	const body = form ? `{form ${form}}${line.body}{/form}` : line.body
 	const head =
 		kind !== 'say'

@@ -52,6 +52,7 @@ import {
 	plain,
 	removeMark,
 	type Scene,
+	speakerLabel,
 	updatePlainText,
 } from './document'
 import s from './Script.module.css'
@@ -241,7 +242,7 @@ export function Rows({
 								title={line.inner ? t('内心独白') : undefined}
 								onClick={(e) => menu('speaker', line, e.currentTarget)}
 							>
-								{line.alias || name}
+								{speakerLabel(line, name)}
 							</Button>
 							<div className={s.sentence}>
 								<Textarea
@@ -373,7 +374,11 @@ export function Rows({
 									range={range?.id === line.id ? range : undefined}
 									update={(nextPatch) =>
 										change(
-											lines.map((l) => (l === line ? amend(l, nextPatch) : l)),
+											lines.map((l) =>
+												l === line
+													? amend(l, nextPatch, editor.speakerNames[l.speaker])
+													: l,
+											),
 										)
 									}
 									remove={() => {
@@ -743,6 +748,7 @@ function Inspector({
 	const [ruby, setRuby] = useState('')
 	const [amount, setAmount] = useState('1')
 	const aliasId = useId()
+	const sourceId = useId()
 	const rubyId = useId()
 	const amountId = useId()
 	const [rememberedSpeaker, setRememberedSpeaker] = useState(
@@ -838,6 +844,23 @@ function Inspector({
 									aria-label={t('显示名')}
 									placeholder={t('显示名')}
 									onChange={(alias) => update({ alias })}
+								/>
+							</div>
+						)}
+						{speechKind === 'dialogue' && (
+							<div className={s.inlineField}>
+								<label htmlFor={sourceId}>{t('声音来自')}</label>
+								<TextInput
+									id={sourceId}
+									className={s.detailField}
+									maxLength={24}
+									value={line.voiceSource?.source ?? ''}
+									onChange={(source) => {
+										if (/[:〔〕]/.test(source)) return
+										update({
+											voiceSource: source.trim() ? { source } : undefined,
+										})
+									}}
 								/>
 							</div>
 						)}
