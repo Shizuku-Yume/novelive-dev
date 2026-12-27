@@ -1,6 +1,6 @@
 # 动作之后的画面、人物辨认与出图预估
 
-**Status:** proposed
+**Status:** in progress
 **Priority:** high
 
 ## What this is for
