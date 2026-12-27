@@ -11,6 +11,7 @@ import {
 	sampleWriterDraft,
 } from '../../../packages/creator/src/crew/roles/writer-flow'
 import { composeWriting } from '../../../packages/creator/src/crew/writer'
+import { SourceIndex } from '../../../packages/creator/src/domain/source'
 import { makeProject } from '../../fixtures/crew-decisions'
 import { tempdir } from '../../fixtures/tempdir'
 import { ref, scene, sceneId, workId } from '../../fixtures/v8-k6'
@@ -109,6 +110,65 @@ it('试制只用选中段落，保留原段号，不带前章结尾、设定、�
 	await expect(
 		buildWriterDraftContext(project, { ...options, sampleText: '甲\n\n乙' }),
 	).rejects.toThrow('段落标识不对应')
+})
+
+it('只摘上一章现稿中的同场用语，不把例句当章尾，也不按子串套用译名', async () => {
+	const root = await tempdir('nl-phrasing-')
+	using project = await makeProject(join(root, 'book'), workId, 3)
+	const index = new SourceIndex(project.database)
+	const next = { ...ref, chapterId: 'ch-2', prevTailLines: 1 }
+	for (const id of [ref.chapterId, 'ch-3'])
+		index.updateChapter(workId, id, [
+			{ id: 'p0001', text: 'Blue moon. The rest of the night was quiet.' },
+		])
+	await scene(project, ': 后章才揭晓的译名。 #aaaa', 'ch-3')
+	await scene(project, ': 蓝月。 #aaaa\n: 天亮了。 #bbbb')
+	const source = projectFiles.chapterText(next.chapterId)
+	await project.writeFile(source, 'Another blue moon rose.')
+	const draft = await buildWriterDraftContext(project, next)
+	expect(draft.previousTail).toBe(': 天亮了。 #bbbb')
+	expect(draft.userPrompt.match(/蓝月。/g)).toHaveLength(1)
+	expect(draft.userPrompt.match(/天亮了。/g)).toHaveLength(1)
+	expect(draft.userPrompt).not.toContain('后章才揭晓')
+	const preset: WriterPreset = {
+		id: 'repeat',
+		name: '两次接续',
+		writerSettings: { style: '', constraints: '', replacements: [] },
+		blocks: (['system_start', 'before_body'] as const).map((position) => ({
+			id: position,
+			name: '前情',
+			role: 'system',
+			source: 'context',
+			position,
+			content: '',
+			enabled: true,
+		})),
+	}
+	const custom = await buildWriterDraftContext(project, {
+		...next,
+		blocks: preset.blocks,
+	})
+	const writing = composeWriting(preset, custom, '')
+	expect(writing.prefix).toContain('蓝月。')
+	const messages = writing.inject([
+		{ role: 'user', content: custom.userPrompt, timestamp: 0 },
+	])
+	const prompt = [writing.prefix, ...messages.map((m) => m.content)].join('\n')
+	expect(prompt.match(/蓝月。/g)).toHaveLength(1)
+	expect(prompt.match(/天亮了。/g)).toHaveLength(2)
+	await scene(project, ': 苍月。 #aaaa\n: 天亮了。 #bbbb')
+	const changed = await buildWriterDraftContext(project, next)
+	expect(changed.context).toContain('苍月。')
+	expect(changed.context).not.toContain('蓝月。')
+	const disabled = await buildWriterDraftContext(project, {
+		...next,
+		prevTailLines: 0,
+	})
+	expect(disabled.context).toBe('')
+	await project.writeFile(source, 'Another blue moonstone.')
+	expect((await buildWriterDraftContext(project, next)).context).toBe(
+		draft.previousTail,
+	)
 })
 
 it('样片播放通过校验的正文；普通试写仍显示替换前后的原始差异', async () => {

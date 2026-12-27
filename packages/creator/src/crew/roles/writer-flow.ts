@@ -6,11 +6,14 @@ import { createWriterScriptFinishTurnHook } from '../../agent-runtime'
 import type { CreationDefaults } from '../../contract/settings'
 import type { WriterBlock, WriterPreset } from '../../contract/writer'
 import { type ResolvedBible, resolveInheritedBible } from '../../domain/bible'
+import { adaptationChapters } from '../../domain/outline'
 import type { DomainProject } from '../../domain/project'
 import {
 	DomainScriptError,
+	type ReadChapterScriptsResult,
 	readChapterScripts,
 	saveSceneScript,
+	spokenLine,
 	validateSceneScript,
 } from '../../domain/script'
 import { effectiveWork, preferences } from '../../domain/settings'
@@ -66,6 +69,8 @@ export interface WriterDraftContext {
 	source: string
 	bible: string
 	context: string
+	/** 只有章尾属于已经演过的衔接段；同场摘句不参与开头去重。 */
+	previousTail: string
 	systemAddendum: string
 	userPrompt: string
 	chapterTitle: string
@@ -483,58 +488,126 @@ function parseDraftScenes(rawAssistantText: string): ParsedDraftScenes {
 	return { scenes, strippedFences }
 }
 
-async function resolvePreviousChapterId(
+/** 原文只标到场。按重复短语在场内的位置取附近几句，不推断逐句对应或建立替换表。 */
+function earlierPhrasing(
 	project: DomainProject,
-	workId: string,
-	volumeId: string,
-	chapterId: string,
-	workChapterIds?: readonly string[],
-): Promise<string | undefined> {
-	if (workChapterIds && workChapterIds.length > 0) {
-		const idx = workChapterIds.indexOf(chapterId)
-		if (idx > 0) {
-			return workChapterIds[idx - 1]
-		}
-		if (idx === 0) {
-			return undefined
+	ref: ChapterRef,
+	previous: ReadChapterScriptsResult,
+	current: readonly { text: string }[],
+	tail: readonly string[],
+) {
+	const frequencies = new Map<string, number>()
+	function* phrases(text: string) {
+		// 只采相连的词，不跨句拼短语，也不把无空格的整句当一个词。
+		let last = ''
+		let pair = ''
+		let end = 0
+		for (const match of text.matchAll(/\p{L}+(?:[’']\p{L}+)*/gu)) {
+			const word = match[0].toLowerCase()
+			if (word.length >= 3)
+				frequencies.set(word, (frequencies.get(word) ?? 0) + 1)
+			if (last && /^[ \t]+$/.test(text.slice(end, match.index))) {
+				if (pair) yield { key: `${pair} ${word}`, offset: match.index }
+				pair = `${last} ${word}`
+				yield { key: pair, offset: match.index }
+			} else pair = ''
+			last = word
+			end = match.index + match[0].length
 		}
 	}
-	const chapters = project.store.listChapters(workId)
-	const idx = chapters.findIndex(
-		(ch) => ch.chapterId === chapterId && ch.volumeId === volumeId,
+	const wanted = new Set<string>()
+	for (const { text } of current)
+		for (const { key } of phrases(text)) wanted.add(key)
+	if (!wanted.size) return ''
+	const source = new Map(
+		new SourceIndex(project.database)
+			.paragraphs(ref.workId, [ref.chapterId])
+			.map((p) => [p.paragraphId, p.text]),
 	)
-	if (idx > 0) {
-		return chapters[idx - 1]?.chapterId
+	const ids = previous.chapter.paragraphIds
+	const candidates = []
+	for (const scene of previous.scenes) {
+		const range = scene.parsed[0]?.source
+		if (!range) continue
+		const first = ids.indexOf(range.from)
+		const last = ids.indexOf(range.to)
+		if (first < 0 || last < first) continue
+		const parts = ids.slice(first, last + 1).map((id) => source.get(id))
+		if (parts.includes(undefined)) continue
+		const text = parts.join('\n')
+		for (const { key, offset } of phrases(text)) {
+			if (key.length <= 60 && wanted.has(key))
+				candidates.push({ scene, text, key, offset })
+		}
 	}
-	return undefined
+	// 同一短语在不同场都用过，算两份证据，但不当成两个独立词义稀释词权。
+	// 短词仍参与整词匹配，不单独加分。同分取最近一处。
+	const firstScene = new Map<string, string>()
+	let best: (typeof candidates)[number] | undefined
+	let score = 0.6
+	for (const candidate of candidates) {
+		const { key, scene } = candidate
+		if (!firstScene.has(key)) firstScene.set(key, scene.sceneId)
+		const repeated = firstScene.get(key) !== scene.sceneId
+		let weight = 0
+		for (const word of key.split(' ')) {
+			const count = frequencies.get(word)
+			if (count) weight += repeated ? 2 / (count - 1) : 1 / count
+		}
+		if (weight < score) continue
+		score = weight
+		best = candidate
+	}
+	if (!best) return ''
+	const { scene, text, offset } = best
+	const plain = (line: string) => line.replace(/\s+#[\da-f]{4}\s*$/i, '').trim()
+	const seen = new Set(tail.map(plain))
+	const lines = scene.source.split(/\r?\n/).map(plain).filter(spokenLine)
+	const center = Math.floor((lines.length * offset) / text.length)
+	const excerpt: string[] = []
+	for (const line of lines.slice(Math.max(0, center - 2), center + 2)) {
+		if (line.length > 100 || seen.has(line)) continue
+		seen.add(line)
+		excerpt.push(line)
+	}
+	if (!excerpt.length) return ''
+	const start = Math.max(0, offset - 60)
+	const end = offset + 60
+	let quote = text.slice(start, end)
+	if (start) quote = `…${quote.replace(/^\S*\s/, '')}`
+	if (end < text.length) quote = `${quote.replace(/\s\S*$/, '')}…`
+	return `\n\n### 上一章原文与同场摘句（${scene.sceneId}，不是逐句对译）\n同一事物沿用前文译名，人物口吻看当时语境。保留有意的昵称和错字，习语按原意处理。不要重演。\n${quote.trim()}\n${excerpt.join('\n')}`
 }
 
-async function readPreviousTailLines(
+async function readPreviousContext(
 	project: DomainProject,
 	ref: ChapterRef,
 	tailCount: number,
-): Promise<string[]> {
-	if (tailCount <= 0) {
-		return []
-	}
+	current: readonly { text: string }[],
+) {
 	try {
 		const prevScripts = await readChapterScripts(project, ref)
-		if (prevScripts.scenes.length === 0) {
-			return []
-		}
+		if (!prevScripts.scenes.length) return
 		const allLines = prevScripts.scenes.flatMap((scene) =>
 			scene.source
 				.split(/\r\n?|\n/)
 				.map((line) => line.trimEnd())
 				.filter((line) => line.length > 0),
 		)
-		return allLines.slice(-tailCount)
+		const tail = allLines.slice(-tailCount)
+		const previousTail = tail.join('\n')
+		return {
+			previousTail,
+			context:
+				previousTail +
+				earlierPhrasing(project, ref, prevScripts, current, tail),
+		}
 	} catch (error) {
 		if (
 			error instanceof DomainScriptError &&
 			error.code === 'chapter_not_found'
 		) {
-			return []
+			return
 		}
 		throw error
 	}
@@ -831,20 +904,24 @@ export async function buildWriterDraftContext(
 	}
 	const targetSeq = chapterSeqMap.get(chapterId) ?? chapterRecord?.seq
 	const bible = filterBibleForChapter(rawBible, chapterSeqMap, targetSeq)
-	const prevChapterId = await resolvePreviousChapterId(
-		project,
-		workId,
-		volumeId,
-		chapterId,
-		workDoc?.chapterIds,
-	)
-	const prevTailLines = prevChapterId
-		? await readPreviousTailLines(
-				project,
-				{ workId, volumeId, chapterId: prevChapterId },
-				options.prevTailLines ?? 8,
-			)
-		: []
+	const chapters = adaptationChapters(project, workId)
+	const index = chapters.findIndex((ch) => ch.chapterId === chapterId)
+	const prevChapterId = chapters[index - 1]?.chapterId
+	const tailCount = options.prevTailLines ?? 8
+	const contextBlocks = options.blocks?.filter((b) => b.source === 'context')
+	const includeExamples =
+		!options.revision &&
+		workId !== sampleWorkId &&
+		(!contextBlocks?.length || contextBlocks.some((b) => b.enabled))
+	const previous =
+		prevChapterId && tailCount > 0
+			? await readPreviousContext(
+					project,
+					{ workId, volumeId, chapterId: prevChapterId },
+					tailCount,
+					includeExamples ? selected : [],
+				)
+			: undefined
 
 	return {
 		...formatDraft(options, {
@@ -867,7 +944,8 @@ export async function buildWriterDraftContext(
 						) +
 						(await earlierStory(project, ref)) +
 						(await earlierExtras(project, ref, rawBible)),
-			context: prevTailLines.join('\n'),
+			context: previous?.context ?? '',
+			previousTail: previous?.previousTail,
 			chapterTitle,
 			chapterId: workId === sampleWorkId ? undefined : chapterId,
 			prevChapterId,
@@ -989,6 +1067,7 @@ function formatDraft(
 		paragraphs,
 		bible,
 		context,
+		previousTail = '',
 		chapterTitle,
 		chapterId,
 		prevChapterId,
@@ -999,6 +1078,7 @@ function formatDraft(
 		paragraphs: { id: string; text: string }[]
 		bible: string
 		context: string
+		previousTail?: string
 		chapterTitle: string
 		chapterId?: string
 		prevChapterId?: string
@@ -1069,6 +1149,7 @@ function formatDraft(
 		source,
 		bible,
 		context,
+		previousTail,
 		systemAddendum: addendumParts.join('\n'),
 		userPrompt: promptSections.filter(Boolean).join('\n\n'),
 		chapterTitle,

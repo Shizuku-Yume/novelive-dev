@@ -291,7 +291,7 @@ export async function prepareWriterExecution(
 		sceneId,
 		paragraphIds: draft.chapterParagraphIds ?? draft.paragraphIds,
 		paragraphTexts: draft.paragraphTexts,
-		context: draft.context,
+		context: draft.previousTail,
 		trial: request.preview && !request.instruction,
 		excerpt,
 		onInvalid: (errors, keepScenes) => {
@@ -416,7 +416,7 @@ export async function prepareWriterExecution(
 				'遇到需要导演留意的反应、视角或刻意留白时，单独写一行「[演出 p0003] 这里先让观众看听者的反应，别抢在他开口前揭底」。用实际段号，每条不超过 120 字，只说观众此刻应该注意什么，不写技术参数。没有就省略。',
 			draft.source,
 			draft.bible,
-			draft.context,
+			draft.previousTail,
 			sample,
 			request.instruction,
 		]
