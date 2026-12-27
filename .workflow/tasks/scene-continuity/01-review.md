@@ -14,4 +14,6 @@
 
 ## Progress
 
+- 未验收草稿留在 `../Novelive-worktrees/next-CrowdState`，没有改主分支。恢复时先对照最新 `screening-frames.ts` 的静音采图逻辑，核对 `screening-prompt.ts` 与相邻状态证据，再用 `.workflow/evidence/acting/releases/release/` 两书和 `acting/eye/` 实拍做三类盲检和安静对照。不要自动上传；先查 `next/relay/P/review.sqlite` 是否有已发请求。01 未验证前不做 02。
+
 - Check before: 7a3750812，`.workflow/evidence/next/continuity-base.log`。

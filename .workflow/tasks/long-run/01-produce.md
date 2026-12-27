@@ -15,4 +15,8 @@
 
 ## Progress
 
+- 阶段检查点：全新公版长篇 [The Diary of a Nobody](https://www.gutenberg.org/ebooks/1026) 第 I–X 章，17,591 词，原章节和正文已核对。十章均已交付写作、审稿和导演调度，但绘制关闭后 `chapter_publish` 均失败，0/10 已发布；不能当作完成。97 个文本请求，3/30 张图（主视觉、夫妇立绘），无在途或未知。两处背景和儿子立绘仍待绘。
+- 下一步：14:33 后从 `.workflow/evidence/next/L/projects/Diary/` 原工程续跑。先看 `checkpoint.json`、`delivery.json` 和 UI 的发布失败原因；按真实需要补齐已登记且缺少的几张图，恢复同一本书的发布，不要重写十章。沿用 `next/relay/next.sqlite` 预占账本和 L 入口，不另开 30 张。最后实际重读第十章。
+
 - Check before: 2e70c274f，`.workflow/evidence/acting/next-base.log`。
+- 临时桌面和中转均已关闭。恢复工作只连接隔离目录，重新读取已有工程与同一计量账本，不把端口或连接凭据写进仓库。保留 `next/L/` 下的统计与操作脚本供续跑。

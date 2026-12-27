@@ -14,4 +14,7 @@
 
 ## Progress
 
+- 14:33 后优先处理可重现的署名数字、人物栏空白、未确认身份和玩家提及名字被替换。证据在 `next/M/findings.json` 和 `next/M/replay/`，保留隔离复跑存档。以同一版《二十年后》的门洞开场重测。原 B7 没有结局，另档六轮完结并非原 B7 的后续。
+- `../Novelive-worktrees/next-StoryAgency` 有独立提交 `d06be47c3a`（口吻、原话、事实和约定），未独立审查、未合入。先看差异与现有测试。人物线尚未写代码，重开干净树处理：核对 `parse.ts` 的合法当轮编号、`Panel.tsx` 实际相遇名单与 `history.ts` 的玩家原话；使用同一套公开自报姓名规则，不从猜测解锁身份。不要在完结时批量销掉所有约定。复跑时只允许 M 的已批准文本模型；新档在 `next/M/replay/save/stories/`，按书目对应版本导入再恢复，其他缓存已清理。
+
 - Check before: 2e70c274f，`.workflow/evidence/acting/next-base.log`。

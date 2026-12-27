@@ -13,4 +13,6 @@
 
 ## Progress
 
+- 已有逐章 `next/L/{ledger,trace,delivery,visuals,boundaries}.json`。待 01 发布复核后再生成最终统计；先按章节净字数归一化，把全卷共用的资料与定位图、各章写作/返修和绘制分列，区分并发请求总时长、跨章排队和人工确认。首尾章用原文和成片交叉核对主角一家人的称呼与口吻。
+
 - Check before: 2e70c274f，`.workflow/evidence/acting/next-base.log`。
