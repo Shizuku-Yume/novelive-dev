@@ -23,26 +23,20 @@ export const performanceSchema = obj({
 })
 
 type Performance = Static<typeof performanceSchema>
+export type SceneSelection = Parameters<typeof applyDirection>[0]
 
-/** Only add native cues. The compiled stage (including automatic exits) is evidence, never the source to save. */
-export async function performScene(
+export function selectScene(
 	ctx: ArtToolsContext,
 	chapter: ReadChapterScriptsResult,
 	index: number,
 	arranged: Scene,
 	nvs: string,
 	assets: Map<string, AssetRegistryEntry>,
-	records: readonly AssetRecord[],
-	requests: Performance[],
-	warnings: string[],
 ) {
 	const text = arranged.lines.filter((line) => line.type === 'text')
 	const fromLineId = text[0]?.id,
 		toLineId = text.at(-1)?.id
-	if (!fromLineId || !toLineId) {
-		warnings.push('本场缺少正文句编号，未添加动作。')
-		return
-	}
+	if (!fromLineId || !toLineId) return
 	const { paragraphIds, chapterId } = chapter.chapter
 	const speakers = new Set<string>()
 	const scenes = chapter.scenes.slice(0, index + 1).map((s, i) => {
@@ -58,6 +52,34 @@ export async function performScene(
 			),
 		}
 	})
+	return selectDirection(
+		{
+			workId: ctx.workId,
+			chapterId,
+			baseRevision: chapter.chapterRecord?.revision ?? 0,
+			scenes,
+			sceneId: scenes[index].sceneId,
+			fromLineId,
+			toLineId,
+		},
+		{
+			assets: [...assets.values()],
+			paragraphIds,
+			speakers,
+			customMarks: ctx.customMarks,
+		},
+	)
+}
+
+/** Only add native cues. The compiled stage (including automatic exits) is evidence, never the source to save. */
+export async function performScene(
+	ctx: ArtToolsContext,
+	select: () => SceneSelection | undefined,
+	assets: Map<string, AssetRegistryEntry>,
+	records: readonly AssetRecord[],
+	requests: Performance[],
+	warnings: string[],
+) {
 	const ready = new Map<string, boolean>()
 	async function drawn(id: string) {
 		if (!ready.has(id)) {
@@ -75,24 +97,12 @@ export async function performScene(
 		return ready.get(id)
 	}
 	try {
-		const selection = selectDirection(
-			{
-				workId: ctx.workId,
-				chapterId,
-				baseRevision: chapter.chapterRecord?.revision ?? 0,
-				scenes,
-				sceneId: scenes[index].sceneId,
-				fromLineId,
-				toLineId,
-			},
-			{
-				assets: [...assets.values()],
-				paragraphIds,
-				speakers,
-				customMarks: ctx.customMarks,
-			},
-		)
-		const { lines } = selection
+		const selection = select()
+		if (!selection) {
+			warnings.push('本场缺少正文句编号，未添加动作。')
+			return
+		}
+		const { lines, index } = selection
 		const anchors = new Map(
 			lines.flatMap((f, i) =>
 				f.line.type === 'text' ? [[f.lineId, i] as const] : [],

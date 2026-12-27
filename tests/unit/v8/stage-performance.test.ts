@@ -131,6 +131,173 @@ async function fixture(body: string, previous?: string, reactionOnly = false) {
 	return { project, submit, source, revision, play }
 }
 
+it('交接只认切换前后真正入画的人和图，切出插画不恢复旧状态', async () => {
+	const { project, submit, source } = await fixture(lines)
+	const close = 'cg-close'
+	const reaction = 'ada/dress/relieved'
+	const actor = { characterId: 'ada', keep: '左肩一枚铜扣' }
+	const plan = (characters: string[]) =>
+		submit(undefined, {
+			directives: [
+				...directives,
+				{ op: 'cg', asset: close, atLineId: 'b002' },
+				{ op: 'face', asset: 'ada/dress/smile', atLineId: 'b002' },
+				{ op: 'cg', asset: 'none', atLineId: 'b004' },
+				{ op: 'face', asset: reaction, atLineId: 'b004' },
+			],
+			newAssets: [
+				{
+					id: close,
+					kind: 'cg',
+					characters,
+					name: '近景',
+					description: '侧身',
+					continuity: { atLineId: 'b002', actors: [actor] },
+				},
+				{
+					id: reaction,
+					kind: 'expression',
+					name: '释然',
+					description: '抬眼',
+					continuity: {
+						atLineId: 'b004',
+						actors: [{ characterId: 'ada', change: '从微笑转为惊愕' }],
+					},
+				},
+			],
+		})
+	const before = await source()
+	expect((await plan(['other'])).isError).toBe(true)
+	expect(await source()).toEqual(before)
+	expect(project.store.getAsset(workId, close)).toBeFalsy()
+	const result = await plan(['ada'])
+	expect(
+		result.details?.plannedAssetIds,
+		JSON.stringify(result.content),
+	).toEqual([close, reaction])
+	const brief = (assetId: string, chapter = chapterId) => {
+		const asset = project.store.getAsset(workId, assetId)
+		if (!asset) throw new Error(`未登记 ${assetId}`)
+		return assetBrief(project, ref, {
+			assetId,
+			chapterId: chapter,
+			kind: asset.kind,
+			metadata: asset.metadata,
+		})
+	}
+	expect(await brief(close)).toContain(`从 ${neutral} 切入`)
+	const returned = await brief(reaction)
+	expect(returned).toContain(`从 ${close} 切入`)
+	expect(returned).toContain('从微笑转为惊愕')
+	expect(returned).not.toContain('左肩一枚铜扣')
+	expect(await brief(reaction, 'ch-2')).not.toContain('从微笑转为惊愕')
+})
+
+it('重排待绘图时重新核对前图和切入句，撤掉切换后不保留旧委托', async () => {
+	const { project, submit, source } = await fixture(lines)
+	const id = 'cg-hand'
+	const entry = {
+		id,
+		kind: 'cg' as const,
+		characters: ['ada'],
+		name: '近景',
+		description: '手部',
+	}
+	const plan = (atLineId: string, from: string, anchor?: string) =>
+		submit(undefined, {
+			replaceScene: true,
+			directives: [
+				directives[0],
+				{ ...directives[1], asset: from },
+				{ op: 'cg', asset: id, atLineId },
+			],
+			newAssets: anchor
+				? [
+						{
+							...entry,
+							continuity: {
+								atLineId: anchor,
+								actors: [{ characterId: 'ada', keep: '左手捏着纸片' }],
+							},
+						},
+					]
+				: [],
+		})
+	const read = () => {
+		const asset = project.store.getAsset(workId, id)
+		if (!asset) throw new Error('近景未登记')
+		return asset
+	}
+	const smile = 'ada/dress/smile'
+	expect(
+		(await plan('b002', neutral, 'b002')).details?.plannedAssetIds,
+	).toEqual([id])
+	const before = await source()
+	expect((await plan('b003', smile, 'b002')).isError).toBe(true)
+	expect(await source()).toBe(before)
+	expect(read().metadata.continuity).toMatchObject({
+		atLineId: 'b002',
+		actors: [{ from: neutral }],
+	})
+	expect((await plan('b003', smile, 'b003')).details?.plannedAssetIds).toEqual(
+		[],
+	)
+	expect(read().metadata.continuity).toMatchObject({
+		atLineId: 'b003',
+		actors: [{ from: smile }],
+	})
+	const revision = read().revision
+	await plan('b003', smile, 'b003')
+	expect(read().revision).toBe(revision)
+	await plan('b003', neutral)
+	expect(read().metadata.continuity).toBeUndefined()
+	await plan('b003', neutral, 'b003')
+	await plan('b004', neutral)
+	expect(read().metadata.continuity).toBeUndefined()
+	await plan('b004', neutral, 'b004')
+	await submit(undefined, { newAssets: [entry] })
+	expect(read().metadata.continuity).toBeUndefined()
+})
+
+it.each(['drawn', 'elsewhere'])(
+	'不改动定稿或别场的委托：%s',
+	async (ownership) => {
+		const { project, submit } = await fixture(lines)
+		const id = 'cg-glance'
+		const entry = {
+			id,
+			kind: 'cg' as const,
+			characters: ['ada'],
+			name: '回头',
+			description: '回头',
+		}
+		await submit(undefined, {
+			directives: [...directives, { op: 'cg', asset: id, atLineId: 'b002' }],
+			newAssets: [entry],
+		})
+		const asset = project.store.getAsset(workId, id)
+		if (!asset) throw new Error('插画未登记')
+		const original = project.store.upsertAsset(
+			ownership === 'drawn'
+				? { ...asset, status: 'drawn' }
+				: { ...asset, metadata: { ...asset.metadata, sceneId: '11111111' } },
+		)
+		const result = await submit(undefined, {
+			newAssets: [
+				{
+					...entry,
+					continuity: {
+						atLineId: 'b002',
+						actors: [{ characterId: 'ada', keep: '左手捏着纸片' }],
+					},
+				},
+			],
+		})
+		expect(result.details?.plannedAssetIds).toEqual([])
+		expect(project.store.getAsset(workId, id)).toEqual(original)
+	},
+)
+
 it('只改本场指定的声音，不重排画面、不登记图片，重交不增加版本', async () => {
 	const visual = `@bg hall/day\n@show ${neutral} left\n@wait 1 #cafe\n${lines}`
 	const { project, submit, source, revision } = await fixture(visual)

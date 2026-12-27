@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import {
 	arr,
 	bool,
@@ -39,6 +40,7 @@ import {
 	validateSceneScript,
 } from '../../../domain/script'
 import { roleDisplayName } from '../crew-sync'
+import { type Cut, continuitySchema, sceneContinuity } from './continuity'
 import {
 	applyDirectivesToScene,
 	assetPrefixOf,
@@ -52,7 +54,12 @@ import {
 	workScope,
 } from './helpers'
 import { localEditSchema, validateLocalEdits } from './local-edit'
-import { performanceSchema, performScene } from './performances'
+import {
+	performanceSchema,
+	performScene,
+	type SceneSelection,
+	selectScene,
+} from './performances'
 import { stagingAdvice, stagingDoubts } from './staging'
 import type { ArtToolsContext, ExistingAssetCandidate } from './types'
 
@@ -74,6 +81,7 @@ const directiveItemSchema = obj({
 })
 
 const plannedAssetItemSchema = obj({
+	continuity: opt(continuitySchema),
 	outfits: opt(
 		map(str({ minLength: 1 }), {
 			description:
@@ -143,7 +151,8 @@ const sceneSchema = obj({
 	),
 	newAssets: opt(
 		arr(plannedAssetItemSchema, {
-			description: '这一场第一次用到、要新画的素材；登记一次，后面各场直接用。',
+			description:
+				'这一场第一次用到、要新画的素材；后面各场直接用。重排时若要修改本场待绘图的现场状态，按原编号重交该条，省略 continuity 表示清除。',
 		}),
 	),
 	merges: opt(map(str({ minLength: 1 }))),
@@ -386,6 +395,13 @@ function useSpeakerIds(
 			id: rename(asset.id) ?? asset.id,
 			base: rename(asset.base),
 			characterId: rename(asset.characterId),
+			continuity: asset.continuity && {
+				...asset.continuity,
+				actors: asset.continuity.actors.map((actor) => ({
+					...actor,
+					characterId: rename(actor.characterId) ?? actor.characterId,
+				})),
+			},
 			characters: asset.characters?.map((id) => rename(id) ?? id),
 			outfits:
 				asset.outfits &&
@@ -642,6 +658,7 @@ async function directScene(
 				record.metadata.chapterId !== params.chapterId &&
 				!retainedRefs?.has(record.assetId),
 			pose: record.metadata.pose === true,
+			continuity: record.metadata.continuity,
 			base: record.baseAssetId ?? undefined,
 			localEdit: !!record.metadata.localEdit,
 			description:
@@ -674,6 +691,14 @@ async function directScene(
 			checkPortrait(asset.id)
 			if (asset.base) checkPortrait(asset.base)
 		}
+		if (
+			asset.continuity &&
+			asset.kind !== 'cg' &&
+			(asset.kind !== 'expression' || asset.id.endsWith('/neutral'))
+		)
+			errors.add(
+				`「${asset.id}」的现场状态只放在动作、表情或事件插画上，不写进通用底图。`,
+			)
 		if (!asset.outfits) continue
 		for (const [owner, outfit] of Object.entries(asset.outfits)) {
 			const person = bible.character.find((c) => c.id === owner)
@@ -691,12 +716,13 @@ async function directScene(
 		if (!asset || op === 'hide' || op === 'bg' || op === 'cg') continue
 		checkPortrait(asset)
 	}
+	const rebased = rebaseExpressions(
+		params,
+		existingCandidates.map((a) => a.id),
+		bible.character,
+	)
 	const combined = mergeSynonymousExpressions({
-		...rebaseExpressions(
-			params,
-			existingCandidates.map((a) => a.id),
-			bible.character,
-		),
+		...rebased,
 		existingAssets: existingCandidates,
 		bibleCharacters: bible.character,
 	})
@@ -739,6 +765,7 @@ async function directScene(
 			`素材没有登记，略过了 ${merged.skipped.join('、')}；确实要用就登记后补交。`,
 		)
 	const plannedAssetIds: string[] = []
+	const cuts = new Map<string, Cut>()
 	let saved: SceneDetails | undefined
 	let clearedDirectives = 0
 	let appliedDirectives = 0
@@ -747,9 +774,32 @@ async function directScene(
 	let staged: Scene[] = []
 	let performed = 0
 	const arrange = merged.directives.length > 0 || params.replaceScene === true
+	// 同一张待绘图重交时不再进新图清单；只允许原场次修订自己的委托。
+	const revisions = existingRecords.flatMap((record) => {
+		if (
+			record.status !== 'pending' ||
+			record.currentContent ||
+			!record.metadata.planned ||
+			record.metadata.chapterId !== params.chapterId ||
+			record.metadata.sceneId !== params.sceneId
+		)
+			return []
+		const previous = record.metadata.continuity as Cut | undefined
+		const submitted = rebased.newAssets.find((a) => a.id === record.assetId)
+		return submitted?.continuity || (previous && (submitted || arrange))
+			? [{ record, previous, submitted }]
+			: []
+	})
+	const hasCuts =
+		revisions.length > 0 || merged.newAssets.some((a) => a.continuity)
 	const visual = arrange || !!params.performances?.length
 	let audioChanged = false
-	if (visual || params.sound !== undefined || params.music !== undefined) {
+	if (
+		visual ||
+		hasCuts ||
+		params.sound !== undefined ||
+		params.music !== undefined
+	) {
 		const ref = {
 			volumeId: ctx.volumeId,
 			workId: ctx.workId,
@@ -761,6 +811,7 @@ async function directScene(
 				(s) => s.sceneId === params.sceneId,
 			)
 			const target = chapter.scenes[index]
+			if (hasCuts && !target) throw new Error('请核对现场状态所属的场景编号。')
 			if (target) {
 				// 章节通读不带作品的自定义标签。不能拿有解析错误的残稿覆盖原文。
 				const parsed = target.diagnostics.some((d) => d.code.startsWith('E_'))
@@ -865,13 +916,41 @@ async function directScene(
 				const original = target.source
 				let formatted =
 					changed || audioChanged ? formatScript([arranged]) : original
-				if (params.performances?.length) {
-					const result = await performScene(
+				let selection: SceneSelection | undefined
+				const select = () =>
+					(selection ??= selectScene(
 						ctx,
 						chapter,
 						index,
 						arranged,
 						formatted,
+						assets,
+					))
+				if (hasCuts) {
+					const lines =
+						select()?.lines.filter((l) => l.line.type === 'text') ?? []
+					const cast = (id: string) =>
+						merged.newAssets.find((a) => a.id === id)?.characters ??
+						existingRecords.find((a) => a.assetId === id)?.depicts
+							?.characters ??
+						registered.get(id)?.depicts?.characters
+					const scene = sceneContinuity(lines, cast)
+					for (const asset of merged.newAssets) {
+						if (asset.continuity)
+							cuts.set(asset.id, scene.bind(asset.id, asset.continuity))
+					}
+					for (const { record, previous, submitted } of revisions) {
+						const id = record.assetId
+						if (submitted?.continuity)
+							cuts.set(id, scene.bind(id, submitted.continuity))
+						else if (!submitted && previous && scene.unchanged(previous))
+							cuts.set(id, previous)
+					}
+				}
+				if (params.performances?.length) {
+					const result = await performScene(
+						ctx,
+						select,
 						assets,
 						existingRecords,
 						params.performances,
@@ -906,7 +985,7 @@ async function directScene(
 				error instanceof DomainScriptError &&
 				(error.code === 'scene_not_found' || error.code === 'chapter_not_found')
 			) {
-				if (ctx.direction) throw error
+				if (ctx.direction || hasCuts) throw error
 			} else {
 				const msg = translateArtError(error, '写入场景调度指令时发生异常。')
 				return artError<SceneDetails>(msg, {
@@ -932,6 +1011,24 @@ async function directScene(
 			params.chapterId,
 		)?.revision,
 	) {
+		for (const { record, previous } of revisions) {
+			const continuity = cuts.get(record.assetId)
+			if (isDeepStrictEqual(previous, continuity)) continue
+			const current = ctx.project.store.getAsset(ctx.workId, record.assetId)
+			if (
+				current?.revision !== record.revision ||
+				current.status !== 'pending' ||
+				current.currentContent ||
+				current.metadata.chapterId !== params.chapterId ||
+				current.metadata.sceneId !== params.sceneId
+			)
+				throw new Error('待绘素材已变动，请重新读取本场再提交。')
+			ctx.project.store.upsertAsset({
+				...current,
+				revision: current.revision + 1,
+				metadata: { ...current.metadata, continuity },
+			})
+		}
 		const wornAt = (cg: string) => {
 			const worn: Record<string, string> = {}
 			for (const line of staged.flatMap((scene) => scene.lines)) {
@@ -995,6 +1092,7 @@ async function directScene(
 				metadata: {
 					planned: true,
 					...(asset.pose ? { pose: true } : {}),
+					...(asset.continuity ? { continuity: cuts.get(asset.id) } : {}),
 					...(resolvedCharacterId ? { characterId: resolvedCharacterId } : {}),
 					...(resolvedOutfitId ? { outfitId: resolvedOutfitId } : {}),
 					...(resolvedLocationId ? { locationId: resolvedLocationId } : {}),

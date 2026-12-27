@@ -14,6 +14,7 @@ import { createSourceTools, type SourceToolsContext } from './source'
 import { createWorkflowTools, type WorkflowToolsContext } from './workflow'
 
 export * from './art'
+export { continuityText } from './art/continuity'
 export {
 	ASSET_KIND_LABELS,
 	ASSET_STATUS_LABELS,

@@ -114,11 +114,27 @@ it.each([true, false])('姿势退回后照原图重画，复审通过：%s', (ap
 		expect((await plan({ ...action, base: 'rin/dress/neutral' })).isError).toBe(
 			true,
 		)
-		const planned = await plan(action)
+		const keep = '右手拇指仍压住纸角'
+		const change = '纸片由右手转到左手，右手空着'
+		const planned = await plan({
+			...action,
+			continuity: { atLineId: 'a002', actors: [{ characterId: 'rin', keep }] },
+		})
 		expect(
 			planned.details?.plannedAssetIds,
 			JSON.stringify(planned.content),
 		).toEqual([raised])
+		const revised = await plan({
+			...action,
+			continuity: {
+				atLineId: 'a002',
+				actors: [{ characterId: 'rin', change }],
+			},
+		})
+		expect(
+			revised.details?.plannedAssetIds,
+			JSON.stringify(revised.content),
+		).toEqual([])
 		expect(
 			(
 				await plan(
@@ -244,11 +260,16 @@ it.each([true, false])('姿势退回后照原图重画，复审通过：%s', (ap
 		expect(refs).toEqual([original, original])
 		expect(reviews).toHaveLength(2)
 		for (const prompt of reviews) {
+			expect(prompt).not.toContain(keep)
+			expect(prompt).toContain(change)
+			expect(prompt).toContain(`从 ${wary} 切入`)
 			expect(prompt).toContain('手指和道具')
 			expect(prompt).not.toContain('只看表情')
 		}
 		for (const prompt of prompts) {
 			expect(prompt).toContain(action.description)
+			expect(prompt).not.toContain(keep)
+			expect(prompt).toContain(change)
 			expect(prompt).not.toContain('Edit only the brows')
 		}
 		expect(project.store.getAsset(workId, raised)?.metadata.pose).toBe(true)

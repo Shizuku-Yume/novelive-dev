@@ -143,6 +143,7 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 		return [
 			`Edit Image ${base}. Change only this: ${input.change.trim()}`,
 			input.portraitNote,
+			input.continuity,
 			...others,
 			input.references.some(({ role }) => role === 'identity') &&
 				'The design references only show how each person looks, for the change above; take nothing else from them.',
@@ -157,6 +158,7 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 		return [
 			`Edit Image ${firstReference} in place. Change only the requested gesture and gaze: ${content}`,
 			input.portraitNote,
+			input.continuity,
 			stripNegativePhrasing(input.slots.expressionCue ?? ''),
 			feedback,
 			'Keep the exact transparent canvas, head position, scale, framing, identity, clothing, light and drawing style. Preserve the original expression unless specified. Replace the moving limbs and their held objects, leaving no duplicate hands or props at the old position. Keep the rest pixel-aligned.',
@@ -177,6 +179,7 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 		return [
 			`Edit only the brows, eyes and mouth of Image ${firstReference}. Expression cue: ${cue}`,
 			input.portraitNote,
+			input.continuity,
 			content,
 			ART_SPRITE_LIGHTING,
 			feedback,
@@ -272,6 +275,7 @@ export function compileArtPrompt(input: ArtPromptInput): string {
 			characters.length ? undefined : input.characterDescriptionFallback,
 			...appearance,
 			input.portraitNote,
+			input.continuity,
 			framing,
 		]
 			.filter(Boolean)

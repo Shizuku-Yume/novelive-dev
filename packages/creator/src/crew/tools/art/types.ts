@@ -1,6 +1,8 @@
+import type { Static } from '@earendil-works/pi-schema'
 import type { Character } from '@novelive/format/model'
 import type { LocalEdit } from '../../../domain/assets'
 import type { CrewRole, DomainProject } from '../../../domain/project'
+import type { continuitySchema } from './continuity'
 
 export interface ArtPaintReference {
 	path: string
@@ -12,6 +14,7 @@ export interface ArtPaintReference {
 export interface ArtPromptInput {
 	/** 导演明确登记的姿势差分；普通表情也有画师填写的 slots.pose。 */
 	poseVariant?: boolean
+	continuity?: string
 	kind:
 		| 'character'
 		| 'expression'
@@ -203,6 +206,7 @@ export interface DirectiveInputItem {
 }
 
 export interface PlannedAssetInputItem {
+	continuity?: Static<typeof continuitySchema>
 	outfits?: Record<string, string>
 	characterId?: string
 	locationId?: string
@@ -218,6 +222,7 @@ export interface PlannedAssetInputItem {
 }
 
 export interface ExistingAssetCandidate {
+	continuity?: unknown
 	id: string
 	kind: string
 	localEdit?: boolean

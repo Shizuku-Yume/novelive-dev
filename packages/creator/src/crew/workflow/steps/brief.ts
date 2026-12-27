@@ -24,6 +24,7 @@ import {
 import { buildWriterDraftContext } from '../../roles'
 import {
 	buildPortraitNote,
+	continuityText,
 	mentions,
 	type WriterConfigSnapshot,
 	withDrawnGuests,
@@ -165,6 +166,12 @@ export async function assetBrief(
 	const places = bible.location.filter(
 		(l) => l.id === task.depicts?.location || shown(l),
 	)
+	const continuity = continuityText(
+		task.metadata,
+		task.assetId,
+		people,
+		task.chapterId,
+	)
 	let portraitNote: string | undefined
 	if (kind === 'character' || kind === 'expression') {
 		const character = people.find((c) => c.id === head)
@@ -189,6 +196,8 @@ export async function assetBrief(
 			task.metadata?.pose === true &&
 			'这是姿势差分，不是普通换脸。按指定动作改变手和道具的位置；沿用底图的身份、造型、机位、比例和光照。',
 		portraitNote,
+		continuity &&
+			`### 本图现场状态（逐人核对画面中可见的部分；有意变化不是穿帮，不套用到其他图）\n${continuity}`,
 	)
 }
 

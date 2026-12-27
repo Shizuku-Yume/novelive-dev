@@ -62,8 +62,10 @@ export function mergeSynonymousExpressions(input: {
 	const existingIds = new Set(input.existingAssets.map((item) => item.id))
 	const declaredIds = new Set<string>()
 	const poses = new Set<string>()
+	const local = new Set<string>()
 	for (const asset of input.existingAssets) {
 		if (asset.pose) poses.add(asset.id)
+		if (asset.continuity) local.add(asset.id)
 	}
 	for (const asset of input.newAssets) {
 		if (
@@ -72,6 +74,7 @@ export function mergeSynonymousExpressions(input: {
 		)
 			errors.push(`「${asset.id}」已登记，姿势与普通表情不能共用一个编号。`)
 		if (asset.pose) poses.add(asset.id)
+		if (asset.continuity) local.add(asset.id)
 		declaredIds.add(asset.id)
 	}
 
@@ -88,6 +91,12 @@ export function mergeSynonymousExpressions(input: {
 	}
 
 	for (const [from, to] of Object.entries(input.explicitMerges ?? {})) {
+		if (local.has(from) || local.has(to)) {
+			errors.push(
+				'有现场状态的图不参与同义合并，请直接使用符合此刻状态的素材。',
+			)
+			continue
+		}
 		if (poses.has(from) || poses.has(to)) {
 			errors.push('姿势不参与同义表情合并，请直接使用要演的姿势编号。')
 			continue
@@ -120,7 +129,10 @@ export function mergeSynonymousExpressions(input: {
 	const keptNewAssets: PlannedAssetInputItem[] = []
 
 	for (const item of input.newAssets) {
-		if (appliedMerges[item.id]) {
+		if (
+			appliedMerges[item.id] ||
+			(existingIds.has(item.id) && local.has(item.id))
+		) {
 			continue
 		}
 		const wanted = normalizeDescription(item.description)
@@ -128,6 +140,7 @@ export function mergeSynonymousExpressions(input: {
 			if (!!candidate.pose !== !!item.pose) return false
 			if (item.pose && candidate.base !== item.base) return false
 			if (item.localEdit || candidate.localEdit) return false
+			if (item.continuity || candidate.continuity) return false
 			if (candidate.id === item.id) {
 				return false
 			}

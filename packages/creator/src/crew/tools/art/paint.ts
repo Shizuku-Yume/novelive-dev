@@ -41,6 +41,7 @@ import { type AssetKind, DomainProjectError } from '../../../domain/project'
 import { isStorageError } from '../../../fs-error'
 import { prepareLlmImage } from '../../../models'
 import { roleDisplayName } from '../crew-sync'
+import { continuityText } from './continuity'
 import { assetPrefixOf, validatePaintAssetId } from './directives'
 import { artError } from './errors'
 import {
@@ -783,6 +784,16 @@ export function createArtPaintTool(ctx: ArtToolsContext) {
 				const compiledPrompt = compileArtPrompt({
 					kind: params.kind,
 					poseVariant,
+					continuity:
+						existingAsset?.status === 'drawn' && !ctx.paintAssetId
+							? undefined
+							: continuityText(
+									existingAsset?.metadata,
+									params.assetId,
+									depicted,
+									frozen?.chapterId ?? resolvedChapterId,
+									true,
+								),
 					description: params.description ?? params.subject,
 					style: styleText,
 					slots: {
