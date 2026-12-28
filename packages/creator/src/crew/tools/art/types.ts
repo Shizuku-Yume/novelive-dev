@@ -177,6 +177,18 @@ export interface CrewStyleSummary {
 	confirmed: number
 	thumbnailKey?: string
 }
+export interface AssetPublicationUpdate {
+	affected: number
+	updated: number
+	missingRefs: string[]
+}
+export type AssetAdoptionResult =
+	| { changed: false }
+	| {
+			changed: true
+			staleDependentAssetIds: string[]
+			publication: AssetPublicationUpdate
+	  }
 export interface ArtToolsContext {
 	/** assets_read 与 art_direct 只共享本次模型输入里实际可见的正式背景。 */
 	viewedBackgrounds?: Map<string, string>
@@ -205,7 +217,9 @@ export interface ArtToolsContext {
 	adoptCandidate?(
 		assetId: string,
 		candidateId: string,
-	): Promise<{ staleDependentAssetIds: string[] }>
+		targetRevision: number,
+		pendingOnly: boolean,
+	): Promise<AssetAdoptionResult>
 	manualImagePool?: {
 		runManual<T>(
 			project: DomainProject,

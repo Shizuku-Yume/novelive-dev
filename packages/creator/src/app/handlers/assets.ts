@@ -39,6 +39,7 @@ export async function refreshAssetPublications(
 		assetId,
 	)
 	const publications: Publication[] = []
+	let updatedChapterCount = 0
 	for (const chapterId of affectedChapterIds) {
 		const chapter = project.store.getChapter(workId, chapterId)
 		if (!chapter)
@@ -50,9 +51,9 @@ export async function refreshAssetPublications(
 			chapter.revision,
 		)
 		publications.push(publication)
-		if (changed)
+		if (changed) {
+			updatedChapterCount++
 			ctx.ensureScheduler(workId, project).reviewPublication(workId, chapterId)
-		if (changed)
 			ctx.publishWorkEvent(workId, {
 				type: 'chapter.changed',
 				payload: {
@@ -64,8 +65,10 @@ export async function refreshAssetPublications(
 					reason: 'republish',
 				},
 			})
+		}
 	}
 	return {
+		updatedChapterCount,
 		affectedChapterIds,
 		publications,
 		publication: publications[0] ?? null,
@@ -436,7 +439,15 @@ async function local(
 				},
 			})
 			scheduler.queue.publish()
-			return { receipt: selectedReceipt, ...result }
+			const { affectedChapterIds, publication, publications, missingRefs } =
+				result
+			return {
+				receipt: selectedReceipt,
+				affectedChapterIds,
+				publication,
+				publications,
+				missingRefs,
+			}
 		},
 	)
 }

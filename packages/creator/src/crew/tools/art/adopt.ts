@@ -1,12 +1,19 @@
 import { bool, obj, opt, str } from '@earendil-works/pi-schema'
 import { defineCrewTool } from '../../../agent-runtime'
 import {
+	DomainAssetError,
+	getAssetCandidate,
 	listAssetCandidates,
 	rejectCandidateByUser,
 	workAssetLabel,
 } from '../../../domain/assets'
+import { withAssetWriteLock } from '../../../domain/script'
 import { artError } from './errors'
-import type { ArtToolsContext } from './types'
+import type {
+	ArtToolsContext,
+	AssetAdoptionResult,
+	AssetPublicationUpdate,
+} from './types'
 import { usageNote } from './usage-note'
 
 const schema = obj({
@@ -26,7 +33,10 @@ export interface AssetsAdoptDetails {
 	assetId: string
 	versionId?: string
 	staleAssetIds?: string[]
-	discarded?: boolean
+	outcome: 'adopted' | 'discarded' | 'unchanged'
+	changed: boolean
+	publication?: AssetPublicationUpdate
+	summary?: string
 	errorMessage?: string
 }
 
@@ -62,80 +72,123 @@ export function createAssetsAdoptTool(ctx: ArtToolsContext) {
 		parameters: schema,
 		executionMode: 'sequential',
 		replay: 'never',
-		async execute(_toolCallId, { assetId, candidateId, discard }) {
+		async execute(_toolCallId, { assetId, candidateId, discard }, signal) {
 			const candidates = listAssetCandidates(ctx.project, ctx.workId, assetId)
 			const chosen = candidateId
 				? candidates.find((c) => c.candidateId === candidateId)
 				: (candidates.findLast((c) => c.state === 'pending') ??
-					(discard
-						? undefined
-						: (candidates.findLast((c) => c.state === 'adopted') ??
-							candidates.at(-1))))
+					candidates.findLast((c) => c.state === 'adopted'))
+			const unchanged = {
+				assetId,
+				versionId: chosen?.candidateId,
+				outcome: 'unchanged' as const,
+				changed: false,
+			}
 			if (!chosen || !ctx.adoptCandidate)
 				return artError<AssetsAdoptDetails>(
 					chosen
 						? '当前会话不能更换正在使用的图。'
 						: `「${label(assetId)}」没有${discard ? '待选' : '可以采用'}的候选图。`,
-					{ assetId },
+					unchanged,
 				)
-			if (discard && chosen.state !== 'adopted') {
-				rejectCandidateByUser(ctx.project, {
-					workId: ctx.workId,
-					assetId,
-					candidateId: chosen.candidateId,
-				})
-				return {
-					content: [{ type: 'text', text: '已放弃这张，正在用的图没有变。' }],
-					details: {
+			const name = `「${label(assetId)}」`
+			const reply = (
+				details: AssetsAdoptDetails,
+				summary: string,
+				note = '',
+			) => ({
+				content: [{ type: 'text' as const, text: summary + note }],
+				details: { ...details, summary },
+			})
+			const inUse = () =>
+				reply(
+					unchanged,
+					`${name}正在使用这张图，未改动。`,
+					discard
+						? '要换回以前的图，先用 assets_read 的 list_candidates 找到那张，再采用它。'
+						: '',
+				)
+			if (discard) {
+				return withAssetWriteLock(ctx.project, ctx.workId, assetId, () => {
+					signal?.throwIfAborted()
+					const current = getAssetCandidate(ctx.project, chosen.candidateId)
+					if (current?.state === 'adopted') return inUse()
+					if (current?.state !== 'pending')
+						return reply(unchanged, `${name}的这张图已不在待选列表中，未改动。`)
+					rejectCandidateByUser(ctx.project, {
+						workId: ctx.workId,
 						assetId,
-						versionId: chosen.candidateId,
-						discarded: true,
-					},
-				}
-			}
-			if (chosen.state === 'adopted')
-				return {
-					content: [
+						candidateId: chosen.candidateId,
+					})
+					return reply(
 						{
-							type: 'text',
-							text: discard
-								? '这张正在用。要换回以前的图，先用 assets_read 的 list_candidates 找到那张，再采用它。'
-								: '这张已经在用了。',
+							assetId,
+							versionId: chosen.candidateId,
+							outcome: 'discarded',
+							changed: true,
 						},
-					],
-					details: { assetId, versionId: chosen.candidateId },
-				}
-			const { staleDependentAssetIds } = await ctx.adoptCandidate(
-				assetId,
-				chosen.candidateId,
-			)
-			const { usedIn, unused } = usageNote(ctx, assetId)
-			return {
-				content: [
-					{
-						type: 'text',
-						text: `已采用「${label(assetId)}」的新图${usedIn.length ? '，游玩和预览都已换上。' : `。${unused || '还没有场次用到它。'}`}${staleNote(
-							staleDependentAssetIds,
-						)}`,
-					},
-				],
-				details: {
+						`已放弃${name}的这张候选图，正在用的图没有变。`,
+					)
+				})
+			}
+			if (chosen.state === 'adopted') return inUse()
+			const revision =
+				ctx.project.store.getAsset(ctx.workId, assetId)?.revision ?? 0
+			if (!candidateId && chosen.targetRevision !== revision)
+				return reply(
+					unchanged,
+					`${name}的素材已变更，未采用旧候选。`,
+					'先用 assets_read 的 list_candidates 核对版本。',
+				)
+			let written: AssetAdoptionResult
+			try {
+				written = await ctx.adoptCandidate(
+					assetId,
+					chosen.candidateId,
+					revision,
+					chosen.state === 'pending',
+				)
+			} catch (error) {
+				if (
+					error instanceof DomainAssetError &&
+					(error.code === 'candidate_closed' ||
+						error.code === 'candidate_stale')
+				)
+					return artError<AssetsAdoptDetails>(error.message, unchanged)
+				throw error
+			}
+			if (!written.changed)
+				return reply(unchanged, `${name}已有处理决定，本次未改动。`)
+			const { staleDependentAssetIds, publication } = written
+			const { affected, updated, missingRefs } = publication
+			const publicationNote = !affected
+				? '还没有场次用到它。'
+				: updated === affected
+					? '游玩版已更新。'
+					: `${updated ? `游玩版只更新了 ${updated}/${affected} 章` : '游玩版未更新'}${missingRefs.length ? `，还缺少画面：${missingRefs.map(label).join('、')}` : ''}。`
+			return reply(
+				{
 					assetId,
 					versionId: chosen.candidateId,
+					outcome: 'adopted',
+					changed: true,
+					publication,
 					staleAssetIds: staleDependentAssetIds,
 				},
-			}
+				`${name}的正式素材已更新。${publicationNote}`,
+				`${affected ? '' : usageNote(ctx, assetId).unused}${staleNote(staleDependentAssetIds)}`,
+			)
 		},
 		present(args, result, { status }) {
+			const failed = status === 'error' || result?.isError
 			return {
 				kind: 'tool_result',
-				status: status === 'error' || result?.isError ? 'error' : status,
+				status: failed ? 'error' : status,
 				title: '采用候选图',
-				summary:
-					result?.details?.errorMessage ??
-					(args.discard
-						? `「${label(args.assetId)}」的新图已放弃。`
-						: `「${label(args.assetId)}」已换上。`),
+				summary: failed
+					? (result?.details?.errorMessage ?? '处理候选图失败。')
+					: (result?.details?.summary ??
+						`处理「${label(args.assetId)}」的候选图。`),
 			}
 		},
 	})

@@ -245,19 +245,28 @@ async function prepareSessionTurn(
 		context: {
 			...baseToolCtx,
 			manualTurn: manual,
-			async adoptCandidate(assetId: string, candidateId: string) {
-				const written = await adoptCandidate(ctx, project, {
-					workId,
-					assetId,
-					candidateId,
-					targetRevision:
-						project.store.getAsset(workId, assetId)?.revision ?? 0,
-				})
+			async adoptCandidate(
+				assetId: string,
+				candidateId: string,
+				targetRevision: number,
+				pendingOnly: boolean,
+			) {
+				const written = await adoptCandidate(
+					ctx,
+					project,
+					{
+						workId,
+						assetId,
+						candidateId,
+						targetRevision,
+					},
+					pendingOnly,
+				)
+				if (!written.publication) return { changed: false as const }
 				return {
-					staleDependentAssetIds:
-						'staleDependentAssetIds' in written
-							? written.staleDependentAssetIds
-							: [],
+					changed: true as const,
+					staleDependentAssetIds: written.output.staleDependentAssetIds,
+					publication: written.publication,
 				}
 			},
 			imageTurnSignal: () =>
@@ -465,7 +474,7 @@ async function prepareSessionTurn(
 						result?.isError !== true &&
 						(tool.name === 'art_paint'
 							? details.checkPassed === true
-							: details.discarded === true)
+							: tool.name === 'assets_adopt' && details.outcome === 'discarded')
 					) {
 						if (!asset)
 							throw new DomainProjectError(

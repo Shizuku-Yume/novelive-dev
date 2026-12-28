@@ -24,7 +24,7 @@ import {
 	getAssetCandidate,
 	listAssetCandidates,
 	registerInspectionFailure,
-	rejectAssetCandidate,
+	rejectInspectedCandidate,
 	requireCurrentAttempt,
 	workAssetLabel,
 } from '../../../domain/assets'
@@ -92,6 +92,7 @@ interface ArtInspectDetails {
 	verdict: ArtInspectArgs['verdict']
 	feedback: string
 	awaitingChoice?: boolean
+	changed?: boolean
 	portrait?: ArtInspectArgs['portrait']
 	proposal?: ProposalRecord
 	proposalTitle?: string
@@ -208,6 +209,17 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 						})
 					}
 
+					const unchanged = () =>
+						artError<ArtInspectDetails>(
+							'候选状态或素材已变更，未提交验收意见。',
+							{
+								assetId: params.assetId,
+								versionId: params.versionId,
+								verdict: params.verdict,
+								feedback: params.feedback,
+								changed: false,
+							},
+						)
 					if (params.verdict === 'pass') {
 						const scoreValues = Object.values(params.scores)
 						const allStylePass = Object.values(params.styleItems).every(
@@ -229,7 +241,12 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 							)
 						}
 
-						const targetVersionId = params.versionId as string
+						if (
+							version?.state !== 'pending' ||
+							version.targetRevision !== existingAsset?.revision
+						)
+							return unchanged()
+						const targetVersionId = version.candidateId
 						const attempt = currentAttempt(
 							ctx.project,
 							ctx.workId,
@@ -241,10 +258,7 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 								: undefined
 						if (attempt?.input.usage === 'choose_outfit') {
 							requireCurrentAttempt(ctx.project, ctx.workId, attempt.attemptId)
-							if (
-								attempt.candidateId !== targetVersionId ||
-								version?.state !== 'pending'
-							) {
+							if (attempt.candidateId !== targetVersionId) {
 								return artError<ArtInspectDetails>(
 									'请验收本次绘制的造型候选。',
 									{
@@ -277,6 +291,8 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 							await adoptFormalAssetCandidate(ctx.project, {
 								portraitReview:
 									review && portrait ? { ...review, ...portrait } : undefined,
+								targetRevision: version.targetRevision,
+								pendingOnly: true,
 								beforeRecord: () =>
 									requireCurrentAttempt(
 										ctx.project,
@@ -337,35 +353,25 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 					if (params.verdict === 'reject' && existingAsset && version) {
 						const feedback = sanitizeCardText(params.feedback)
 						const metadata = {
-							inspectionSummary: feedback,
 							failedChecks: params.failedChecks,
 							auditScores: params.scores,
 							styleItems: params.styleItems,
 						}
-						await withAssetWriteLock(
+						const changed = await withAssetWriteLock(
 							ctx.project,
 							ctx.workId,
 							params.assetId,
 							() => {
 								signal?.throwIfAborted()
-								ctx.project.store.runInTransaction(() => {
-									rejectAssetCandidate(
-										ctx.project,
-										version.candidateId,
-										feedback,
-									)
-									const latest = ctx.project.store.getAsset(
-										ctx.workId,
-										params.assetId,
-									)
-									if (latest)
-										ctx.project.store.upsertAsset({
-											...latest,
-											metadata: { ...latest.metadata, ...metadata },
-										})
-								})
+								return rejectInspectedCandidate(
+									ctx.project,
+									version,
+									feedback,
+									metadata,
+								)
 							},
 						)
+						if (!changed) return unchanged()
 						return {
 							content: [
 								{
@@ -377,6 +383,7 @@ export function createArtInspectTool(ctx: ArtToolsContext) {
 								assetId: params.assetId,
 								versionId: version.candidateId,
 								verdict: 'reject',
+								changed,
 								feedback: params.feedback,
 							},
 						}

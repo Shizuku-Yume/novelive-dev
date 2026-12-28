@@ -29,6 +29,7 @@ import {
 	setCostumeFacing,
 	uploadAssetReference,
 	validateFailure,
+	withAssetWriteLock,
 	workAssetLabel,
 } from '../../domain'
 import { bibleCitations } from '../../domain/source'
@@ -161,7 +162,8 @@ async function formalWrite(
 	async function submit() {
 		if (binding) {
 			const selected = selectedResolution(project, binding)
-			if (selected) return { receipt: receipt(project, binding, selected) }
+			if (selected)
+				return { output: { receipt: receipt(project, binding, selected) } }
 		}
 		if (binding) validateFailure(project, binding)
 		let result: FormalAssetWriteResult
@@ -180,19 +182,22 @@ async function formalWrite(
 			})
 		} catch (error) {
 			if (error instanceof AlreadyChosen && binding)
-				return { receipt: receipt(project, binding) }
+				return { output: { receipt: receipt(project, binding) } }
 			throw error
 		}
-		const written = await finishFormalWrite(
+		const { written, publication } = await finishFormalWrite(
 			ctx,
 			project,
 			result,
 			reason,
 			binding,
 		)
-		return binding
-			? { ...written, receipt: receipt(project, binding) }
-			: written
+		return {
+			output: binding
+				? { ...written, receipt: receipt(project, binding) }
+				: written,
+			publication,
+		}
 	}
 	return binding
 		? project.locks.withLock(
@@ -205,6 +210,7 @@ export async function adoptCandidate(
 	ctx: CrewHandlerContext,
 	project: DomainProject,
 	input: CommandInput<'bibleAssets.adoptCandidate'>,
+	pendingOnly = false,
 ) {
 	const work = project.store.getWork(input.workId)
 	if (!work)
@@ -216,6 +222,7 @@ export async function adoptCandidate(
 			volumeId: work.volumeId,
 			actor: 'user',
 			anyStyle: true,
+			pendingOnly,
 		}),
 	)
 }
@@ -277,9 +284,16 @@ async function finishFormalWrite(
 	})
 	continueMovedPictures(ctx, project, asset.workId)
 	return {
-		asset,
-		currentContent: result.currentContent,
-		staleDependentAssetIds: result.staleDependentAssetIds,
+		written: {
+			asset,
+			currentContent: result.currentContent,
+			staleDependentAssetIds: result.staleDependentAssetIds,
+		},
+		publication: {
+			affected: chapterIds.length,
+			updated: refreshed.updatedChapterCount,
+			missingRefs: refreshed.missingRefs,
+		},
 	}
 }
 
@@ -496,20 +510,26 @@ export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContex
 							'新素材需要指定素材类型。',
 						)
 					const imageData = Buffer.from(input.dataBase64, 'base64')
-					return formalWrite(ctx, project, input, 'uploaded', (guard) =>
-						replaceAssetWithLocalUpload(project, {
-							...guard,
-							anchorId: input.anchorId,
-							workId: input.workId,
-							volumeId: work.volumeId,
-							assetId: input.assetId,
-							kind,
-							targetRevision: input.targetRevision,
-							imageData,
-							actor: 'user',
-							...(input.note ? { note: input.note } : {}),
-						}),
+					const { output } = await formalWrite(
+						ctx,
+						project,
+						input,
+						'uploaded',
+						(guard) =>
+							replaceAssetWithLocalUpload(project, {
+								...guard,
+								anchorId: input.anchorId,
+								workId: input.workId,
+								volumeId: work.volumeId,
+								assetId: input.assetId,
+								kind,
+								targetRevision: input.targetRevision,
+								imageData,
+								actor: 'user',
+								...(input.note ? { note: input.note } : {}),
+							}),
 					)
+					return output
 				}),
 			)
 
@@ -580,7 +600,12 @@ export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContex
 			registry.register('bibleAssets.rejectCandidate', async (input) =>
 				ctx.runWrapped(async () => {
 					const project = await ctx.openProjectForWork(input.workId)
-					const candidate = rejectCandidateByUser(project, input)
+					const candidate = await withAssetWriteLock(
+						project,
+						input.workId,
+						input.assetId,
+						() => rejectCandidateByUser(project, input),
+					)
 					continueMovedPictures(ctx, project, input.workId)
 					return candidateDto(
 						ctx,
@@ -592,13 +617,14 @@ export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContex
 			)
 
 			registry.register('bibleAssets.adoptCandidate', async (input) =>
-				ctx.runWrapped(async () =>
-					adoptCandidate(
+				ctx.runWrapped(async () => {
+					const { output } = await adoptCandidate(
 						ctx,
 						await ctx.openProjectForWork(input.workId),
 						input,
-					),
-				),
+					)
+					return output
+				}),
 			)
 		},
 	}

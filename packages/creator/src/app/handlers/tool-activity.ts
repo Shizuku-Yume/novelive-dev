@@ -429,6 +429,7 @@ type Inspect = {
 	feedback: string
 	awaitingChoice?: boolean
 	placeholderGenerated?: boolean
+	errorMessage?: string
 }
 function picture(
 	d: { assetId: string; versionId?: string; assetLabel?: string },
@@ -701,7 +702,7 @@ export const toolActivities = {
 	),
 	assets_adopt: adapt('write', (d: AssetsAdoptDetails, c) => ({
 		layout: 'media',
-		title: `${d.discarded ? '已放弃' : '已换上新图'} · ${c.asset(d.assetId)}`,
+		title: d.errorMessage ?? d.summary ?? `候选图 · ${c.asset(d.assetId)}`,
 		rows: [
 			picture(d, c),
 			...(d.staleAssetIds ?? []).map((id) => row('照旧图画的', c.asset(id))),
@@ -720,16 +721,20 @@ export const toolActivities = {
 	})),
 	art_inspect: adapt('write', (d: Inspect, c) => ({
 		layout: 'report',
-		title: d.awaitingChoice
-			? '等待选择候选图'
-			: d.placeholderGenerated
-				? '已生成占位图'
-				: {
-						pass: '画面验收通过',
-						reject: '画面验收退回',
-						desensitize_proposal: '待确认画面调整',
-					}[d.verdict],
-		rows: [picture(d, c), row('验收意见', d.feedback)],
+		title:
+			d.errorMessage ??
+			(d.awaitingChoice
+				? '等待选择候选图'
+				: d.placeholderGenerated
+					? '已生成占位图'
+					: {
+							pass: '画面验收通过',
+							reject: '画面验收退回',
+							desensitize_proposal: '待确认画面调整',
+						}[d.verdict]),
+		rows: d.errorMessage
+			? [picture(d, c)]
+			: [picture(d, c), row('验收意见', d.feedback)],
 	})),
 	workflow_read_plan: adapt('read', (d: ReadPlanDetails, c) => ({
 		layout: 'steps',

@@ -363,13 +363,41 @@ export function rejectAssetCandidate(
 	project: DomainProject,
 	candidateId: string,
 	feedback: string,
-): void {
-	project.database
-		.prepare(
-			`UPDATE asset_candidate SET state = 'rejected', inspection_summary = ?
+): boolean {
+	return (
+		project.database
+			.prepare(
+				`UPDATE asset_candidate SET state = 'rejected', inspection_summary = ?
 		 WHERE candidate_id = ? AND state = 'pending' AND NOT ${privateSample}`,
+			)
+			.run(feedback, candidateId).changes > 0
+	)
+}
+
+/** 在素材写锁内调用。监修工具和制作流程都可能收到同一次结论，只登记首次生效的退回。 */
+export function rejectInspectedCandidate(
+	project: DomainProject,
+	candidate: AssetCandidate,
+	feedback: string,
+	metadata?: Record<string, unknown>,
+) {
+	return project.store.runInTransaction(() => {
+		const latest = project.store.getAsset(candidate.workId, candidate.assetId)
+		if (
+			latest?.revision !== candidate.targetRevision ||
+			!rejectAssetCandidate(project, candidate.candidateId, feedback)
 		)
-		.run(feedback, candidateId)
+			return false
+		project.store.upsertAsset({
+			...latest,
+			metadata: {
+				...latest.metadata,
+				...metadata,
+				inspectionSummary: feedback,
+			},
+		})
+		return true
+	})
 }
 
 const FLAGGED = '监修未通过：'

@@ -17,6 +17,7 @@ export {
 	offerRejectedCandidates,
 	rejectAssetCandidate,
 	rejectCandidateByUser,
+	rejectInspectedCandidate,
 	withAssetCandidateGroup,
 } from './candidates'
 export {

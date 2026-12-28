@@ -789,6 +789,7 @@ type AdoptCandidateInput = Omit<AssetTarget, 'kind'> & {
 	onRecord?: () => void
 	candidateId: string
 	targetRevision?: number
+	pendingOnly?: boolean
 	inspectionSummary?: string
 	portraitReview?: PortraitReview
 	anyStyle?: boolean
@@ -832,6 +833,12 @@ async function adoptFormalAssetCandidateLocked(
 				input.candidateId,
 			)
 		}
+		if (input.pendingOnly && candidate.state !== 'pending')
+			throw new DomainAssetError(
+				'candidate_closed',
+				'候选状态已变更，未采用这张图。',
+				input.candidateId,
+			)
 		const currentBase = await captureBaseContent(
 			project,
 			input.workId,
