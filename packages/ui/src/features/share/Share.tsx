@@ -1,6 +1,6 @@
 import type { ShareProgress } from '@novelive/creator/contract'
 import { Download, FolderOpen, RefreshCw } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { humanizeError } from '../../format/errors'
@@ -66,6 +66,7 @@ function Export({
 	const [destination, path] = useState('')
 	const [busy, start] = useState('')
 	const [unifying, setUnifying] = useState(false)
+	const options = useRef<HTMLHeadingElement>(null)
 	const [progress, update] = useState<ShareProgress>()
 	const [failure, fail] = useState<string>()
 	const [cancelled, setCancelled] = useState(false)
@@ -184,12 +185,15 @@ function Export({
 					<ScrollArea viewportTestId="manifest-scroll">
 						{preview ? (
 							<div className={s.package}>
-								{scope === 'work' && !result && (
+								{!result && (
 									<Nameplates
 										workId={workId}
 										busy={!!busy || unifying}
 										setBusy={setUnifying}
-										onDone={refresh}
+										onDone={() => {
+											options.current?.focus()
+											refresh()
+										}}
 									/>
 								)}
 								<Manifest
@@ -252,7 +256,9 @@ function Export({
 								</>
 							) : (
 								<>
-									<h2>{t('导出选项')}</h2>
+									<h2 tabIndex={-1} ref={options}>
+										{t('导出选项')}
+									</h2>
 									<div className={s.flow}>
 										<strong>{t('导出范围')}</strong>
 										<SegmentedTabs

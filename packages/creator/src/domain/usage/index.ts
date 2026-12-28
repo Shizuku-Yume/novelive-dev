@@ -4,6 +4,7 @@ import type { ProductionUsage } from '../../contract/usage'
 export { bookUsage, usageStep } from './book'
 export {
 	chapterPictureDemand,
+	chaptersUsingPicture,
 	effectivePictureIds,
 	needsPainting,
 	picturePrompt,

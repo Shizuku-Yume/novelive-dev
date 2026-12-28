@@ -11,6 +11,7 @@ import {
 } from '../assets'
 import { resolveInheritedBible } from '../bible'
 import { type AssetRecord, type DomainProject, isFsError } from '../project'
+import { nameplateRules } from '../publication'
 import { digest, invalid } from '../rework'
 import { readChapterScripts } from '../script'
 import { effectiveWork, preferences } from '../settings'
@@ -76,7 +77,7 @@ export async function directionContext(
 		preferences(project, workId),
 	)
 	const speakers = withExtraSpeakers(
-		Object.fromEntries(bible.character.map((c) => [c.id, c.name])),
+		nameplateRules(project, workId, bible).speakerNames(chapterId),
 		saved.flatMap((s) => s.parsed),
 		(id) => plannedAssetName(project, workId, id),
 	)

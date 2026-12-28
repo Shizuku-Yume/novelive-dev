@@ -25,7 +25,7 @@ export const publicationCommands = {
 		input: obj({ workId }),
 		output: obj({
 			impactRef: nonEmptyId,
-			hasDraft: bool(),
+			blockedChapters: arr(int()),
 			changes: arr(
 				obj({
 					speakerId: entityId,

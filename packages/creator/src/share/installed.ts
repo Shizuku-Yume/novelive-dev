@@ -268,6 +268,8 @@ export class InstalledPackages {
 				workId,
 				join(this.dataDir, 'cache'),
 				first,
+				undefined,
+				'installed',
 			)),
 			linked: false,
 		}

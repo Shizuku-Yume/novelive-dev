@@ -24,6 +24,7 @@ import {
 import { productionDemand, requestTask } from '../../domain/execution'
 import { finishItem, readItem } from '../../domain/items'
 import { publishChapter, referencedChapters } from '../../domain/publication'
+import { chaptersUsingPicture } from '../../domain/usage'
 import { toCrewQueueSnapshotDto } from './dto'
 import type { CapabilityHandlerModule, CrewHandlerContext } from './types'
 
@@ -33,8 +34,8 @@ export async function refreshAssetPublications(
 	workId: string,
 	assetId: string,
 ) {
-	const affectedChapterIds = referencedChapters(
-		project.database,
+	const affectedChapterIds = await chaptersUsingPicture(
+		project,
 		workId,
 		assetId,
 	)

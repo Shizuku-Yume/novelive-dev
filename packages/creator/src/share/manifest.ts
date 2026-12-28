@@ -23,10 +23,14 @@ import {
 import { parseScript, sceneAudio } from '@novelive/format/script'
 import type { ExportPreview, Release } from '../contract/share'
 import { DomainProject, primaryStyle } from '../domain'
-import { withNames, withStature } from '../domain/assets'
+import { withStature } from '../domain/assets'
 import { resolveInheritedBible } from '../domain/bible'
 import { readPublishedMusic, workMusicPath } from '../domain/music'
-import { type FrozenChapter, snapshot } from '../domain/publication'
+import {
+	type FrozenChapter,
+	nameplateRules,
+	snapshot,
+} from '../domain/publication'
 import { optionalFile } from '../project'
 
 type Selection = {
@@ -188,11 +192,9 @@ async function freezeWork(
 		sourceEntries: [],
 	}
 	const registry = new Map<string, AssetRegistry['entries'][number]>()
-	const { character: characters } = await resolveInheritedBible(project, {
-		level: 'work',
-		volumeId,
-		workId,
-	})
+	const bible = await resolveInheritedBible(project, scope)
+	const characters = bible.character
+	const names = nameplateRules(project, workId, bible)
 	const counted = new Set<string>()
 	function adopt(
 		path: string,
@@ -337,7 +339,7 @@ async function freezeWork(
 					assets: refs,
 					music: scene.music,
 					speakers,
-					speakerNames: withNames(speakerNames, characters),
+					speakerNames: names.speakerNames(chapterId, speakerNames),
 					customMarks,
 				},
 			}),

@@ -7,9 +7,13 @@ import {
 	projectFiles,
 	type Work,
 } from '@novelive/format/model'
-import { withNames, withStature } from '../domain/assets'
+import { withStature } from '../domain/assets'
 import { readPublishedMusic, workMusicPath } from '../domain/music'
-import { snapshot } from '../domain/publication'
+import {
+	type ChapterSnapshot,
+	nameplateRules,
+	snapshot,
+} from '../domain/publication'
 import { isFsError, isStorageError } from '../fs-error'
 import { deriveAccentFromImage } from '../models'
 import { Project } from './document'
@@ -255,20 +259,21 @@ async function readPlayerResources(
 	project: Project,
 	volumeId: string,
 	workId: string,
+	frozen?: ChapterSnapshot,
 ) {
 	const scope = { level: 'work', volumeId, workId } as const
 	const [bible, registry] = await Promise.all([
 		resolveBible(project, scope),
-		resolveRegistry(project, scope),
+		frozen ? { entries: frozen.assets } : resolveRegistry(project, scope),
 	])
-	const characters = bible.character.map(({ id, name }) => [id, name] as const)
+	const { speakerNames } = nameplateRules(project, workId, bible)
 	return {
 		registry: {
 			...registry,
 			entries: withStature(registry.entries, bible.character),
 		},
-		speakers: characters.map(([id]) => id),
-		speakerNames: Object.fromEntries(characters),
+		speakers: frozen?.scene.speakers ?? bible.character.map((c) => c.id),
+		speakerNames,
 	}
 }
 
@@ -294,6 +299,7 @@ export async function* loadPlayerCompilation(
 			chapterId,
 			...(await readPlayerScript(project, { volumeId, workId, chapterId })),
 			...resources,
+			speakerNames: resources.speakerNames(chapterId),
 			customMarks: work.settings.customMarks,
 		}
 	}
@@ -320,6 +326,7 @@ export function loadPlayerChapter(
 	cacheDir: string,
 	selectedChapterId?: string,
 	signal?: AbortSignal,
+	source: 'project' | 'installed' = 'project',
 ) {
 	return typedNotFound(async () => {
 		using project = await Project.open(directory)
@@ -346,24 +353,23 @@ export function loadPlayerChapter(
 		if (chapterId === undefined || !selected?.published)
 			throw { code: 'unpublished', message: '章节尚未发布' }
 		const frozen = snapshot(project.database, workId, chapterId)
-		const characters = frozen
-			? (await resolveBible(project, { level: 'work', volumeId, workId }))
-					.character
-			: []
-		const [{ chapter, script }, { registry, speakers, speakerNames }] = frozen
-			? ([
-					frozen.scene,
-					{
-						// 身高比例和名字跟着当前设定走，改完不用重新发布。
-						registry: { entries: withStature(frozen.assets, characters) },
+		// 安装包使用导出时逐章核对过的名字，不再拿角色档案覆盖它们。
+		const [{ chapter, script }, resources] = await Promise.all([
+			frozen?.scene ??
+				readPlayerScript(project, { volumeId, workId, chapterId }),
+			frozen && source === 'installed'
+				? {
+						registry: { entries: frozen.assets },
 						speakers: frozen.scene.speakers,
-						speakerNames: withNames(frozen.scene.speakerNames, characters),
-					},
-				] as const)
-			: await Promise.all([
-					readPlayerScript(project, { volumeId, workId, chapterId }),
-					readPlayerResources(project, volumeId, workId),
-				])
+						speakerNames: frozen.scene.speakerNames,
+					}
+				: readPlayerResources(project, volumeId, workId, frozen),
+		])
+		const { registry, speakers } = resources
+		const speakerNames =
+			typeof resources.speakerNames === 'function'
+				? resources.speakerNames(chapterId, frozen?.scene.speakerNames)
+				: resources.speakerNames
 		// 素材拷贝并行但有界（PLY-5）：一份 4K 作品的首次播放要拷贝数百 MB
 		// 纹理，串行是分钟级等待；无界并行又会用数百个并发读写打满磁盘。
 		// 4 路并发在 NVMe 与机械盘上都能吃满带宽而不互相抢占。

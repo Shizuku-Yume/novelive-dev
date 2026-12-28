@@ -53,7 +53,6 @@ export {
 	type ResolvedWorkAsset,
 	resolveInheritedAssetRegistry,
 	resolveWorkAsset,
-	withNames,
 	withStature,
 } from './registry'
 export {

@@ -15,10 +15,10 @@ import { resolveInheritedBible } from '../bible'
 import { adaptationChapters } from '../outline'
 import { type DomainProject, validateDomainDocument } from '../project'
 import {
+	compiledSceneRefs,
 	nameplateRules,
 	normalizeNameplates,
 	replaceSceneRefs,
-	sceneRefs,
 } from '../publication'
 import { digest, invalid } from '../rework'
 import { remapChapters } from '../source'
@@ -79,7 +79,7 @@ export async function prepareScript(
 		)
 	if (new Set(proposed.map((s) => s.sceneId)).size !== proposed.length)
 		invalid('场身份不能重复。')
-	const names = nameplateRules(bible, p.store.listChapters(workId))
+	const { rules: names } = nameplateRules(p, workId, bible)
 	const after = names.size
 		? proposed.map((scene, index) => {
 				const nvs = normalizeNameplates(
@@ -181,7 +181,7 @@ export async function prepareScript(
 					ref,
 					nextRevision,
 					id,
-					sceneRefs(compiled[index].scene, id),
+					compiledSceneRefs(compiled[index], id),
 				)
 				for (const paragraph of sourceIds[index])
 					if (!source.run(id, workId, chapterId, paragraph).changes)

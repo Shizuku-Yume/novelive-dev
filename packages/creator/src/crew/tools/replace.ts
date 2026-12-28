@@ -290,6 +290,7 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 						ref,
 						sceneId,
 						source: next,
+						previousSource: source,
 						actor: ctx.role,
 						customMarks,
 					})

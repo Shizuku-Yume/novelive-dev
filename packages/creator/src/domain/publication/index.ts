@@ -37,10 +37,21 @@ import {
 	withResourceLock,
 } from '../project'
 import { nameplateRules, normalizeNameplates } from './nameplates'
-import { replaceSceneRefs, sceneRefs, type Use } from './refs'
+import {
+	compiledSceneRefs,
+	replaceSceneRefs,
+	sceneRefs,
+	type Use,
+} from './refs'
 
 export { nameplateRules, normalizeNameplates } from './nameplates'
-export { referencedChapters, replaceSceneRefs, sceneRefs } from './refs'
+export {
+	advanceSceneRefs,
+	compiledSceneRefs,
+	referencedChapters,
+	replaceSceneRefs,
+	sceneRefs,
+} from './refs'
 
 export type FrozenChapter = {
 	music?: MusicTrack[]
@@ -364,12 +375,13 @@ export async function publishChapter(
 			}))
 			const filtered =
 				skipped.size || held.length ? formatScript(scenes) : source
+			const names = nameplateRules(project, workId, bible)
 			const script = normalizeNameplates(
 				filtered,
 				filtered === source
 					? scenes
 					: parseScript(filtered, { customMarks: marks }).scenes,
-				nameplateRules(bible, project.store.listChapters(workId)),
+				names.rules,
 				row.seq,
 			)
 			let textOnly = false
@@ -402,7 +414,7 @@ export async function publishChapter(
 					return unchanged()
 			}
 			const speakerNames = withExtraSpeakers(
-				Object.fromEntries(bible.character.map((c) => [c.id, c.name])),
+				names.speakerNames(chapterId),
 				scenes,
 				(id) => plannedAssetName(project, workId, id),
 			)
@@ -434,16 +446,7 @@ export async function publishChapter(
 			}
 			const uses: Use[] = compiled.ok
 				? compiled.scenes.flatMap((scene, i) =>
-						scene.beats.flatMap((beat) =>
-							beat.actions.flatMap((action) =>
-								action.assets.map((a) => ({
-									assetId: a.id,
-									sceneId: chapter.sceneIds[i],
-									usage: action.name,
-									required: action.name !== 'fg',
-								})),
-							),
-						),
+						compiledSceneRefs(scene, chapter.sceneIds[i]),
 					)
 				: scenes.flatMap((scene, i) => sceneRefs(scene, chapter.sceneIds[i]))
 			const files = new Map<string, Uint8Array>()

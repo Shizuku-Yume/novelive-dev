@@ -23,10 +23,13 @@ import { type ChapterRecord, DomainProjectError } from '../../../domain/project'
 import {
 	currentPublicationId,
 	publishChapter,
-	referencedChapters,
 } from '../../../domain/publication'
 import { defaultSessionTitle } from '../../../domain/session-title'
-import { resumablePicture, usageStep } from '../../../domain/usage'
+import {
+	chaptersUsingPicture,
+	resumablePicture,
+	usageStep,
+} from '../../../domain/usage'
 import type {
 	AssetPoolBatchResult,
 	AssetPoolInspectInput,
@@ -556,8 +559,8 @@ export async function runSingleAsset(
 	}
 	let gate: WorkRunOutcome | undefined
 	let missingRequired = false
-	for (const chapterId of referencedChapters(
-		project.database,
+	for (const chapterId of await chaptersUsingPicture(
+		project,
 		workId,
 		assetId,
 	)) {

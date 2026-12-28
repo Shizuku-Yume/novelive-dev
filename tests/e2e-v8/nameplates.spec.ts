@@ -62,7 +62,11 @@ alice: 你好。 #cccc
 		await expect(review).toContainText('术语表译名')
 		await shot('nameplate-review')
 		await review.getByRole('button', { name: '统一名牌' }).click()
-		await expect(review).toContainText('未发现需要统一的名牌')
+		await expect(
+			page.getByText('已统一本作名牌', { exact: true }),
+		).toBeVisible()
+		await expect(review).toHaveCount(0)
+		await expect(page.getByTestId('release')).toBeVisible()
 		await shot('nameplate-clean')
 		await openPlay(page)
 		const label = page.locator('.nl-player-stage .nl-player-name')
@@ -70,11 +74,15 @@ alice: 你好。 #cccc
 		await expect(
 			page.locator('.nl-player-stage .nl-player-text'),
 		).toHaveAttribute('data-text-finished', 'true')
+		await shot('nameplate-masked')
 		await page.keyboard.press('PageDown')
 		await expect(label).toHaveText('艾莉丝 · 〔门外〕')
 		await expect(
 			page.locator('.nl-player-stage .nl-text-display'),
 		).toContainText('你认识 Alice 吗？')
+		await expect(
+			page.locator('.nl-player-stage .nl-player-text'),
+		).toHaveAttribute('data-text-finished', 'true')
 		await shot('nameplate-playback')
 	})
 })

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import {
 	type Chapter,
 	type ChapterRef,
@@ -21,7 +22,7 @@ import {
 	type MessageFocus,
 	validateDomainDocument,
 } from '../project'
-import { replaceSceneRefs, sceneRefs } from '../publication'
+import { advanceSceneRefs, replaceSceneRefs, sceneRefs } from '../publication'
 import { chainDelivery, detached, frozenScene, saveDetached } from './chain'
 import { type DownstreamConflict, detectActiveDownstream } from './downstream'
 import { withChapterWriteLock } from './locks'
@@ -283,15 +284,21 @@ function checkedScript(source: string, customMarks?: Iterable<string>) {
 type SceneReplacement = Pick<
 	SaveSceneScriptInput,
 	'ref' | 'sceneId' | 'source' | 'customMarks' | 'actor'
->
+> & { previousSource: string }
 
-/** 替换只修改现有场次，不增删场次，也不能把已分离的执行结果写进现稿。 */
+function sameStaging(before: string, after: string) {
+	const actions = /^[^\S\r\n]*@(?!caption\b).*$/gm
+	return isDeepStrictEqual(before.match(actions), after.match(actions))
+}
+
+/** 名牌和正文替换不动演出指令，沿用编译后的素材编号。 */
 export function prepareSceneReplacement(
 	project: DomainProject,
 	input: SceneReplacement,
 ) {
 	const { ref, sceneId, source } = input
 	const validation = checkedScript(source, input.customMarks)
+	const keepRefs = sameStaging(input.previousSource, source)
 	return {
 		path: projectFiles.scene(ref, sceneId),
 		record() {
@@ -300,7 +307,13 @@ export function prepareSceneReplacement(
 					'revision_mismatch',
 					'当前执行已与现稿分离，请重新读取剧本。',
 				)
-			return recordSceneScript(project, input, validation)
+			return recordSceneScript(
+				project,
+				input,
+				validation,
+				keepRefs,
+				input.previousSource,
+			)
 		},
 	}
 }
@@ -309,18 +322,21 @@ function recordSceneScript(
 	project: DomainProject,
 	input: SaveSceneScriptInput,
 	validation: ValidateSceneScriptResult,
+	keepRefs: boolean,
 	previousSource?: string,
 ) {
 	const { ref, sceneId, removed = [] } = input
 	const scenePath = projectFiles.scene(ref, sceneId)
 	const revision = project.store.bumpChapterRevision(ref.workId, ref.chapterId)
-	replaceSceneRefs(
-		project.database,
-		ref,
-		revision,
-		sceneId,
-		validation.scenes.flatMap((s) => sceneRefs(s, sceneId)),
-	)
+	if (keepRefs) advanceSceneRefs(project.database, ref, revision)
+	else
+		replaceSceneRefs(
+			project.database,
+			ref,
+			revision,
+			sceneId,
+			validation.scenes.flatMap((s) => sceneRefs(s, sceneId)),
+		)
 	for (const id of removed)
 		replaceSceneRefs(project.database, ref, revision, id, [])
 	const downstreamConflict = detectActiveDownstream(
@@ -424,6 +440,10 @@ export function saveSceneScript(
 				},
 			}
 
+		const keepRefs =
+			previousSource !== undefined &&
+			!removed.length &&
+			sameStaging(previousSource, persistedSource)
 		const files = new Map([[scenePath, persistedSource]])
 		let sceneIndex = chapterDoc?.sceneIds.indexOf(sceneId) ?? -1
 		if (chapterDoc && (sceneIndex < 0 || removed.length)) {
@@ -466,6 +486,7 @@ export function saveSceneScript(
 					project,
 					input,
 					validation,
+					keepRefs,
 					previousSource,
 				)
 				input.onRecord?.(result, sceneIndex)

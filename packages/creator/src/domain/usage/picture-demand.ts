@@ -12,7 +12,8 @@ import {
 	chapterSceneCount,
 	type DomainProject,
 } from '../project'
-import { DomainScriptError, readChapterScripts } from '../script'
+import { referencedChapters } from '../publication'
+import { besideChain, DomainScriptError, readChapterScripts } from '../script'
 
 /** 已确认的重画按冻结清单执行，采用过新图的要求不再生效。 */
 function repaintRequests(
@@ -137,14 +138,13 @@ export function indexedPictures(
 		.all(workId, JSON.stringify(chapters), Number(recover))
 }
 
-export async function effectivePictureIds(
+async function chapterPictures(
 	project: DomainProject,
 	workId: string,
 	chapters: readonly string[],
 	assets: Map<string, AssetRecord>,
 	dispatch = false,
 ) {
-	const used = new Set<string>()
 	const recovered = new Set<string>()
 	const groups = new Map<
 		string,
@@ -229,9 +229,67 @@ export async function effectivePictureIds(
 					throw error
 			}
 		}
-		for (const id of ids) used.add(id)
 	}
+	return { groups, recovered }
+}
+
+export async function effectivePictureIds(
+	project: DomainProject,
+	workId: string,
+	chapters: readonly string[],
+	assets: Map<string, AssetRecord>,
+	dispatch = false,
+) {
+	const { groups, recovered } = await chapterPictures(
+		project,
+		workId,
+		chapters,
+		assets,
+		dispatch,
+	)
+	const used = new Set<string>()
+	for (const { ids } of groups.values()) for (const id of ids) used.add(id)
 	return { used, recovered }
+}
+
+/** 旧稿可能只登记了表情简写或别名。前场换装后，后场已展开的 face / show
+ * 也可能仍是旧衣服。只复核这个人物的候选章，按全章现稿决定是否刷新。 */
+export async function chaptersUsingPicture(
+	project: DomainProject,
+	workId: string,
+	assetId: string,
+) {
+	const db = project.database
+	const chapters = referencedChapters(db, workId, assetId)
+	const [actor, , expression] = assetId.split('/')
+	if (!expression) return chapters
+	const candidates = db
+		.prepare(`SELECT DISTINCT r.chapter_id FROM chapter_asset_ref r
+			JOIN chapter c USING(work_id,chapter_id)
+			LEFT JOIN chapter_publication p ON p.publication_id=c.publication_id AND p.chapter_revision=c.revision
+			WHERE r.work_id=? AND r.asset_id GLOB ? AND r.usage IN ('face','show')
+			AND (p.publication_id IS NULL OR (r.usage='face' AND r.asset_id NOT GLOB ?)
+				OR NOT EXISTS (SELECT 1 FROM asset a WHERE a.work_id=r.work_id AND a.asset_id=r.asset_id))`)
+		.all(workId, `${actor}/*`, `${actor}/*/*`)
+	if (!candidates.length) return chapters
+	const { groups } = await besideChain(() =>
+		chapterPictures(
+			project,
+			workId,
+			candidates.map((row) => String(row.chapter_id)),
+			new Map(project.store.listAssets(workId).map((a) => [a.assetId, a])),
+		),
+	)
+	const affected = new Set(chapters)
+	for (const [chapterId, { ids, revision }] of groups) {
+		if (
+			ids.has(assetId) &&
+			project.store.getChapter(workId, chapterId)?.revision === revision
+		)
+			affected.add(chapterId)
+		else affected.delete(chapterId)
+	}
+	return [...affected].sort()
 }
 
 export function needsPainting(asset: AssetRecord) {

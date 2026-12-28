@@ -1230,30 +1230,29 @@ export function createWriterChapterDraftHook(
 				)
 			}
 			const { workId, volumeId, chapterId } = options.ref
-			const chapters = options.project.store.listChapters(workId)
-			const seq = chapters.find((c) => c.chapterId === chapterId)?.seq ?? 0
 			const names =
 				options.onPreview || options.rebuilding?.()
 					? undefined
 					: nameplateRules(
+							options.project,
+							workId,
 							await resolveInheritedBible(options.project, {
 								level: 'work',
 								workId,
 								volumeId,
 							}),
-							chapters,
 						)
 			let covered = 0
 			for (const [sceneIndex, sceneText] of scenes.entries()) {
 				const sceneLabel = `第 ${sceneIndex + 1} 场`
 				const optionsForScene = { customMarks: options.customMarks }
 				let validation = validateSceneScript(sceneText, optionsForScene)
-				if (names?.size && validation.ok) {
+				if (names?.rules.size && validation.ok) {
 					const normalized = normalizeNameplates(
 						sceneText,
 						validation.scenes,
-						names,
-						seq,
+						names.rules,
+						names.order.get(chapterId) ?? 0,
 					)
 					if (normalized !== sceneText) {
 						scenes[sceneIndex] = normalized

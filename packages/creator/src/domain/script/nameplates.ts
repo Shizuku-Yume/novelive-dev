@@ -3,7 +3,7 @@ import { projectFiles } from '@novelive/format/model'
 import { parseScript } from '@novelive/format/script'
 import type { CommandOutput } from '../../contract'
 import { resolveInheritedBible } from '../bible'
-import { adaptationChapters } from '../outline'
+import { adaptationChapters, outlineRevision } from '../outline'
 import {
 	type ChapterRecord,
 	chapterResourceLockKey,
@@ -25,7 +25,7 @@ import { prepareSceneReplacement, readChapterScripts } from './store'
 type Review = CommandOutput<'editor.checkNameplates'>
 type Target = {
 	chapter: ChapterRecord
-	scenes: { sceneId: string; source: string }[]
+	scenes: { sceneId: string; source: string; previousSource: string }[]
 	frozen?: ChapterSnapshot
 	script?: string
 }
@@ -38,19 +38,46 @@ export async function checkNameplates(
 	const work = project.store.getWork(workId)
 	if (!work) throw new DomainProjectError('not_found', '找不到这部作品。')
 	const { volumeId } = work
+	const outline = outlineRevision(project, workId)
+	// 上级设定可由同系列的其他作品改动，不一定增加本作修订。写事务里以同一份设定索引复核。
+	const entries =
+		project.database.prepare(`SELECT domain, object_id, max(length(scope)) AS level,
+		json_extract(body, '$.name', '$.originalName', '$.aliases', '$.addresses', '$.firstSeenChapter',
+			'$.revealedChapter', '$.original', '$.written', '$.category', '$.conflict') AS names
+		FROM bible_object WHERE domain IN ('character','glossary') AND scope IN ('',?,?)
+		GROUP BY domain,object_id ORDER BY domain,object_id`)
+	const volume = `volumes/${volumeId}/`
+	const namingRevision = () =>
+		digest(entries.all(volume, `${volume}works/${workId}/`))
+	const naming = namingRevision()
 	const [bible, doc] = await Promise.all([
 		resolveInheritedBible(project, { level: 'work', volumeId, workId }),
 		project.read(projectFiles.work(volumeId, workId)),
 	])
 	const customMarks = Object.keys(doc.settings.customMarks)
 	const chapters = adaptationChapters(project, workId)
-	const rules = nameplateRules(bible, chapters)
+	const { rules, speakerNames } = nameplateRules(project, workId, bible)
 	const targets: Target[] = []
 	const groups = new Map<string, Review['changes'][number]>()
-	const pending = project.database.prepare(
-		"SELECT 1 FROM crew_draft WHERE work_id=? AND owner_id=? AND kind='script' LIMIT 1",
-	)
-	let hasDraft = false
+	// 改写由待选提案持有；放弃提案后留下的勾选草稿不能阻塞整本书。
+	const pending =
+		project.database.prepare(`SELECT 1 FROM crew_draft WHERE work_id=? AND owner_id=?
+		AND kind='script' AND json_type(content,'$.rewrite') IS NULL
+		UNION ALL SELECT 1 FROM pending_action WHERE work_id=? AND chapter_id=? AND kind='rewrite'
+		AND scene_id IN (SELECT value FROM json_each(?)) LIMIT 1`)
+	function blocked(chapterId: string, scenes: Target['scenes']) {
+		return (
+			scenes.length &&
+			pending.get(
+				workId,
+				chapterId,
+				workId,
+				chapterId,
+				JSON.stringify(scenes.map((s) => s.sceneId)),
+			)
+		)
+	}
+	const blockedChapters: number[] = []
 	for (const chapter of chapters) {
 		if (!rules.size) break
 		const { chapterId, seq } = chapter
@@ -85,7 +112,11 @@ export async function checkNameplates(
 				saved,
 			)
 			if (source !== scene.source)
-				scenes.push({ sceneId: scene.sceneId, source })
+				scenes.push({
+					sceneId: scene.sceneId,
+					source,
+					previousSource: scene.source,
+				})
 		}
 		const frozen = chapter.published
 			? snapshot(project.database, workId, chapterId)
@@ -106,13 +137,15 @@ export async function checkNameplates(
 			if (before !== after) script = after
 		}
 		if (!scenes.length && !script) continue
-		if (scenes.length && pending.get(workId, chapterId)) hasDraft = true
+		if (blocked(chapterId, scenes)) blockedChapters.push(seq)
 		targets.push({ chapter, scenes, frozen, script })
 	}
 	const changes = [...groups.values()]
 	const revision = digest([
 		workId,
 		work.revision,
+		outline,
+		naming,
 		changes,
 		targets.map(({ chapter, scenes, frozen, script }) => [
 			chapter.chapterId,
@@ -122,22 +155,21 @@ export async function checkNameplates(
 			script,
 		]),
 	])
-	const review = { impactRef: revision, changes, hasDraft }
+	const review = { impactRef: revision, changes, blockedChapters }
 	const updates: CommandOutput<'editor.unifyNameplates'>['updates'] = []
 	if (!impactRef) return { review, updates }
-	if (impactRef !== revision || hasDraft)
+	if (impactRef !== revision || blockedChapters.length)
 		invalid('剧本或设定已变更，请重新核对名牌。')
 	if (!targets.length) return { review, updates }
 	const files = new Map<string, string>()
 	const plans = targets.map(({ chapter, scenes, frozen, script }) => {
-		const replacements = scenes.map(({ sceneId, source }) => {
+		const replacements = scenes.map((scene) => {
 			const replacement = prepareSceneReplacement(project, {
 				ref: chapter,
-				sceneId,
-				source,
+				...scene,
 				customMarks,
 			})
-			files.set(replacement.path, source)
+			files.set(replacement.path, scene.source)
 			return replacement
 		})
 		return () => {
@@ -160,7 +192,11 @@ export async function checkNameplates(
 							? chapterRevision
 							: frozen.publication.chapterRevision,
 					},
-					script ? { ...frozen.scene, script } : frozen.scene,
+					{
+						...frozen.scene,
+						script: script ?? frozen.scene.script,
+						speakerNames: speakerNames(chapterId, frozen.scene.speakerNames),
+					},
 					frozen.assets,
 				)
 			}
@@ -174,7 +210,11 @@ export async function checkNameplates(
 		commitDomainWrite(project, {
 			files,
 			precondition() {
-				if (project.store.getWork(workId)?.revision !== work.revision)
+				if (
+					project.store.getWork(workId)?.revision !== work.revision ||
+					outlineRevision(project, workId) !== outline ||
+					namingRevision() !== naming
+				)
 					invalid('作品已变更，请重新核对名牌。')
 				const same = project.database.prepare(
 					'SELECT 1 FROM chapter WHERE work_id=? AND chapter_id=? AND revision=? AND publication_id IS ? AND participates_in_adaptation=1',
@@ -187,7 +227,7 @@ export async function checkNameplates(
 							chapter.revision,
 							frozen?.publication.publicationId ?? null,
 						) ||
-						(scenes.length && pending.get(workId, chapter.chapterId))
+						blocked(chapter.chapterId, scenes)
 					)
 						invalid('剧本已变更，请重新核对名牌。')
 				}

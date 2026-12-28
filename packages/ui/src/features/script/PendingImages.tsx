@@ -169,6 +169,7 @@ export function PendingView({
 	const [selected, setSelected] = useState<Record<string, string>>({})
 	const [revisions, setRevisions] = useState<Record<string, string>>({})
 	const [localBusy, setLocalBusy] = useState(false)
+	const [unifying, setUnifying] = useState(false)
 	const [localError, setLocalError] = useState<string>()
 
 	const imageGroups: { item: ImageGroup; label: string }[] = [
@@ -196,7 +197,7 @@ export function PendingView({
 		const id = selected[groupKey(item)]
 		return id ? [{ item, candidateId: id }] : []
 	})
-	const allBusy = busy || localBusy
+	const allBusy = busy || localBusy || unifying
 
 	function toggle(key: string, candidateId: string) {
 		setSelected((prev) => {
@@ -302,7 +303,8 @@ export function PendingView({
 							key={workId}
 							workId={workId}
 							busy={allBusy}
-							setBusy={setLocalBusy}
+							setBusy={setUnifying}
+							hasSelections={selectedEntries.length > 0}
 							onDone={onDone}
 						/>
 						{empty && (

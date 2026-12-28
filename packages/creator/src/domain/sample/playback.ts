@@ -8,6 +8,7 @@ import type { SampleResult } from '../../contract/sample'
 import { plannedAssetName, resolveInheritedAssetRegistry } from '../assets'
 import { resolveInheritedBible } from '../bible'
 import type { DomainProject } from '../project'
+import { nameplateRules } from '../publication'
 import type { ArtPlan } from './art'
 import type { SampleSource } from './source'
 
@@ -83,7 +84,7 @@ export async function playback(
 	const customMarks = Object.keys(source.customMarks)
 	const { scenes } = parseScript(script, { customMarks })
 	const speakerNames = withExtraSpeakers(
-		Object.fromEntries(bible.character.map((c) => [c.id, c.name])),
+		nameplateRules(project, workId, bible).speakerNames(chapterId),
 		scenes,
 		(id) => plannedAssetName(project, workId, id),
 	)
