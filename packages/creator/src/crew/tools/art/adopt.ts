@@ -1,6 +1,7 @@
 import { bool, obj, opt, str } from '@earendil-works/pi-schema'
 import { defineCrewTool } from '../../../agent-runtime'
 import {
+	contentRefForBytes,
 	DomainAssetError,
 	getAssetCandidate,
 	listAssetCandidates,
@@ -77,7 +78,9 @@ export function createAssetsAdoptTool(ctx: ArtToolsContext) {
 			const chosen = candidateId
 				? candidates.find((c) => c.candidateId === candidateId)
 				: (candidates.findLast((c) => c.state === 'pending') ??
-					candidates.findLast((c) => c.state === 'adopted'))
+					(discard
+						? undefined
+						: candidates.findLast((c) => c.state === 'adopted')))
 			const unchanged = {
 				assetId,
 				versionId: chosen?.candidateId,
@@ -100,6 +103,15 @@ export function createAssetsAdoptTool(ctx: ArtToolsContext) {
 				content: [{ type: 'text' as const, text: summary + note }],
 				details: { ...details, summary },
 			})
+			// 上传替换不会改写历史候选的采用记录，只有内容相同才是正在用的图。
+			const matchesCurrent = async () => {
+				const bytes = await ctx.project.readFile(chosen.filePath)
+				return (
+					contentRefForBytes(chosen.filePath, bytes).contentId ===
+					ctx.project.store.getAsset(ctx.workId, assetId)?.currentContent
+						?.contentId
+				)
+			}
 			const inUse = () =>
 				reply(
 					unchanged,
@@ -109,31 +121,44 @@ export function createAssetsAdoptTool(ctx: ArtToolsContext) {
 						: '',
 				)
 			if (discard) {
-				return withAssetWriteLock(ctx.project, ctx.workId, assetId, () => {
-					signal?.throwIfAborted()
-					const current = getAssetCandidate(ctx.project, chosen.candidateId)
-					if (current?.state === 'adopted') return inUse()
-					if (current?.state !== 'pending')
-						return reply(unchanged, `${name}的这张图已不在待选列表中，未改动。`)
-					rejectCandidateByUser(ctx.project, {
-						workId: ctx.workId,
-						assetId,
-						candidateId: chosen.candidateId,
-					})
-					return reply(
-						{
+				return withAssetWriteLock(
+					ctx.project,
+					ctx.workId,
+					assetId,
+					async () => {
+						signal?.throwIfAborted()
+						const current = getAssetCandidate(ctx.project, chosen.candidateId)
+						if (current?.state === 'adopted' && (await matchesCurrent()))
+							return inUse()
+						if (current?.state !== 'pending')
+							return reply(
+								unchanged,
+								`${name}的这张图已不在待选列表中，未改动。`,
+							)
+						rejectCandidateByUser(ctx.project, {
+							workId: ctx.workId,
 							assetId,
-							versionId: chosen.candidateId,
-							outcome: 'discarded',
-							changed: true,
-						},
-						`已放弃${name}的这张候选图，正在用的图没有变。`,
-					)
-				})
+							candidateId: chosen.candidateId,
+						})
+						return reply(
+							{
+								assetId,
+								versionId: chosen.candidateId,
+								outcome: 'discarded',
+								changed: true,
+							},
+							`已放弃${name}的这张候选图，正在用的图没有变。`,
+						)
+					},
+				)
 			}
-			if (chosen.state === 'adopted') return inUse()
 			const revision =
 				ctx.project.store.getAsset(ctx.workId, assetId)?.revision ?? 0
+			if (chosen.state === 'adopted') {
+				if (await matchesCurrent()) return inUse()
+				if (!candidateId)
+					return reply(unchanged, `${name}没有待选的候选图，未改动。`)
+			}
 			if (!candidateId && chosen.targetRevision !== revision)
 				return reply(
 					unchanged,

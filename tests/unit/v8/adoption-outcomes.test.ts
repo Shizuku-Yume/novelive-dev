@@ -9,6 +9,7 @@ import {
 	getAssetCandidate,
 	registerPainterCandidate,
 	rejectCandidateByUser,
+	replaceAssetWithLocalUpload,
 } from '../../../packages/creator/src/domain/assets'
 import {
 	publishChapter,
@@ -131,6 +132,61 @@ it('采用后放弃、驳回和流程补记意见均不改正式图，也不报�
 		feedback: review.feedback,
 	})
 	expect(project.store.getAsset(workId, assetId)).toEqual(before)
+	expect(getAssetCandidate(project, candidateId)?.state).toBe('adopted')
+})
+
+it('上传替换已采用的图后，放弃操作不把历史候选当作当前素材', async () => {
+	using f = await fixture()
+	const { project, candidateId, adopt } = f
+	const original = await adoptFormalAssetCandidate(project, {
+		...target,
+		candidateId,
+		actor: 'user',
+	})
+	const replacement = await replaceAssetWithLocalUpload(project, {
+		...target,
+		kind: 'cg',
+		actor: 'user',
+		targetRevision: original.revision,
+		imageData: await picture('gold'),
+	})
+	expect(replacement.currentContent.contentId).not.toBe(
+		original.currentContent.contentId,
+	)
+	for (const args of [
+		{ assetId, discard: true },
+		{ assetId, candidateId, discard: true },
+		{ assetId },
+	]) {
+		const result = await adopt.execute('discard', args)
+		expect(result.details).toMatchObject({
+			outcome: 'unchanged',
+			changed: false,
+		})
+		if (args.discard && !args.candidateId) {
+			expect(result.isError).toBe(true)
+			expect(result.details?.versionId).toBeUndefined()
+		}
+		const card = adopt.present(args, result, presentation)
+		const activity = toolActivity(
+			project,
+			workId,
+			adopt.name,
+			{ ...result.details },
+			String,
+		)
+		for (const text of [
+			JSON.stringify(result.content),
+			card.summary,
+			activity?.title,
+		]) {
+			expect(text).toContain('待选')
+			expect(text).not.toMatch(/正在使用|已放弃|已换上/u)
+		}
+	}
+	expect(project.store.getAsset(workId, assetId)?.currentContent).toEqual(
+		replacement.currentContent,
+	)
 	expect(getAssetCandidate(project, candidateId)?.state).toBe('adopted')
 })
 
