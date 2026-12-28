@@ -25,8 +25,10 @@ export {
 	type BibleEntryByCollection,
 	BibleEntryValidationError,
 	type BibleWriteOptions,
+	bibleEditLockKeys,
 	type ManualBibleEditInput,
 	type ManualBibleEditResult,
+	prepareManualBibleEdits,
 	saveCharacterOverride,
 	type WorkTarget,
 } from './write'

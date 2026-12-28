@@ -1127,18 +1127,24 @@ describe('crew.stop 工具写入栅栏', () => {
 		const box = makeToolbox(project, session.sessionId, 'archivist')
 		const revisionBefore = project.store.getWork(WORK_ID)?.revision
 
-		// 中止在进入 applyManualBibleEdit 的写入途中触发：其内部 throwIfAborted
-		// 必须拦住 bumpWorkRevision / emitSyncEntry，提案也不得再落库。
+		// 在术语表准备期间中止，不能提交文件意图、修订或提案。
 		const controller = new AbortController()
-		const originalWriteFile = project.writeFile.bind(project)
-		vi.spyOn(project, 'writeFile').mockImplementation(
-			async (relative, value) => {
-				const result = await originalWriteFile(relative, value)
-				controller.abort()
-				return result
-			},
-		)
-
+		const readFile = project.readFile.bind(project)
+		vi.spyOn(project, 'readFile').mockImplementation(async (relative) => {
+			try {
+				return await readFile(relative)
+			} finally {
+				if (
+					relative ===
+					projectFiles.glossary({
+						level: 'work',
+						volumeId: VOLUME_ID,
+						workId: WORK_ID,
+					}).path
+				)
+					controller.abort()
+			}
+		})
 		const result = await box.exec(
 			'bible_resolve_conflict',
 			'tc-bible-mid-abort',

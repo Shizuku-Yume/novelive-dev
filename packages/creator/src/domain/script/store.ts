@@ -266,6 +266,103 @@ export async function readChapterScripts(
 	}
 }
 
+function checkedScript(source: string, customMarks?: Iterable<string>) {
+	const validation = validateSceneScript(source, {
+		customMarks,
+	})
+	if (!validation.ok) {
+		throw new DomainScriptError(
+			'invalid_script',
+			validation.errors[0]?.message ?? 'Invalid scene script',
+			{ diagnostics: validation.diagnostics },
+		)
+	}
+	return validation
+}
+
+type SceneReplacement = Pick<
+	SaveSceneScriptInput,
+	'ref' | 'sceneId' | 'source' | 'customMarks' | 'actor'
+>
+
+/** 替换只修改现有场次，不增删场次，也不能把已分离的执行结果写进现稿。 */
+export function prepareSceneReplacement(
+	project: DomainProject,
+	input: SceneReplacement,
+) {
+	const { ref, sceneId, source } = input
+	const validation = checkedScript(source, input.customMarks)
+	return {
+		path: projectFiles.scene(ref, sceneId),
+		record() {
+			if (detached(project, ref))
+				throw new DomainScriptError(
+					'revision_mismatch',
+					'当前执行已与现稿分离，请重新读取剧本。',
+				)
+			return recordSceneScript(project, input, validation)
+		},
+	}
+}
+
+function recordSceneScript(
+	project: DomainProject,
+	input: SaveSceneScriptInput,
+	validation: ValidateSceneScriptResult,
+	previousSource?: string,
+) {
+	const { ref, sceneId, removed = [] } = input
+	const scenePath = projectFiles.scene(ref, sceneId)
+	const revision = project.store.bumpChapterRevision(ref.workId, ref.chapterId)
+	replaceSceneRefs(
+		project.database,
+		ref,
+		revision,
+		sceneId,
+		validation.scenes.flatMap((s) => sceneRefs(s, sceneId)),
+	)
+	for (const id of removed)
+		replaceSceneRefs(project.database, ref, revision, id, [])
+	const downstreamConflict = detectActiveDownstream(
+		project,
+		ref.workId,
+		ref.chapterId,
+		{ relatedAssetIds: input.relatedAssetIds },
+	)
+
+	const summary: Record<string, unknown> = {
+		kind: 'script_saved',
+		chapterId: ref.chapterId,
+		sceneId,
+		revision,
+	}
+	if (downstreamConflict.requiresProducerDecision) {
+		summary.downstreamConflict = downstreamConflict
+	}
+
+	const syncEntries = project.store.emitSyncEntry({
+		workId: ref.workId,
+		targetRole: 'writer',
+		anchorKind: 'chapter',
+		anchorId: ref.chapterId,
+		actor: input.actor ?? 'user',
+		summary,
+		focus: input.focus,
+		alsoNotifyProducer: downstreamConflict.requiresProducerDecision,
+	})
+
+	const result = {
+		sceneId,
+		path: scenePath,
+		revision,
+		previousSource,
+		warnings: validation.warnings,
+		downstreamConflict,
+		syncEntryIds: syncEntries.map((entry) => entry.entryId),
+	}
+	return result
+}
+
 export function saveSceneScript(
 	project: DomainProject,
 	input: SaveSceneScriptInput,
@@ -292,16 +389,7 @@ export function saveSceneScript(
 			}
 		}
 
-		const validation = validateSceneScript(source, {
-			customMarks: input.customMarks,
-		})
-		if (!validation.ok) {
-			throw new DomainScriptError(
-				'invalid_script',
-				validation.errors[0]?.message ?? 'Invalid scene script',
-				{ diagnostics: validation.diagnostics },
-			)
-		}
+		const validation = checkedScript(source, input.customMarks)
 		const scenePath = projectFiles.scene(ref, sceneId)
 		const previousSource = await readSceneText(project, scenePath)
 		const persistedSource = input.assignLineIds
@@ -374,58 +462,14 @@ export function saveSceneScript(
 					})
 				}
 
-				const revision = project.store.bumpChapterRevision(
-					ref.workId,
-					ref.chapterId,
-				)
-				replaceSceneRefs(
-					project.database,
-					ref,
-					revision,
-					sceneId,
-					validation.scenes.flatMap((s) => sceneRefs(s, sceneId)),
-				)
-				for (const id of removed)
-					replaceSceneRefs(project.database, ref, revision, id, [])
-				const downstreamConflict = detectActiveDownstream(
+				const result = recordSceneScript(
 					project,
-					ref.workId,
-					ref.chapterId,
-					{ relatedAssetIds: input.relatedAssetIds },
-				)
-
-				const summary: Record<string, unknown> = {
-					kind: 'script_saved',
-					chapterId: ref.chapterId,
-					sceneId,
-					revision,
-				}
-				if (downstreamConflict.requiresProducerDecision) {
-					summary.downstreamConflict = downstreamConflict
-				}
-
-				const syncEntries = project.store.emitSyncEntry({
-					workId: ref.workId,
-					targetRole: 'writer',
-					anchorKind: 'chapter',
-					anchorId: ref.chapterId,
-					actor: input.actor ?? 'user',
-					summary,
-					focus: input.focus,
-					alsoNotifyProducer: downstreamConflict.requiresProducerDecision,
-				})
-
-				const result = {
-					sceneId,
-					path: scenePath,
-					revision,
+					input,
+					validation,
 					previousSource,
-					warnings: validation.warnings,
-					downstreamConflict,
-					syncEntryIds: syncEntries.map((entry) => entry.entryId),
-				}
+				)
 				input.onRecord?.(result, sceneIndex)
-				advance?.(revision)
+				advance?.(result.revision)
 				return result
 			},
 		})

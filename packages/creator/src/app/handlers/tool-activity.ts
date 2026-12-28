@@ -608,12 +608,21 @@ export const toolActivities = {
 	text_replace: adapt('write', (d: TextReplaceDetails) => ({
 		layout: 'changes',
 		title: `「${d.find}」→「${d.replace}」`,
-		rows: d.count
-			? [
-					...d.chapters.map((c) => row(c.title, `${c.count} 处`)),
-					...d.entries.map((e) => row(e.name, e.collection)),
-				]
-			: [row('没有找到', d.find)],
+		rows: d.errorMessage
+			? [row('替换失败', d.errorMessage)]
+			: d.find === d.replace
+				? [row('写法相同，未改动', `匹配 ${d.hits} 处`)]
+				: d.count || d.entries.length || d.remembered
+					? [
+							...d.chapters.map((c) => row(c.title, `${c.count} 处`)),
+							...d.entries.map((e) => row(e.name, e.collection)),
+							...(d.publicationWarnings?.map((w) => row('游玩仍为旧版', w)) ??
+								[]),
+							...(d.remembered
+								? [row('已记入术语表', `${d.find} → ${d.replace}`)]
+								: []),
+						]
+					: [row('没有找到', d.find)],
 	})),
 	review_submit: adapt('write', (d: ReviewSubmitDetails) => ({
 		layout: 'report',

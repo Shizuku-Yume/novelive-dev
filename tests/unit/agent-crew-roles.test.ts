@@ -1676,13 +1676,13 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				workId: WORK_ID,
 			}
 			const target = projectFiles.character(scope, 'late_entry')
-			const writeFile = project.writeFile.bind(project)
-			vi.spyOn(project, 'writeFile').mockImplementation(
-				async (path, value, signal) => {
-					if (path === target.path) controller.abort()
-					await writeFile(path, value, signal)
-				},
-			)
+			project.database.function('abort_bible_write', () => {
+				controller.abort()
+				return null
+			})
+			project.database.exec(`CREATE TEMP TRIGGER stop_bible_write
+				AFTER INSERT ON bible_object WHEN NEW.object_id='late_entry'
+				BEGIN SELECT abort_bible_write(); END`)
 
 			const result = await box.exec(
 				'bible_write',
@@ -1694,6 +1694,7 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 				controller.signal,
 			)
 
+			expect(controller.signal.aborted).toBe(true)
 			expect(result.isError).toBe(true)
 			expect(await project.readOptional(target)).toBeUndefined()
 			expect(

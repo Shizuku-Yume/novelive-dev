@@ -351,12 +351,18 @@ async function prepareSessionTurn(
 					: undefined
 				if (review && details?.workRevision !== undefined)
 					refreshSourceReview = review
-				toolSignal?.throwIfAborted()
+				// 已提交的全书替换必须完成刷新，即使操作者此刻停止会话。
 				const replaced = details?.chapterIds
+				const committed =
+					tool.name === 'text_replace' &&
+					typeof details?.proposalId === 'string' &&
+					result?.isError !== true
+				const refreshSignal = committed ? undefined : toolSignal
+				refreshSignal?.throwIfAborted()
 				const editedIds =
 					result?.isError === true
 						? []
-						: tool.name === 'text_replace' && Array.isArray(replaced)
+						: committed && Array.isArray(replaced)
 							? replaced.map(String)
 							: tool.name === 'edit_scene'
 								? [
@@ -375,13 +381,32 @@ async function prepareSessionTurn(
 				for (const id of editedIds) {
 					const chapter = project.store.getChapter(workId, id)
 					if (!chapter) continue
-					const outcome = await publishChapter(
-						project,
-						chapter,
-						'text',
-						chapter.revision,
-						toolSignal,
-					)
+					let outcome: Awaited<ReturnType<typeof publishChapter>>
+					try {
+						outcome = await publishChapter(
+							project,
+							chapter,
+							'text',
+							chapter.revision,
+							refreshSignal,
+						)
+					} catch (error) {
+						if (!committed || !(error instanceof DomainProjectError))
+							throw error
+						behind.push(
+							`${chapterDisplayLabel(project, workId, id)}：重新发布失败，请核对最新版本`,
+						)
+						ctx.publishWorkEvent(workId, {
+							type: 'chapter.changed',
+							payload: {
+								workId,
+								chapterId: id,
+								chapterRevision: chapter.revision,
+								reason: 'edit',
+							},
+						})
+						continue
+					}
 					const { publication, changed } = outcome
 					if (!publication.published || !changed) {
 						ctx.publishWorkEvent(workId, {
@@ -415,6 +440,8 @@ async function prepareSessionTurn(
 						},
 					})
 				}
+				if (committed && details && behind.length)
+					details.publicationWarnings = behind
 				if (behind.length)
 					result.content.push({
 						type: 'text',

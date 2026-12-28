@@ -35,6 +35,7 @@ export { prepareScript } from './prepare'
 export {
 	DomainScriptError,
 	type DomainScriptErrorCode,
+	prepareSceneReplacement,
 	type ReadChapterScriptsResult,
 	type ReadChapterScriptsScene,
 	type ReadSceneScriptResult,
