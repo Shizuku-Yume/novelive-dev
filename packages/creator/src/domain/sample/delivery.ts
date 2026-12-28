@@ -1,15 +1,21 @@
 import { randomUUID } from 'node:crypto'
+import type { ContentRef } from '../../contract/refs'
 import {
 	adoptFormalAssetCandidate,
 	convertToStandardWebp,
 	createAssetCandidateGroup,
 	insertAssetCandidate,
 } from '../assets'
-import { startModelRequest } from '../execution'
+import {
+	readModelRequest,
+	startModelRequest,
+	unverifiedImageRequests,
+} from '../execution'
 import {
 	type ChapterRecord,
 	commitDomainWrite,
 	type DomainProject,
+	DomainProjectError,
 } from '../project'
 import type { ArtPlan } from './art'
 
@@ -38,27 +44,76 @@ export async function drawTarget(
 	drawing: SampleDrawing,
 	signal: AbortSignal,
 ) {
-	const { workId, volumeId, chapterId } = chapter
 	const { taskId, subject, revision } = item
-	const { assetId } = subject
+	return deliverIllustration(
+		project,
+		chapter,
+		{
+			taskId,
+			assetId: subject.assetId,
+			description: subject.description,
+			revision,
+			styleRef: plan.styleRef,
+			upstreamResultRefs: plan.referenceRef ? [plan.referenceRef] : [],
+		},
+		(receipt) => drawing.draw(plan, subject, receipt),
+		signal,
+	)
+}
+
+export async function deliverIllustration(
+	project: DomainProject,
+	chapter: ChapterRecord,
+	input: {
+		taskId: string
+		assetId: string
+		description: string
+		revision: number
+		baseAssetId?: string
+		baseRef?: ContentRef
+		styleRef?: ContentRef
+		upstreamResultRefs: ContentRef[]
+		resumeImageRequestKey?: string
+	},
+	draw: (receipt: SampleDrawingReceipt) => Promise<Buffer>,
+	signal: AbortSignal,
+) {
+	const { workId, volumeId, chapterId } = chapter
+	const {
+		taskId,
+		assetId,
+		revision,
+		baseAssetId,
+		baseRef,
+		styleRef,
+		upstreamResultRefs,
+	} = input
 	signal.throwIfAborted()
+	const blocked = unverifiedImageRequests(project, workId)
+	if (blocked.has(assetId) || (baseAssetId && blocked.has(baseAssetId)))
+		throw new DomainProjectError(
+			'conflict',
+			'上次请求的交付结果尚未核实，不会重复发送。',
+		)
 	const request = startModelRequest(project, {
 		workId,
 		taskId,
 		targetId: assetId,
+		resumeImageRequestKey: input.resumeImageRequestKey,
 		inputRef: {
 			chapterId,
 			inputChapterRevision: chapter.revision,
 			assetId,
 			assetRevision: revision,
-			styleRef: plan.styleRef,
-			upstreamResultRefs: plan.referenceRef ? [plan.referenceRef] : [],
+			baseAssetId,
+			baseRef,
+			styleRef,
+			upstreamResultRefs,
 		},
 	})
 	let sent = false
-	let delivered = false
 	try {
-		const image = await drawing.draw(plan, subject, {
+		const image = await draw({
 			taskId,
 			requestKey: request.requestKey,
 			onAccepted: request.accept,
@@ -81,23 +136,25 @@ export async function drawTarget(
 					filePath,
 					targetRevision: revision,
 					groupId: createAssetCandidateGroup(project, workId, [assetId]),
-					baseAssetId: null,
-					baseRef: null,
-					styleRef: plan.styleRef ?? null,
+					baseAssetId: baseAssetId ?? null,
+					baseRef: baseRef ?? null,
+					styleRef: styleRef ?? null,
 					sessionId: null,
-					promptSummary: subject.description,
+					promptSummary: input.description,
 					inspectionSummary: null,
 					state: 'pending',
 					createdAt: Date.now(),
 				})
 				request.deliver(candidateId)
-				delivered = true
 			},
 		})
 	} catch (error) {
-		if (delivered) throw error
+		// 写入回调完成不等于事务已提交。以凭据为准，避免把已交付的文件当作失败重画。
+		if (readModelRequest(project, request.requestKey)?.state === 'delivered')
+			throw error
 		if (!sent) request.reject()
-		request.interrupt('样片配图未交付')
+		request.interrupt('配图未交付')
+		if (!sent && error instanceof DomainProjectError) throw error
 	}
 	signal.throwIfAborted()
 }

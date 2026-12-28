@@ -45,6 +45,7 @@ export type ModelOptions = {
 	replay?: ReplayOptions
 	requestKey?: string
 	onAccepted?: (providerRef: string) => void
+	beforeDispatch?: () => Promise<void>
 	onDispatch?: () => UsageReceipt
 	checkpointUrl?: (url: string) => Promise<void>
 	checkpointImage?: (
@@ -199,6 +200,17 @@ function imageRequest(
 			? AbortSignal.any([options.dispatchSignal, options.signal])
 			: (options.dispatchSignal ?? options.signal)
 	let receipt: UsageReceipt | undefined
+	let dispatchFailure: unknown
+	async function validate(check: () => Promise<void>) {
+		waitSignal?.throwIfAborted()
+		try {
+			await check()
+		} catch (error) {
+			// SDK 会把 fetch 的异常包装成网络错误；本地校验失败不能重试。
+			dispatchFailure = error
+			throw error
+		}
+	}
 	function dispatch() {
 		waitSignal?.throwIfAborted()
 		channel.check()
@@ -212,11 +224,13 @@ function imageRequest(
 			{
 				...generationReplay,
 				onReplay: async (request, response) => {
+					if (options.beforeDispatch) await validate(options.beforeDispatch)
 					dispatch()
 					return generationReplay?.onReplay?.(request, response)
 				},
-				fetch: inheritSpendGuard(upstream, (input, init) => {
+				fetch: inheritSpendGuard(upstream, async (input, init) => {
 					// 预算排队和录制准备均可异步等待。只在真正发送时检查插话并记账。
+					if (options.beforeDispatch) await validate(options.beforeDispatch)
 					dispatch()
 					if (!metered) return upstream(input, init)
 					const request = new Request(input, init)
@@ -488,7 +502,7 @@ function imageRequest(
 					response = await channel.run(config, waitSignal, generate)
 					break
 				} catch (error) {
-					if (replay.failure) throw error
+					if (dispatchFailure || replay.failure) throw error
 					const status = imageHttpStatus(error)
 					const failure = imageError(error, capability)
 					const queueTimeout = isImageQueueTimeout(error)
@@ -589,6 +603,7 @@ function imageRequest(
 				...(results.length > 1 && { additionalImages: results.slice(1) }),
 			}
 		} catch (error) {
+			if (dispatchFailure) throw dispatchFailure
 			if (replay.failure) throw replay.failure
 			if (
 				error instanceof Error &&

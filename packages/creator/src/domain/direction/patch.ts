@@ -54,7 +54,9 @@ function plan(selection: Selection, ops: DirectionOp[]) {
 	let waitIds: Set<string> | undefined
 	for (const op of ops) {
 		const at = anchor(selection, op.atLineId)
-		const end = op.untilLineId && anchor(selection, op.untilLineId, true)
+		const end = op.untilLineId
+			? anchor(selection, op.untilLineId, true)
+			: undefined
 		if (end && end.line.line <= at.line.line) invalid('恢复句必须晚于触发句。')
 		const source = op.replace && anchor(selection, op.replace.lineId)
 		const old = source && op.replace && original(source, op.replace.index)
@@ -116,6 +118,7 @@ function plan(selection: Selection, ops: DirectionOp[]) {
 			old,
 			stage,
 			waitId,
+			end,
 		)
 		if (source && old) {
 			p.touched.add(source)
@@ -127,7 +130,11 @@ function plan(selection: Selection, ops: DirectionOp[]) {
 			p.touched.add(end)
 			insert(p, end.actions[0]?.line ?? end.line.line, restore)
 		}
-		if (shot || moved || ['enter', 'expression', 'exit'].includes(op.op))
+		if (
+			shot ||
+			moved ||
+			['enter', 'expression', 'exit', 'cg', 'background'].includes(op.op)
+		)
 			p.guards.push({
 				op,
 				focus,
@@ -188,17 +195,29 @@ function render(selection: Selection, p: Patch) {
 	if (!changes.length) invalid('所选指令没有变化。')
 	const tail = selection.frames.indexOf(lines[to]) + 1
 	let influence: DirectionGroup['influence']
-	// Compare corresponding original cues, not beat offsets: inserting a wait must not shift the evidence.
-	const byId = new Map(frames.map((f) => [`${f.sceneId}:${f.lineId}`, f]))
-	for (let i = selection.frames.length - 1; i >= tail; i--) {
-		const { sceneId, lineId, stage } = selection.frames[i]
-		const next = byId.get(`${sceneId}:${lineId}`)
-		if (
-			next &&
-			stage !== next.stage &&
-			!isDeepStrictEqual(snapshot(stage), snapshot(next.stage))
-		) {
-			influence = { sceneId, lineId }
+	// The first explicit CG in a scene disables automatic dismissal of the
+	// previous scene's CG, even before this insertion. Never edit that lead-in.
+	function differs(a: Frame, b: Frame) {
+		return (
+			a.sceneId !== b.sceneId ||
+			a.lineId !== b.lineId ||
+			(a.stage !== b.stage &&
+				!isDeepStrictEqual(snapshot(a.stage), snapshot(b.stage)))
+		)
+	}
+	for (let i = 0; i < selection.from; i++) {
+		if (differs(lines[i], current[i]))
+			invalid('改动会影响选段前的画面，请从本场开头选起。')
+	}
+	// Inserted and removed waits shift beat offsets only inside the selection.
+	for (
+		let i = selection.frames.length - 1, j = frames.length - 1;
+		i >= tail;
+		i--, j--
+	) {
+		const original = selection.frames[i]
+		if (differs(original, frames[j])) {
+			influence = { sceneId: original.sceneId, lineId: original.lineId }
 			break
 		}
 	}
@@ -208,10 +227,11 @@ function render(selection: Selection, p: Patch) {
 export function applyDirection(
 	selection: Selection,
 	plans: Pick<DirectionGroup, 'ops' | 'reason'>[],
+	bounded = false,
 ) {
 	const combined = patch()
 	let scenes = selection.input.scenes
-	const groups = plans.map(({ reason, ops }) => {
+	const groups: DirectionGroup[] = plans.map(({ reason, ops }) => {
 		const p = plan(selection, ops)
 		const result = render(selection, p)
 		if (plans.length === 1) scenes = result.scenes
@@ -229,6 +249,11 @@ export function applyDirection(
 			...(result.influence && { influence: result.influence }),
 		}
 	})
-	if (plans.length > 1) scenes = render(selection, combined).scenes
+	if (plans.length > 1) {
+		const result = render(selection, combined)
+		if (bounded && result.influence)
+			invalid('组合改动会改变选段外的演出，请指定恢复句或扩大选段。')
+		scenes = result.scenes
+	}
 	return { scenes, groups }
 }

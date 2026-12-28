@@ -1,4 +1,4 @@
-import type { Character } from '@novelive/format/model'
+import type { Character, Style } from '@novelive/format/model'
 import { parseScript, type Scene } from '@novelive/format/script'
 import type { ContentRef } from '../../contract/refs'
 import type { SampleArt } from '../../contract/sample'
@@ -50,27 +50,8 @@ export async function planArt(
 		resolveInheritedBible(project, scope),
 		resolveInheritedAssetRegistry(project, scope),
 	])
-	const style = await resolveWorkImageStyle(project, scope, bible.style[0])
-	const styleRef = primaryStyle(project, workId)?.currentContent ?? undefined
-	const styleText = [
-		style?.description,
-		style?.supplement,
-		workVisualIdea(project, workId)?.extraStyleText,
-	]
-		.filter(Boolean)
-		.join('\n')
-	const reference = style?.references?.[0]
-	const referenceBytes = reference && (await project.readFile(reference.path))
-	const referenceRef =
-		reference &&
-		referenceBytes &&
-		contentRefForBytes(reference.path, referenceBytes)
-	const styleKey = contentRevision([
-		styleText,
-		style?.source,
-		styleRef?.contentId,
-		referenceRef?.contentId,
-	])
+	const { styleText, styleRef, referenceRef, referenceBytes, styleKey } =
+		await illustrationStyle(project, scope, bible.style[0])
 	const lines = scenes.flatMap((s) => s.lines)
 	const bg = lines.find((l) => l.type === 'action' && l.name === 'bg')
 	const explicit = bg?.type === 'action' ? String(bg.args.asset) : undefined
@@ -276,6 +257,36 @@ export async function planArt(
 		referenceBytes,
 		scenes,
 	}
+}
+
+export async function illustrationStyle(
+	project: DomainProject,
+	scope: { workId: string; volumeId: string },
+	setting?: Style,
+) {
+	const { workId } = scope
+	const style = await resolveWorkImageStyle(project, scope, setting)
+	const styleRef = primaryStyle(project, workId)?.currentContent ?? undefined
+	const styleText = [
+		style?.description,
+		style?.supplement,
+		workVisualIdea(project, workId)?.extraStyleText,
+	]
+		.filter(Boolean)
+		.join('\n')
+	const reference = style?.references?.[0]
+	const referenceBytes = reference && (await project.readFile(reference.path))
+	const referenceRef =
+		reference &&
+		referenceBytes &&
+		contentRefForBytes(reference.path, referenceBytes)
+	const styleKey = contentRevision([
+		styleText,
+		style?.source,
+		styleRef?.contentId,
+		referenceRef?.contentId,
+	])
+	return { styleText, styleRef, referenceRef, referenceBytes, styleKey }
 }
 
 export function drawable(target: Target) {

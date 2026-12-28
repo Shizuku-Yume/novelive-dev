@@ -27,7 +27,12 @@ import {
 	stale,
 } from './source'
 
-export type { SampleDrawingReceipt } from './delivery'
+export { illustrationStyle } from './art'
+export {
+	deliverIllustration,
+	type SampleDrawing,
+	type SampleDrawingReceipt,
+} from './delivery'
 
 const draft = obj({
 	...sampleSelection,

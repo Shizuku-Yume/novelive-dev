@@ -50,6 +50,7 @@ const options = {
 	impact: ['strength', 'duration', 'pace'],
 	pause: ['duration', 'pace'],
 	background: ['asset', 'transition', 'duration', 'pace'],
+	cg: ['asset', 'transition', 'duration', 'pace'],
 	adjust: ['transition', 'duration', 'pace'],
 	remove: [],
 } satisfies Record<DirectionOp['op'], string[]>
@@ -61,6 +62,7 @@ export function expand(
 	old: ScriptLine | undefined,
 	stage: StageState,
 	waitId: string,
+	end: Frame | undefined,
 ) {
 	const { atLineId, untilLineId, asset, target, slot } = op
 	const fail = (message: string): never => invalid(`#${atLineId}：${message}`)
@@ -73,7 +75,15 @@ export function expand(
 			fail(`动作 ${op.op} 不支持参数 ${key}。`)
 	if (
 		untilLineId &&
-		!['focus', 'enter', 'exit', 'expression', 'reset'].includes(op.op)
+		![
+			'focus',
+			'enter',
+			'exit',
+			'expression',
+			'reset',
+			'background',
+			'cg',
+		].includes(op.op)
 	)
 		fail('这个动作不支持指定结束句。')
 	if (op.duration !== undefined && op.pace) fail('持续秒数和节奏只选一项。')
@@ -120,10 +130,25 @@ export function expand(
 			break
 		}
 		case 'background':
-			if (!asset || !['location', 'variant'].includes(available(asset).type))
-				return fail('请选择已绘制的背景。')
-			start.push(action('bg', { asset, ...attrs }))
+		case 'cg': {
+			const cg = op.op === 'cg'
+			const kind = asset && available(asset).type
+			if (
+				!asset ||
+				(cg ? kind !== 'cg' : kind !== 'location' && kind !== 'variant')
+			)
+				return fail(cg ? '请选择可用的剧情插画。' : '请选择已绘制的背景。')
+			const name = cg ? 'cg' : 'bg'
+			start.push(action(name, { asset, ...attrs }))
+			if (end && !(cg && end.actions.some((a) => a.name === 'cg'))) {
+				// 结束句自己切插画时不用先闪回上一张。
+				const prior = end.inherited
+				const back = cg ? (prior.cg ?? 'none') : prior.background?.assetId
+				if (!back) return fail('结束句之前没有可恢复的背景。')
+				restore.push(action(name, { asset: back, ...attrs }))
+			}
 			break
+		}
 		case 'enter':
 		case 'expression': {
 			if (
@@ -329,6 +354,10 @@ export function validateRange(
 				stage.camera.zoom.scale !== (op.scale ?? 1.18))
 		)
 			invalid(`#${lineId} 焦点人物已离场、移动或被遮挡，或取景已改变。`)
+		if (op.op === 'cg' && stageView(stage).cover !== op.asset)
+			invalid(`#${lineId} 剧情插画被遮挡或已换成其他画面。`)
+		if (op.op === 'background' && stage.background?.assetId !== op.asset)
+			invalid(`#${lineId} 背景已换成其他画面。`)
 		if (vacated && Object.hasOwn(stage.sprites, vacated))
 			invalid(`#${lineId} 原站位已被占用，不能让人物自动归位。`)
 		if (

@@ -159,10 +159,115 @@ it('asks the director about the dirty selection, restores the previous zoom at t
 	expect(project.store.listAssets(workId)).toEqual([])
 })
 
-it('preserves no-change and need-art replies; disabled directing does not block local editing or start a second request', async () => {
+it('previews only existing art until the proposed cutaway is ready and keeps one dependency for both uses', async () => {
+	const need = {
+		assetId: 'cg-broken',
+		kind: 'cg',
+		name: '碎杯',
+		baseAssetId: 'cg-hall',
+		description: '杯子摔碎，碎片散在地上。',
+		reason: '走廊远景看不清碎片。',
+	}
+	const insert = (atLineId: string, untilLineId: string) => ({
+		reason: '交代碎片位置',
+		ops: [{ op: 'cg', asset: need.assetId, atLineId, untilLineId }],
+	})
+	const { draft, call, project } = await fixture(() => ({
+		reason: '交代动作后果',
+		needArt: [need],
+		groups: [
+			insert('b001', 'b002'),
+			insert('b002', 'b003'),
+			{ reason: '冲击', ops: [impact] },
+		],
+	}))
+	const proposal = await call('direction.propose', draft)
+	const [target] = proposal.needArt
+	expect(target.lineIds).toEqual(['b001', 'b002'])
+	expect(target.assetId).not.toBe(need.assetId)
+	expect(proposal.groups.map((g) => g.artId)).toEqual([
+		target.assetId,
+		target.assetId,
+		undefined,
+	])
+	expect(proposal.scenes[1].nvs).not.toContain('@cg')
+	expect(proposal.scenes[1].nvs).toContain('@shake')
+	await expect(
+		call('direction.preview', {
+			...draft,
+			basis: proposal.basis,
+			groups: [proposal.groups[0]],
+		}),
+	).rejects.toThrow()
+	expect(project.store.listAssets(workId)).toEqual([])
+})
+
+it('restores a prior illustration at the end boundary and refuses speculative work beyond the selection', async () => {
+	const { draft, manual, call } = await fixture(() => ({
+		reason: '只改这一句',
+		needArt: [
+			{
+				assetId: 'cg-window',
+				kind: 'cg',
+				name: '窗外',
+				description: '三人在窗前',
+				reason: '窗外是空的',
+			},
+		],
+		groups: [
+			{
+				reason: '三人靠近',
+				ops: [{ op: 'cg', asset: 'cg-window', atLineId: 'b002' }],
+			},
+		],
+	}))
+	const result = await manual({
+		op: 'cg',
+		asset: 'cg-hall',
+		atLineId: 'b001',
+		untilLineId: 'b003',
+	})
+	expect(result.scenes[1].nvs).toContain('@cg none\r\n: 静了一瞬。')
+	expect(result.groups[0].influence).toBeUndefined()
+	await expect(call('direction.propose', draft)).rejects.toMatchObject({
+		message: expect.stringContaining('选段外'),
+	})
+	draft.scenes[1].nvs = draft.scenes[1].nvs.replace(
+		': 静了',
+		'@cg none\r\n: 静了',
+	)
+	const cut = await manual({
+		op: 'cg',
+		asset: 'cg-hall',
+		atLineId: 'b002',
+		untilLineId: 'b003',
+	})
+	expect(cut.scenes[1].nvs).toBe(
+		draft.scenes[1].nvs.replace(': 杯子', '@cg cg-hall\r\n: 杯子'),
+	)
+})
+
+it('does not let a new illustration suppress dismissal of a carried one before the selection', async () => {
+	const { draft, manual } = await fixture()
+	draft.scenes[0].nvs = draft.scenes[0].nvs.replace(
+		': 回过头',
+		'@cg cg-hall\n: 回过头',
+	)
+	draft.fromLineId = 'b002'
+	await expect(
+		manual({
+			op: 'cg',
+			asset: 'cg-hall',
+			atLineId: 'b002',
+			untilLineId: 'b003',
+		}),
+	).rejects.toMatchObject({ message: expect.stringContaining('选段前') })
+})
+
+it('preserves no-change replies; disabled directing does not block local editing or start a second request', async () => {
 	const answer = {
 		reason: '沉默是有意的。',
-		needArt: ['下一句缺少背影'],
+		needArt: [],
 		groups: [],
 	}
 	const { call, draft, manual, project, requests } = await fixture(() => answer)

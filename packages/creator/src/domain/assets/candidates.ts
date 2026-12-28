@@ -261,34 +261,22 @@ function requireCandidateTarget(
 	groupId: string,
 	assetId: string,
 	owner: 'formal' | 'sample' = 'formal',
+	pending = false,
 ): void {
 	const target = project.database
 		.prepare(
 			`SELECT decision FROM asset_candidate_target t WHERE work_id = ? AND group_id = ? AND asset_id = ? AND ${owner === 'sample' ? 'NOT' : ''} (${formalTarget})`,
 		)
 		.get(workId, groupId, assetId)
-	if (!target) {
-		throw new DomainAssetError('candidate_not_found', '候选目标不存在', assetId)
-	}
-}
-
-function requireOpenCandidateTarget(
-	project: DomainProject,
-	workId: string,
-	groupId: string,
-	assetId: string,
-): void {
-	const target = project.database
-		.prepare(
-			`SELECT decision FROM asset_candidate_target t WHERE work_id = ? AND group_id = ? AND asset_id = ? AND ${formalTarget}`,
-		)
-		.get(workId, groupId, assetId)
-	if (target?.decision !== 'pending') {
+	if (pending && target?.decision !== 'pending') {
 		throw new DomainAssetError(
 			'candidate_closed',
 			'候选目标不存在或已处理',
 			assetId,
 		)
+	}
+	if (!target) {
+		throw new DomainAssetError('candidate_not_found', '候选目标不存在', assetId)
 	}
 }
 
@@ -296,11 +284,13 @@ export function insertAssetCandidate(
 	project: DomainProject,
 	candidate: AssetCandidate,
 ): void {
-	requireOpenCandidateTarget(
+	requireCandidateTarget(
 		project,
 		candidate.workId,
 		candidate.groupId,
 		candidate.assetId,
+		'formal',
+		true,
 	)
 	project.database
 		.prepare(
@@ -336,9 +326,14 @@ export function decideAssetCandidateTarget(
 	candidateId?: string,
 	owner: 'formal' | 'sample' = 'formal',
 ): void {
-	if (decision === 'adopted')
-		requireCandidateTarget(project, workId, groupId, assetId, owner)
-	else requireOpenCandidateTarget(project, workId, groupId, assetId)
+	requireCandidateTarget(
+		project,
+		workId,
+		groupId,
+		assetId,
+		owner,
+		decision === 'abandoned',
+	)
 	project.database
 		.prepare(
 			'UPDATE asset_candidate_target SET decision = ? WHERE work_id = ? AND group_id = ? AND asset_id = ?',

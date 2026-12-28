@@ -55,17 +55,22 @@ export interface CrewAppDependencies {
 	) => Promise<{ project: DomainProject; dataDir: string } | undefined>
 	publishEvent: (envelope: EventEnvelope) => void
 	/** 画一张横幅图或透明底立绘，不登记成作品素材。 */
-	drawPicture?: (
-		project: DomainProject,
-		workId: string,
-		request: {
-			prompt: string
-			references: Buffer[]
-			transparent?: boolean
-			signal: AbortSignal
-			sample?: SampleDrawingReceipt
-		},
-	) => Promise<Buffer>
+	drawPicture?: {
+		(
+			project: DomainProject,
+			workId: string,
+			request: {
+				prompt: string
+				references: Buffer[]
+				transparent?: boolean
+				signal: AbortSignal
+				sample?: SampleDrawingReceipt
+				configRevision?: string
+				checkBasis?: () => Promise<() => void>
+			},
+		): Promise<Buffer>
+		pin?(): Promise<{ revision: string; referenceLimit: number }>
+	}
 	loadWorkStyle?: WorkStyleLoader
 	readCrewConfig?: () => Promise<CrewConfigLike>
 	readImagePause?: CrewWorkflowSchedulerOptions['readImagePause']

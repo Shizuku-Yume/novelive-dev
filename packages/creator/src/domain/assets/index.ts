@@ -60,6 +60,7 @@ export {
 	contentRefForBytes,
 	type FormalAssetWriteResult,
 	isBaseCostumeSprite,
+	prepareNewAssetCandidateLocked,
 	registerPainterCandidate,
 	replaceAssetWithLocalUpload,
 	writeAssetPlaceholder,

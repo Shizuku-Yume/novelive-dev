@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import type { ConfigStore } from '../../config'
+import { contentRevision, DomainProjectError } from '../../domain/project'
 import {
 	hasTransparency,
 	imageRenderer,
@@ -17,12 +18,26 @@ export function createPictureRenderer(
 	config: ConfigStore,
 	strictReplayOptions: () => ReplayOptions | undefined,
 ): NonNullable<CrewAppDependencies['drawPicture']> {
-	return async (
+	const draw: NonNullable<CrewAppDependencies['drawPicture']> = async (
 		project,
 		workId,
-		{ prompt, references, transparent = false, signal, sample },
+		{
+			prompt,
+			references,
+			transparent = false,
+			signal,
+			sample,
+			configRevision,
+			checkBasis,
+		},
 	) => {
-		const image = await config.resolveImageModel()
+		async function currentImage() {
+			const image = await config.resolveImageModel()
+			if (sample && configRevision !== contentRevision(image))
+				throw new DomainProjectError('conflict', '绘图设置已变更，请重新确认。')
+			return image
+		}
+		const image = await currentImage()
 		if (!image.apiKey || !image.model.trim())
 			throw { code: 'invalid_config', message: '还没有配置图片模型。' }
 		const caps = resolveImageCapabilities(
@@ -44,6 +59,13 @@ export function createPictureRenderer(
 			requestKey: sample?.requestKey,
 			onAccepted: sample?.onAccepted,
 			confirmedTransientRetries: sample ? 0 : image.retries,
+			beforeDispatch: sample
+				? async () => {
+						const checkDraft = await checkBasis?.()
+						await currentImage()
+						checkDraft?.()
+					}
+				: undefined,
 			onDispatch: () => {
 				const receipt = usage.begin(
 					'draw',
@@ -73,4 +95,17 @@ export function createPictureRenderer(
 			return result.bytes
 		return removeBackground(result.bytes, sample ? undefined : signal)
 	}
+	// 指纹来自实际连接，包含预检行看不到的地址、账号和画幅设置；只传递摘要。
+	draw.pin = async () => {
+		const image = await config.resolveImageModel()
+		return {
+			revision: contentRevision(image),
+			referenceLimit: resolveImageCapabilities(
+				image.family,
+				image.model,
+				image.resolution,
+			).referenceLimit,
+		}
+	}
+	return draw
 }
