@@ -4,7 +4,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 每个新版本先列出英文说明，再列出简体中文说明。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
-## [Unreleased]
+## [0.4.0] - 2026-12-28
 
 ### English
 
