@@ -68,8 +68,8 @@ type Props = {
 	focus: (line?: Line) => void
 	/** 预览里正放到的那一句。 */
 	playing?: string
-	direction?: DirectionSelection
-	direct?: (from: string, to: string) => void
+	direction?: DirectionSelection & { anchor?: string }
+	direct?: (from?: string, to?: string, anchor?: string) => void
 	replay?: (id: string) => void
 	moveTo: (picked: Line[], target: Scene) => void
 	talk: (rows: Line[], action: 'quote' | 'ask' | 'edit', range?: Range) => void
@@ -104,6 +104,22 @@ export function Rows({
 	const last = useRef<string>('')
 	const current = lines.find((l) => l.id === id)
 	const picked = lines.filter((l) => selection.has(l.id))
+	const start = direction
+		? lines.findIndex((l) => l.id === direction.fromLineId)
+		: -1
+	const end = direction
+		? lines.findIndex((l) => l.id === direction.toLineId)
+		: -1
+	function selectLine(row: Line, extend: boolean) {
+		if (!direct) return
+		if (selection.size) select(new Set())
+		const anchor =
+			extend && direction ? (direction.anchor ?? direction.fromLineId) : row.id
+		const a = lines.findIndex((line) => line.id === anchor)
+		const b = lines.indexOf(row)
+		if (a < 0 || a === b) direct(row.id)
+		else direct(lines[Math.min(a, b)].id, lines[Math.max(a, b)].id, anchor)
+	}
 	const hasGaps =
 		picked.length > 1 &&
 		lines.indexOf(picked[picked.length - 1]) - lines.indexOf(picked[0]) + 1 !==
@@ -126,15 +142,25 @@ export function Rows({
 	}
 	function toggle(row: Line, extend: boolean) {
 		const selected = new Set(selection)
-		const a = lines.findIndex((l) => l.id === last.current)
+		const anchor = direct
+			? (direction?.anchor ?? direction?.fromLineId ?? last.current)
+			: last.current
+		const a = lines.findIndex((l) => l.id === anchor)
 		const b = lines.indexOf(row)
 		if (extend && a >= 0) {
+			if (direct) selected.clear()
 			for (const line of lines.slice(Math.min(a, b), Math.max(a, b) + 1))
 				selected.add(line.id)
 		} else if (selected.has(row.id)) selected.delete(row.id)
 		else selected.add(row.id)
 		select(selected)
-		last.current = row.id
+		last.current = extend && a >= 0 && direct ? anchor : row.id
+		if (direct) {
+			const first = lines.findIndex((line) => selected.has(line.id))
+			const end = lines.findLastIndex((line) => selected.has(line.id))
+			if (first < 0 || end - first + 1 !== selected.size) direct()
+			else direct(lines[first].id, lines[end].id, last.current)
+		}
 	}
 	function move(next: Line[], from: number, to: number) {
 		if (!selection.has(lines[from].id) || picked.length < 2) {
@@ -217,6 +243,9 @@ export function Rows({
 							ref={playing === line.id ? playingRow : undefined}
 							className={s.speechRow}
 							data-selected={selection.has(line.id)}
+							data-direction={
+								(start >= 0 && index >= start && index <= end) || undefined
+							}
 							data-preview={!!direct}
 							data-narration={line.kind === 'say' && !line.speaker}
 							data-inner={line.inner || undefined}
@@ -230,6 +259,16 @@ export function Rows({
 									className={s.index}
 									aria-pressed={selection.has(line.id)}
 									aria-label={t('选择第 {{n}} 行', { n: index + 1 })}
+									onKeyDown={(e) => {
+										if (
+											direct &&
+											e.shiftKey &&
+											(e.key === 'Enter' || e.key === ' ')
+										) {
+											e.preventDefault()
+											toggle(line, true)
+										}
+									}}
 									onClick={(e) => toggle(line, e.shiftKey)}
 								>
 									{selection.has(line.id) ? <Check size={14} /> : index + 1}
@@ -258,13 +297,19 @@ export function Rows({
 									}
 									className={s.text}
 									value={displayBody}
+									onMouseDown={(e) => {
+										if (direct && e.shiftKey) e.preventDefault()
+									}}
 									onFocus={() => {
-										focus(line)
+										if (!direct) focus(line)
 										if (expanded && expanded !== line.id) expand(undefined)
 										highlight(undefined)
 									}}
 									onClick={(e) => {
-										if (e.shiftKey) toggle(line, true)
+										if (direct) {
+											if (e.shiftKey) highlight(undefined)
+											selectLine(line, e.shiftKey)
+										} else if (e.shiftKey) toggle(line, true)
 										else last.current = line.id
 									}}
 									onSelect={(e) => {
@@ -284,6 +329,7 @@ export function Rows({
 										)
 									}}
 									onChange={(nextPlain) => {
+										if (direct && !direction) focus(line)
 										if (nextPlain.endsWith('@')) {
 											menu('speaker', line, fields.current.get(line.id))
 											return

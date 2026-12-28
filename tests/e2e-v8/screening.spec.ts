@@ -21,6 +21,164 @@ function difference(a: Buffer, b: Buffer) {
 	return sum / a.length
 }
 
+test('W7：按原位置逐处请导演改，采用后复查，下一处使用最新草稿', async () => {
+	await onStudio(test.info(), async (page, { workId }, shot) => {
+		await publishV8Chapter(page, workId, { artwork: true })
+		const at = { workId, chapterId: 'ch0001' }
+		const { chapter } = await callCreator(page, 'editor.snapshot', at)
+		const owner = {
+			workId,
+			kind: 'script' as const,
+			ownerId: at.chapterId,
+			baseRevision: (await callCreator(page, 'crew.chapters', { workId }))
+				.rows[0].revision,
+		}
+		const nvs = `scene 门口
+source p0001-p0001
+
+@bg corridor/day none
+alice: 楼下有人。 #0001
+: 他推开了窗。 #0002
+alice: 还在吗？ #0003
+alice: 听得见吗？ #0004
+`
+		await callCreator(page, 'crew.draft.put', {
+			...owner,
+			content: {
+				scenes: [
+					{ sceneId: chapter.scenes[0].sceneId, sourceIds: ['p0001'], nvs },
+				],
+			},
+		})
+		const saved = async () =>
+			(await callCreator(page, 'crew.draft.get', owner)).draft?.content
+				.scenes?.[0].nvs
+		const requests: string[] = []
+		const server = createServer(async (req, res) => {
+			const body = await text(req)
+			if (
+				!req.url?.endsWith('/chat/completions') ||
+				!body.includes('选段演出导演')
+			) {
+				res.writeHead(400).end()
+				return
+			}
+			requests.push(body)
+			const first = requests.length === 1
+			const content = JSON.stringify({
+				reason: '让画外音稍晚响起。',
+				needArt: [],
+				groups: [
+					{
+						reason: first ? '听见楼下的声音。' : '等窗户打开。',
+						ops: [
+							{
+								op: 'pause',
+								atLineId: first ? '0001' : '0003',
+								duration: first ? 0.45 : 0.65,
+							},
+						],
+					},
+				],
+			})
+			res.writeHead(200, { 'content-type': 'text/event-stream' })
+			for (const done of [false, true]) {
+				const chunk = {
+					id: 'chatcmpl-screening',
+					object: 'chat.completion.chunk',
+					choices: [
+						{
+							index: 0,
+							delta: done ? {} : { role: 'assistant', content },
+							finish_reason: done ? 'stop' : null,
+						},
+					],
+				}
+				res.write(`data: ${JSON.stringify(chunk)}\n\n`)
+			}
+			res.end('data: [DONE]\n\n')
+		})
+		server.listen(0, '127.0.0.1')
+		await once(server, 'listening')
+		try {
+			const address = server.address()
+			if (!address || typeof address === 'string')
+				throw new Error('Missing director endpoint')
+			await configureCrew(page, `http://127.0.0.1:${address.port}`)
+			await page
+				.getByTestId('chapter-board')
+				.getByRole('button', { name: /旧校舍走廊/ })
+				.click()
+			await page
+				.getByTestId('chapter-chain')
+				.getByRole('button', { name: '成片检查' })
+				.click()
+			const panel = page.getByTestId('screening')
+			const button = (name: string) =>
+				page.getByRole('button', { name, exact: true })
+			const boxes = panel.getByRole('checkbox', { name: /说话人不在场/ })
+			await expect(boxes).toHaveCount(2)
+			await boxes.last().press('Space')
+			await boxes.first().press('Space')
+			await button('请导演改 · 2 处').press('Enter')
+			await expect(button('采用到草稿')).toBeEnabled()
+			expect(requests).toHaveLength(1)
+			expect(requests[0]).toContain('第 1 行')
+			expect(requests[0]).toContain('说话人不在场')
+			expect(await saved()).toBe(nvs)
+			await button('现在').click()
+			await button('改后').click()
+			await button('采用到草稿').click()
+			await expect(panel).toContainText('第 1 / 2 处')
+			await expect(panel).toContainText('这处还没改好')
+			await expect.poll(saved).toContain('@wait 0.45')
+			expect(requests).toHaveLength(1)
+			await shot('screening-queue-recheck', panel)
+			const marker = panel.getByText('已放进草稿。', { exact: false })
+			await expect(marker).toBeVisible()
+			const dialogue = page
+				.getByTestId('script-line')
+				.nth(3)
+				.locator('textarea[data-script-body]')
+			await expect(dialogue).toHaveValue('还在吗？')
+			await dialogue.press('ControlOrMeta+d')
+			await button('下一处').click()
+			await expect(panel).toContainText('问题范围已变化，请返回列表查看。')
+			expect(requests).toHaveLength(1)
+			await button('撤销').click()
+			await expect(panel).toContainText('第 4–5 行')
+			await button('上一处').click()
+			await expect(marker).toBeVisible()
+			await button('下一处').click()
+			await expect(button('采用到草稿')).toBeEnabled()
+			expect(requests).toHaveLength(2)
+			expect(requests[1]).toContain('第 4–5 行')
+			expect(await saved()).not.toContain('@wait 0.65')
+			await button('改后').click()
+			await button('采用到草稿').click()
+			await expect(panel).toContainText('第 2 / 2 处')
+			await expect.poll(saved).toContain('@wait 0.65')
+			expect(await saved()).toContain('@wait 0.45')
+			await expect(marker).toBeVisible()
+			await button('撤销').click()
+			await expect.poll(saved).not.toContain('@wait 0.65')
+			await expect(panel).toContainText('第 2 / 2 处')
+			await expect(panel).toContainText('第 4–5 行')
+			await expect(marker).toHaveCount(0)
+			await button('上一处').click()
+			await expect(panel).toContainText('第 1 / 2 处')
+			await expect(marker).toBeVisible()
+			await button('下一处').click()
+			await expect(panel).toContainText('第 2 / 2 处')
+			await expect(marker).toHaveCount(0)
+			expect(requests).toHaveLength(2)
+		} finally {
+			server.closeAllConnections()
+			await server[Symbol.asyncDispose]()
+		}
+	})
+})
+
 test('W2：成片检查对照双人站位，保留原演出或明确采用到草稿', async () => {
 	await onStudio(test.info(), async (page, { workId }, shot) => {
 		await publishV8Chapter(page, workId, { artwork: true })
@@ -139,16 +297,19 @@ alice: 在我这里。 #0002
 				await frame.evaluate((image: HTMLImageElement) => image.src),
 			)
 		}
+		await expect(button('在舞台取帧')).not.toBeVisible()
+		await button('请美术监修看画面').click()
 		const original = await capture()
 		await button('互换站位').click()
 		await expect(button('互换站位')).toHaveAttribute('aria-pressed', 'true')
 		await expect(button('应用修改')).toBeDisabled()
 		await shot('screening-gaze-swap', panel)
 		expect(difference(original, await capture())).toBeGreaterThan(1)
-		await button('原版').click()
+		await button('现在').click()
 		await expect(button('采用到草稿')).toBeDisabled()
 		await button('互换站位').click()
-		await button('保留原演出').click()
+		await button('没问题，下一处').click()
+		if (await button('全部线索').isVisible()) await button('全部线索').click()
 		await button('重新检查').click()
 		await expect(button('恢复已保留的线索')).toBeVisible()
 		await expect(clue).toHaveCount(0)
@@ -164,6 +325,8 @@ alice: 在我这里。 #0002
 					.replace(`${left} left`, `${left} right`)
 					.replace(`${right} right`, `${right} left`),
 			)
+		await expect(panel).toContainText('这处改好了')
+		await button('全部线索').click()
 		await expect(clue).toHaveCount(0)
 		expect(
 			(await callCreator(page, 'production.playerChapter', at)).publication,
@@ -239,10 +402,10 @@ test('W6：成片检查在没有视觉模型时也能定位并保留跨场重复
 			.click()
 		const panel = page.getByTestId('screening')
 		const clue = panel.getByTestId('screening-replay')
+		await panel.getByRole('button', { name: '抽看', exact: true }).click()
 		await panel.getByRole('button', { name: /抽看地点与时段/ }).click()
 		await expect(panel).toContainText('优先换用同一地点已有的合适背景')
-		await panel.getByRole('button', { name: '复查这段' }).click()
-		await expect(panel).toContainText('选段及前后衔接')
+		await panel.getByRole('button', { name: '全部线索' }).click()
 		await panel.getByRole('button', { name: '重新检查' }).click()
 		await expect(panel).toContainText('没有可用的视觉模型')
 		const earlier = '前一处：第 1 场 · 走廊 · 第 1–6 行'
@@ -257,7 +420,8 @@ test('W6：成片检查在没有视觉模型时也能定位并保留跨场重复
 			'再次回到门口。',
 		)
 		await shot('screening-replay', panel)
-		await panel.getByRole('button', { name: '保留原演出' }).click()
+		await panel.getByRole('button', { name: '没问题，下一处' }).click()
+		await panel.getByRole('button', { name: '全部线索' }).click()
 		await panel.getByRole('button', { name: '重新检查' }).click()
 		const restore = panel.getByRole('button', { name: '恢复已保留的线索' })
 		await expect(restore).toBeVisible()
@@ -316,6 +480,7 @@ alice: 你终于来了。 #0002
 		await clue.click()
 		await expect(panel).toContainText('她笑着招了招手。')
 		await expect(panel).toContainText('你终于来了。')
+		await panel.getByRole('button', { name: '请美术监修看画面' }).click()
 		await panel.getByRole('button', { name: '在舞台取帧' }).click()
 		const before = panel.getByTestId('frame-before')
 		const after = panel.getByTestId('frame-after')
@@ -498,6 +663,7 @@ alice: 走吧。 #0006
 						.locator('img')
 						.evaluate((img: HTMLImageElement) => img.src),
 				)
+			await button('请美术监修看画面').click()
 			await button('在舞台取帧').click()
 			await expect(frame('after')).toBeVisible({ timeout: 20000 })
 			await expect(frame('before')).toHaveCount(0)
@@ -506,7 +672,9 @@ alice: 走吧。 #0006
 			expect(difference(opening, Buffer.alloc(opening.length))).toBeGreaterThan(
 				10,
 			)
-			await button('保留原演出').click()
+			await button('没问题，下一处').click()
+			await expect(button('上一处')).toBeEnabled()
+			await button('全部线索').click()
 			await button('重新检查').click()
 			await expect(panel).toContainText('恢复已保留的线索')
 			await expect(voice).toHaveCount(0)
@@ -518,6 +686,7 @@ alice: 走吧。 #0006
 			await expect(page.getByTestId('draft-stage')).toContainText(
 				'画外音，先别开灯。',
 			)
+			await button('请美术监修看画面').click()
 			await button('在舞台取帧').click()
 			await expect(frame('during')).toBeVisible({ timeout: 20000 })
 			await expect(frame('wait')).toBeVisible()
@@ -556,9 +725,8 @@ alice: 走吧。 #0006
 			expect(
 				(await callCreator(page, 'production.playerChapter', at)).publication,
 			).toEqual(before.publication)
-			await button('复查这段').click()
-			await expect(panel).toContainText('选段及前后衔接')
-			await expect(panel).toContainText('已核对舞台状态与重复段落 · 3 句')
+			await button('全部线索').click()
+			await expect(panel).toContainText('已核对舞台状态与重复段落 · 7 句')
 			await page
 				.getByTestId('scene')
 				.first()

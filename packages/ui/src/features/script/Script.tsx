@@ -1,4 +1,5 @@
 import {
+	type CommandInput,
 	chapterChangedEvent,
 	commandError,
 	type DraftContent,
@@ -57,34 +58,35 @@ import {
 } from '../source'
 import { SideStoryPublish } from '../story'
 import { Apply, type Decision, type Review } from './Apply'
+import { ConflictView } from './ConflictView'
 import { Direction, type DirectionSelection } from './Direction'
 import {
+	adoptArtDraft,
 	applied,
 	clear,
 	type Document,
 	different,
 	enqueue,
+	flushDraft,
 	keyFor,
 	prepare,
 	read,
+	withArt,
 	write,
 } from './Drafts'
 import {
 	compile,
 	content,
-	type Editor,
-	formLabel,
 	joinLines,
 	type Line,
-	lineText,
 	type Pending,
 	pending,
 	plain,
+	readScene,
 	type Scene,
 	type SceneGroup,
 	savedSentence,
 	sceneCandidates,
-	speakerLabel,
 	withSource,
 } from './document'
 import { PendingView } from './PendingImages'
@@ -294,6 +296,7 @@ function Nav({
 	jump,
 	reorder,
 	add,
+	busy,
 	collapseBelow,
 }: {
 	at: Position
@@ -304,6 +307,7 @@ function Nav({
 	jump?: (s: Scene) => void
 	reorder?: (scenes: Scene[]) => void
 	add?: () => void
+	busy?: boolean
 	collapseBelow?: 1440 | 1600
 }) {
 	const { t } = useTranslation('script')
@@ -342,7 +346,7 @@ function Nav({
 				}}
 				renderDetail={() =>
 					!!scenes?.length && (
-						<div className={s.nav}>
+						<div className={s.nav} inert={busy}>
 							<SortableList
 								items={scenes}
 								getId={(item) => item.sceneId}
@@ -385,146 +389,6 @@ function Nav({
 
 type Conflict = { revision: number; current: Scene[] }
 
-function ConflictView({
-	editor,
-	base,
-	current,
-	draft,
-	busy,
-	error,
-	onBack,
-	onUseCurrent,
-	onRebaseDraft,
-}: {
-	editor: Editor
-	base: Scene[]
-	current: Scene[]
-	draft: Scene[]
-	busy: boolean
-	error?: string
-	onBack: () => void
-	onUseCurrent: () => void
-	onRebaseDraft: () => void
-}) {
-	const { t } = useTranslation('script')
-	const sceneIds = Array.from(
-		new Set([
-			...base.map((sc) => sc.sceneId),
-			...current.map((sc) => sc.sceneId),
-			...draft.map((sc) => sc.sceneId),
-		]),
-	)
-	function renderLineRow(line?: Line) {
-		if (!line) return <span className={s.muted}>{t('无')}</span>
-		const speaker =
-			(line.form && formLabel(line.form, t)) ||
-			speakerLabel(line, editor.speakerNames[line.speaker]) ||
-			(line.kind === 'wait'
-				? t('停顿')
-				: line.kind === 'caption'
-					? t('字幕')
-					: t('旁白'))
-		return (
-			<div className={s.diffLine}>
-				<strong>{speaker}</strong> {plain(line.body)}
-			</div>
-		)
-	}
-
-	return (
-		<WorkbenchPage
-			title={t('正式稿已变化')}
-			context={editor.chapter.title}
-			onBack={busy ? undefined : onBack}
-			testId="script-conflict"
-			actions={
-				<div className={s.actions}>
-					<Button size="sm" disabled={busy} onClick={onUseCurrent}>
-						{t('改用现稿')}
-					</Button>
-					<Button
-						size="sm"
-						variant="primary"
-						loading={busy}
-						onClick={onRebaseDraft}
-					>
-						{t('以现稿为基准保留草稿')}
-					</Button>
-				</div>
-			}
-		>
-			<Pane>
-				<ReadingColumn width={820}>
-					{error && <ErrorNotice error={{ message: error }} />}
-					<h2 className={s.title}>{t('逐行对照')}</h2>
-					{sceneIds.map((sid, idx) => {
-						const bScene = base.find((sc) => sc.sceneId === sid)
-						const cScene = current.find((sc) => sc.sceneId === sid)
-						const dScene = draft.find((sc) => sc.sceneId === sid)
-						const title =
-							cScene?.title ?? dScene?.title ?? bScene?.title ?? t('场次')
-						const lineIds = Array.from(
-							new Set([
-								...(bScene?.lines.map((l) => l.id) ?? []),
-								...(cScene?.lines.map((l) => l.id) ?? []),
-								...(dScene?.lines.map((l) => l.id) ?? []),
-							]),
-						)
-						const changedIds = lineIds.filter((lid) => {
-							const bLine = bScene?.lines.find((l) => l.id === lid)
-							const cLine = cScene?.lines.find((l) => l.id === lid)
-							const dLine = dScene?.lines.find((l) => l.id === lid)
-							const bText = bLine ? lineText(bLine) : ''
-							const cText = cLine ? lineText(cLine) : ''
-							const dText = dLine ? lineText(dLine) : ''
-							return bText !== cText || bText !== dText || cText !== dText
-						})
-						if (!changedIds.length) return null
-						return (
-							<section key={sid} className={s.block}>
-								<div className={s.diffSceneHead}>
-									<h3>
-										{t('第 {{n}} 场', { n: idx + 1 })} · {title}
-									</h3>
-								</div>
-								<div className={s.diffList}>
-									{changedIds.map((lid) => {
-										const bLine = bScene?.lines.find((l) => l.id === lid)
-										const cLine = cScene?.lines.find((l) => l.id === lid)
-										const dLine = dScene?.lines.find((l) => l.id === lid)
-										return (
-											<div key={lid} className={s.diffPair}>
-												<div className={s.diff} data-kind="base">
-													<span>{t('本次基准')}</span>
-													<div className={s.diffLines}>
-														{renderLineRow(bLine)}
-													</div>
-												</div>
-												<div className={s.diff} data-kind="before">
-													<span>{t('现稿')}</span>
-													<div className={s.diffLines}>
-														{renderLineRow(cLine)}
-													</div>
-												</div>
-												<div className={s.diff} data-kind="after">
-													<span>{t('草稿')}</span>
-													<div className={s.diffLines}>
-														{renderLineRow(dLine)}
-													</div>
-												</div>
-											</div>
-										)
-									})}
-								</div>
-							</section>
-						)
-					})}
-				</ReadingColumn>
-			</Pane>
-		</WorkbenchPage>
-	)
-}
-
 function Page({
 	setSeries,
 	at,
@@ -563,7 +427,9 @@ function Page({
 		restore?.sceneId ?? arrival?.sceneId ?? initial[0]?.sceneId,
 	)
 	const [lineId, focus] = useState<string | undefined>(arrival?.sentenceId)
-	const [busy, wait] = useState(false)
+	const [working, wait] = useState(false)
+	const [pendingArt, setPendingArt] = useState(doc.pendingMaterialization)
+	const busy = working || pendingArt
 	const [split, toggle] = useState(false)
 	const [preview, setPreview] = useState(
 		Boolean(locationState?.preview || locationState?.screening),
@@ -572,7 +438,25 @@ function Page({
 	const [proposing, setProposing] = useState(false)
 	const [snapshot, setSnapshot] = useState<StageSnapshot>()
 	const [replay, setReplay] = useState<Replay>()
-	const [selection, select] = useState<DirectionSelection>()
+	const [selection, select] = useState<
+		DirectionSelection & { anchor?: string }
+	>()
+	const [compareHost, setCompareHost] = useState<HTMLDivElement | null>(null)
+	const viewport = useRef<HTMLDivElement>(null)
+	const beforeCompare = useRef<number>(undefined)
+	const closeCompare = useRef<() => void>(undefined)
+	const [comparing, setComparing] = useState(false)
+	const onComparing = useCallback((close?: () => void) => {
+		if (close && beforeCompare.current === undefined)
+			beforeCompare.current = viewport.current?.scrollTop
+		closeCompare.current = close
+		setComparing(!!close)
+	}, [])
+	useLayoutEffect(() => {
+		if (!viewport.current || beforeCompare.current === undefined) return
+		viewport.current.scrollTop = comparing ? 0 : beforeCompare.current
+		if (!comparing) beforeCompare.current = undefined
+	}, [comparing])
 	function play(enabled: boolean) {
 		setReplay(undefined)
 		select(undefined)
@@ -583,17 +467,21 @@ function Page({
 			showRewrite(undefined)
 		}
 	}
-	function locate(
-		sceneId: string,
-		fromLineId: string,
-		toLineId = fromLineId,
-		instruction?: string,
-	) {
-		current(sceneId)
-		focus(fromLineId)
-		setReplay(undefined)
-		select({ sceneId, fromLineId, toLineId, instruction })
-	}
+	const locate = useCallback(
+		(
+			sceneId: string,
+			fromLineId: string,
+			toLineId = fromLineId,
+			instruction?: string,
+			anchor = fromLineId,
+		) => {
+			current(sceneId)
+			focus(fromLineId)
+			setReplay(undefined)
+			select({ sceneId, fromLineId, toLineId, instruction, anchor })
+		},
+		[],
+	)
 	const [review, showReview] = useState<Review & { before?: Scene[] }>()
 	const [conflict, compare] = useState<Conflict>()
 	const [rewrite, showRewrite] = useState<Scene>()
@@ -602,8 +490,55 @@ function Page({
 	const [list, showList] = useState(false)
 	const [groups, setGroups] = useState<SceneGroup[]>([])
 	const ticket = useRef(0)
+	const saveFailed = useRef(false)
+	const adopting = useRef(false)
+	const stale = latestRevision > Number(key.baseRevision)
+	const liveDraft = useRef<{ scenes: Scene[]; selection: typeof selection }>(
+		undefined,
+	)
+	useLayoutEffect(() => {
+		if (preview && !stale) liveDraft.current = { scenes, selection }
+		return () => {
+			liveDraft.current = undefined
+		}
+	}, [scenes, selection, preview, stale])
+	function checkDraft() {
+		if (
+			liveDraft.current?.scenes !== scenes ||
+			liveDraft.current.selection !== selection
+		)
+			throw new Error(t('要求、选段或草稿已变化，请重新预览。'))
+		if (saveFailed.current) throw new Error(t('暂存失败'))
+	}
+	async function flush() {
+		await flushDraft(at)
+		checkDraft()
+	}
+	async function adoptArt(input: CommandInput<'direction.adoptArt'>) {
+		if (busy || adopting.current || stale)
+			throw new Error(t('要求、选段或草稿已变化，请重新预览。'))
+		adopting.current = true
+		wait(true)
+		try {
+			const result = await adoptArtDraft(at, input, checkDraft)
+			const next = result.scenes.map(readScene)
+			// 后端已在采用素材的同一次事务里保存草稿。撤销只退剧本，不退素材。
+			setStack((old) => [...old, scenes])
+			setReplay(undefined)
+			setEditor((current) => withArt(current, result.registry))
+			setScenes(next)
+			setError(undefined)
+			setPendingArt(result.pendingMaterialization)
+			return {
+				scenes: next,
+				pendingMaterialization: result.pendingMaterialization,
+			}
+		} finally {
+			adopting.current = false
+			wait(false)
+		}
+	}
 	const refs = useRef(new Map<string, HTMLElement>())
-	const viewport = useRef<HTMLDivElement>(null)
 	useLayoutEffect(() => {
 		if (restore && viewport.current)
 			viewport.current.scrollTop = restore.scrollTop
@@ -616,6 +551,8 @@ function Page({
 		arriving.current = false
 	}, [arrival?.sceneId])
 	const active = scenes.find((scene) => scene.sceneId === sceneId) ?? scenes[0]
+	const activeSelection =
+		selection?.sceneId === active?.sceneId ? selection : undefined
 	const dirty = useMemo(() => different(content(base, scenes)), [base, scenes])
 	// 保留本地修改的原始基准；应用时由 prepare 合并或对照冲突。
 	useLayoutEffect(() => {
@@ -667,6 +604,23 @@ function Page({
 		}
 	}, [at, fail])
 	function save(next: Scene[]) {
+		saveFailed.current = false
+		if (selection) {
+			const before = scenes.find((s) => s.sceneId === selection.sceneId)?.lines
+			const after = next.find((s) => s.sceneId === selection.sceneId)?.lines
+			const first =
+				before?.findIndex((l) => l.id === selection.fromLineId) ?? -1
+			const last = before?.findIndex((l) => l.id === selection.toLineId) ?? -1
+			const start = after?.findIndex((l) => l.id === selection.fromLineId) ?? -1
+			let intact = first >= 0 && last >= first && start >= 0
+			for (let i = first; intact && i <= last; i++) {
+				intact = before?.[i].id === after?.[start + i - first]?.id
+			}
+			if (!intact) {
+				select(undefined)
+				focus(undefined)
+			}
+		}
 		setReplay(undefined)
 		setScenes(next)
 		setError(undefined)
@@ -680,6 +634,7 @@ function Page({
 			},
 			(reason) => {
 				if (n === ticket.current) {
+					saveFailed.current = true
 					status('failed')
 					fail(reason)
 					toast(humanizeError(reason).message)
@@ -716,10 +671,12 @@ function Page({
 		}),
 	)
 	function update(next: Scene[]) {
+		if (adopting.current) return
 		setStack((old) => [...old, scenes])
 		save(next)
 	}
 	function undo() {
+		if (adopting.current) return
 		const prev = stack.at(-1)
 		if (prev) {
 			setStack(stack.slice(0, -1))
@@ -741,7 +698,9 @@ function Page({
 			) {
 				event.preventDefault()
 				event.stopImmediatePropagation()
-				if (conflict) compare(undefined)
+				if (adopting.current) return
+				if (closeCompare.current) closeCompare.current()
+				else if (conflict) compare(undefined)
 				else if (list) showList(false)
 				else if (rewrite) showRewrite(undefined)
 				else if (review) showReview(undefined)
@@ -1076,7 +1035,7 @@ function Page({
 	const playingLine = preview
 		? replay
 			? snapshot?.position.sentenceId
-			: (lineId ?? active?.lines[0]?.id)
+			: activeSelection?.fromLineId
 		: change
 			? lineId
 			: undefined
@@ -1136,7 +1095,7 @@ function Page({
 		<WorkbenchPage
 			title={t('剧本')}
 			context={editor.chapter.title}
-			onBack={locationState?.fromPlayer ? back : undefined}
+			onBack={locationState?.fromPlayer && !busy ? back : undefined}
 			testId="script"
 			className={
 				session && !split && !rewrite
@@ -1146,7 +1105,7 @@ function Page({
 					: undefined
 			}
 			actions={
-				<div className={s.actions}>
+				<div className={s.actions} inert={busy}>
 					<Button
 						size="sm"
 						variant={preview ? 'secondary' : 'ghost'}
@@ -1219,9 +1178,9 @@ function Page({
 					<Button
 						size="sm"
 						icon={Check}
-						variant={rewrite ? 'secondary' : 'primary'}
+						variant={rewrite || preview ? 'secondary' : 'primary'}
 						disabled={!dirty || proposing || state === 'saving'}
-						loading={busy}
+						loading={working}
 						onClick={() => run(check)}
 					>
 						{t('应用修改')}
@@ -1231,10 +1190,11 @@ function Page({
 		>
 			<Nav
 				at={at}
-				choose={choose}
+				choose={(next) => !busy && choose(next)}
 				series={series}
 				active={active}
 				scenes={scenes}
+				busy={busy}
 				jump={jump}
 				collapseBelow={preview || split || rewrite ? 1600 : undefined}
 				reorder={(next) =>
@@ -1253,7 +1213,14 @@ function Page({
 				}}
 			/>
 			<Pane scroll={false} padding="none">
-				<div className={s.workspace}>
+				{pendingArt && (
+					<Banner className={s.applied} kind="warning">
+						{t(
+							'演出已放进草稿，但部分文件未写入。请检查磁盘空间和写入权限，重启 Novelive 后再编辑。',
+						)}
+					</Banner>
+				)}
+				<div className={s.workspace} inert={busy}>
 					{change && (
 						<Banner
 							className={s.applied}
@@ -1284,22 +1251,23 @@ function Page({
 							paused={busy || !!session}
 							replay={replay}
 							onPlay={(next) => {
-								if (!next && !proposing && snapshot)
-									locate(
-										snapshot.position.sceneId,
-										snapshot.position.sentenceId,
-									)
-								else setReplay(next)
+								if (!next && !selection && !proposing && snapshot) {
+									current(snapshot.position.sceneId)
+									focus(snapshot.position.sentenceId)
+								}
+								setReplay(next)
 							}}
 							onSnapshot={setSnapshot}
 							onPick={(target) => {
-								const id = lineId ?? active.lines[0]?.id
+								const id =
+									activeSelection?.fromLineId ?? snapshot?.position.sentenceId
+								if (snapshot?.position.sceneId !== active.sceneId) return
 								if (id)
 									select({
 										sceneId: active.sceneId,
 										fromLineId: id,
-										toLineId:
-											selection?.fromLineId === id ? selection.toLineId : id,
+										toLineId: activeSelection?.toLineId ?? id,
+										anchor: activeSelection?.anchor,
 										target,
 									})
 							}}
@@ -1321,6 +1289,7 @@ function Page({
 								actions={<Button onClick={back}>{t('返回制作台')}</Button>}
 							/>
 						)}
+						<div ref={setCompareHost} hidden={!comparing} />
 						<ReadingColumn width={820}>
 							{syncPending && (
 								<Button onClick={retrySync} disabled={busy}>
@@ -1335,7 +1304,7 @@ function Page({
 							<div
 								className={s.chapter}
 								data-inline-scenes={split || !!rewrite}
-								inert={busy}
+								data-comparing={comparing || undefined}
 							>
 								{scenes.map((scene, index) => (
 									<section
@@ -1391,8 +1360,8 @@ function Page({
 											scene={scene}
 											scenes={scenes}
 											direction={
-												preview && !replay && active === scene
-													? selection
+												preview && active === scene
+													? activeSelection
 													: undefined
 											}
 											playing={
@@ -1400,7 +1369,20 @@ function Page({
 											}
 											direct={
 												preview
-													? (from, to) => locate(scene.sceneId, from, to)
+													? (from, to, anchor) => {
+															if (from)
+																locate(
+																	scene.sceneId,
+																	from,
+																	to,
+																	undefined,
+																	anchor,
+																)
+															else {
+																select(undefined)
+																setReplay(undefined)
+															}
+														}
 													: undefined
 											}
 											replay={
@@ -1465,8 +1447,13 @@ function Page({
 					workId={workId}
 					scenes={scenes}
 					scene={active}
-					lineId={lineId ?? active.lines[0]?.id}
-					selection={selection}
+					lineId={activeSelection?.fromLineId}
+					compareHost={compareHost}
+					onComparing={onComparing}
+					adoptArt={adoptArt}
+					flush={flush}
+					selection={activeSelection}
+					undoStack={stack}
 					chapterScope={Boolean(locationState?.screening)}
 					onProposing={setProposing}
 					stageHost={stageHost}
@@ -1475,7 +1462,7 @@ function Page({
 					onPlay={setReplay}
 					onSelect={locate}
 					baseRevision={Number(key.baseRevision)}
-					stale={latestRevision > Number(key.baseRevision)}
+					stale={stale}
 					busy={busy}
 					update={update}
 					discuss={(scene, lines, context, frame) =>

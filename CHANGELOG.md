@@ -17,8 +17,9 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - Add your own music to a work and describe its mood, then choose a track for each scene or let the director choose. Scenes can also have rain, wind, crowd, fire or night insects. Ambience is off until you turn it on in playback settings, both can be muted from the player, and exported books play them offline.
 - The director can give a lead a key gesture, share one group portrait among bystanders, keep a face in shadow until the reveal, move in briefly on a reaction, and change one prop while leaving the rest of an approved background untouched.
 - Letters, signatures and intertitles can look different from ordinary narration, and a short action can lead straight into the next line of dialogue. When a voice is hard to place in a crowd, the speaker's name can show where it comes from.
-- In Live preview, select a passage to adjust its staging or ask the director for suggestions, then compare versions before adding changes to the draft.
-- Review playback in the studio finds characters who linger, expressions that change a line late, missing changes, unclear speakers and long repeated passages, and takes you to the line. You can also send frames you choose to a vision model to check props, clothing and expressions between shots.
+- In Live preview, click a line and Shift-click another to select a passage. Choose what looks wrong, add a note if needed, then ask the director or adjust the staging yourself.
+- If a change needs new artwork, choose the images and confirm the total before drawing. Compare both versions from the same line, then add the images and their staging together to the draft. You can leave and come back to finished images.
+- Review playback flags lingering characters, late expressions, unclear speakers and repeated passages. Select several findings to work through them in order, reviewing each change separately. You can also send selected frames to a vision model to check props, clothing and expressions between shots.
 - Note a portrait's facing direction and asymmetric details in the story bible so the director can plan conversations. When two characters face away from each other, you can compare a position swap before applying it. Images are never flipped. Returning from the source text now brings you back to the same entry and search results.
 - In Enter the story, start a new branch from any earlier line, see where routes split and what you chose, and return to completed routes. You can speak privately to someone in the scene, and each route keeps track of who knows what and who holds each item.
 - Book usage adds up one work's whole production: images drawn against the estimate, currently rejected candidates, and requests, tokens and images for each production step. Open it from **Book usage** in the studio, or filter the Usage page by work. It shows no prices. Tokens the provider didn't report are marked, and requests made before the upgrade appear as "Step not recorded".
@@ -69,8 +70,9 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 - 可以为作品导入自己的配乐并标明情绪，为每场选曲，或交给导演选择；每场还可以选雨声、风声、人群、炉火或虫鸣。环境声默认关闭，可在游玩设置中开启，播放时能一键静音，导出的作品包可以离线播放。
 - 导演可以为主要角色安排关键手势，让围观者共用一张群像，把面容留到揭晓时再照亮，在人物反应时短暂推近镜头，也可以只改定稿背景里的一件道具，其余原画保持不变。
 - 书信、署名和报幕可以与普通旁白区分显示，短动作可以直接接入下一句对白。群像里难辨谁在说话时，名字条可以标出声音来自哪里。
-- 在「预览编辑」中，可以选一段戏调整演出，或请导演提建议，对照播放后再决定放进草稿的改动。
-- 制作台的「成片检查」可以找出长时间留在场上的角色、晚一句才切换的表情、没跟上的变化、不清楚的说话人和重复的长段落，并定位到对应台词。也可以挑选画面交给视觉模型，核对换镜前后的持物、衣着和神情。
+- 在「预览编辑」中点一句台词，按住 Shift 再点另一句就能选中整段。勾选哪里不对，可以再补一句说明，然后请导演改，或自己调整演出。
+- 如果改动需要补图，可以逐张勾选，确认总张数后再画。从同一句对照改前改后的演出，满意后把新图和对应改动一起放进草稿。中途离开，画好的图也会保留。
+- 「成片检查」能找出迟迟不退场的角色、晚一句才切换的表情、看不清的说话人和重复的长段落。可以勾选多处按顺序处理，逐处预览和采用，也可以挑选画面交给视觉模型核对持物、衣着和神情。
 - 可以在设定集里记录立绘的朝向和非对称细节，供导演安排对话时参考。人物背对彼此时，可以先对比互换站位的效果再采用；图片不会翻转。从原文返回设定集时，会回到原来的档案和搜索结果。
 - 在「进入故事」中，可以从之前任意一句另开一条线，查看分叉位置和已做的选择，回到已结束的路线。也可以单独和在场的人说话，每条线分别记录谁知道了什么、物品在谁手里。
 - 「全书用量」汇总一部作品的整个制作过程：已画张数与预估、当前已退回的候选图，以及每个制作步骤的调用次数、Token 和图片数。在制作台点「全书用量」，或在用量页按作品筛选即可查看。这里不换算金额；服务商未报告的 Token 会标明，升级前的请求显示为「步骤未记录」。

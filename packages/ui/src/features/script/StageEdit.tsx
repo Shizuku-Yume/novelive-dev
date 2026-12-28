@@ -1,9 +1,11 @@
 import type { DirectionOp } from '@novelive/creator/contract'
 import { type StageState, slotX } from '@novelive/format/playback'
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import {
 	Button,
+	Details,
 	NumberInput,
 	SectionLabel,
 	SegmentedTabs,
@@ -26,6 +28,8 @@ export function StageEdit({
 	initialTarget,
 	labels,
 	onPreview,
+	footer,
+	disabled,
 }: {
 	editor: Editor
 	lines: Line[]
@@ -34,6 +38,8 @@ export function StageEdit({
 	initialTarget?: string
 	labels: Labels
 	onPreview: (op: DirectionOp) => void
+	footer: HTMLDivElement | null
+	disabled: boolean
 }) {
 	const { t } = useTranslation('script')
 	const first = selected[0]
@@ -107,6 +113,7 @@ export function StageEdit({
 	const hasAsset = ['enter', 'expression', 'background'].includes(op)
 	const supportsEnd = [
 		'enter',
+		'background',
 		'exit',
 		'expression',
 		'focus',
@@ -317,75 +324,91 @@ export function StageEdit({
 						/>
 					</label>
 				)}
-				{selected.length > 1 && (
-					<label htmlFor="direction-start" className={s.field}>
-						{t('触发行')}
-						<Select
-							id="direction-start"
-							value={trigger.id}
-							onChange={(id) => {
-								setStart(id)
-								setEnd('')
-							}}
-							options={options}
-						/>
-					</label>
+				{(selected.length > 1 ||
+					(supportsEnd && until.length > 0) ||
+					timed) && (
+					<Details summary={t('更多设置')} size="compact">
+						<div className={s.stack}>
+							{selected.length > 1 && (
+								<label htmlFor="direction-start" className={s.field}>
+									{t('触发行')}
+									<Select
+										id="direction-start"
+										value={trigger.id}
+										onChange={(id) => {
+											setStart(id)
+											setEnd('')
+										}}
+										options={options}
+									/>
+								</label>
+							)}
+							{supportsEnd && until.length > 0 && (
+								<label htmlFor="direction-end" className={s.field}>
+									{t('恢复行')}
+									<Select
+										id="direction-end"
+										value={end}
+										onChange={setEnd}
+										options={[{ value: '', label: t('不自动恢复') }, ...until]}
+									/>
+								</label>
+							)}
+							{timed && (
+								<label htmlFor="direction-duration" className={s.field}>
+									{t('时长（秒）')}
+									<NumberInput
+										id="direction-duration"
+										max={10}
+										ariaLabel={t('时长（秒）')}
+										min={0}
+										step={0.1}
+										value={duration}
+										placeholder={t('默认')}
+										onChange={setDuration}
+									/>
+								</label>
+							)}
+							{op === 'focus' && (
+								<label htmlFor="direction-scale" className={s.field}>
+									{t('放大倍数')}
+									<NumberInput
+										id="direction-scale"
+										max={3}
+										value={amount ?? 1.15}
+										min={1}
+										step={0.05}
+										onChange={setAmount}
+									/>
+								</label>
+							)}
+							{op === 'impact' && (
+								<label htmlFor="direction-strength" className={s.field}>
+									{t('强度')}
+									<NumberInput
+										id="direction-strength"
+										value={amount ?? 0.35}
+										min={0}
+										max={1}
+										step={0.05}
+										onChange={setAmount}
+									/>
+								</label>
+							)}
+						</div>
+					</Details>
 				)}
-				{supportsEnd && until.length > 0 && (
-					<label htmlFor="direction-end" className={s.field}>
-						{t('恢复行')}
-						<Select
-							id="direction-end"
-							value={end}
-							onChange={setEnd}
-							options={[{ value: '', label: t('不自动恢复') }, ...until]}
-						/>
-					</label>
-				)}
-				{timed && (
-					<label htmlFor="direction-duration" className={s.field}>
-						{t('时长（秒）')}
-						<NumberInput
-							id="direction-duration"
-							max={10}
-							ariaLabel={t('时长（秒）')}
-							min={0}
-							step={0.1}
-							value={duration}
-							placeholder={t('默认')}
-							onChange={setDuration}
-						/>
-					</label>
-				)}
-				{op === 'focus' && (
-					<label htmlFor="direction-scale" className={s.field}>
-						{t('放大倍数')}
-						<NumberInput
-							id="direction-scale"
-							max={3}
-							value={amount ?? 1.15}
-							min={1}
-							step={0.05}
-							onChange={setAmount}
-						/>
-					</label>
-				)}
-				{op === 'impact' && (
-					<label htmlFor="direction-strength" className={s.field}>
-						{t('强度')}
-						<NumberInput
-							id="direction-strength"
-							value={amount ?? 0.35}
-							min={0}
-							max={1}
-							step={0.05}
-							onChange={setAmount}
-						/>
-					</label>
-				)}
-				<Button size="sm" disabled={hasAsset && !asset} onClick={preview}>
-					{t('预览改动')}
-				</Button>
+				{footer &&
+					createPortal(
+						<Button
+							variant="primary"
+							disabled={disabled || (hasAsset && !asset)}
+							onClick={preview}
+						>
+							{t('预览改动')}
+						</Button>,
+						footer,
+					)}
 			</div>
 		</>
 	)

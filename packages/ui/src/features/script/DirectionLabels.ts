@@ -100,7 +100,7 @@ export function useDirectionLabels(workId: string, editor: Editor) {
 			index >= 0 ? t('画面 {{n}}', { n: index + 1 }) : t('画面'),
 		].join(' · ')
 	}
-	function cue(raw: string) {
+	function cue(raw: string, needs?: { assetId: string; name: string }[]) {
 		const [head, first, second, ...rest] = raw.trim().split(/\s+/)
 		const kind = head.slice(1)
 		if (kind === 'music' || kind === 'sound') return audio(kind, first)
@@ -111,7 +111,11 @@ export function useDirectionLabels(workId: string, editor: Editor) {
 		const duration = kind === 'wait' ? first : option('duration')
 		let detail: string | undefined
 		if (['bg', 'show', 'face', 'costume', 'cg', 'fg'].includes(kind))
-			detail = first === 'none' ? t('移除') : asset(first)
+			detail =
+				first === 'none'
+					? t('移除')
+					: (needs?.find((need) => need.assetId === first)?.name ??
+						asset(first))
 		if (kind === 'hide') detail = editor.speakerNames[first] ?? slot[first]
 		if (kind === 'shadow')
 			return [

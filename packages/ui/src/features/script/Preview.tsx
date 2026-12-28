@@ -15,6 +15,7 @@ import {
 	pauseAudio,
 	schedulePlayback,
 } from '../playback'
+import { withArt } from './Drafts'
 import { assetUrl, compile, type Editor, plain, type Scene } from './document'
 import s from './Script.module.css'
 
@@ -34,6 +35,7 @@ export type Replay = {
 	sceneId: string
 	lineId: string
 	scenes: Scene[]
+	registry?: Editor['registry']
 	through?: { sceneId: string; lineId: string }
 }
 
@@ -92,6 +94,7 @@ export function Preview({
 	useEffect(() => {
 		if (host.current) pauseAudio(host.current, paused)
 	}, [host, paused])
+	const registry = useRef(editor.registry)
 	const callbacks = useRef({ onPlay, onSnapshot })
 	callbacks.current = { onPlay, onSnapshot }
 	useEffect(() => {
@@ -99,7 +102,7 @@ export function Preview({
 		if (!surface) return
 		let live = true
 		const find = (id: string) =>
-			editor.registry.entries.find((entry) => entry.id === id)
+			registry.current.entries.find((entry) => entry.id === id)
 		const mounted = window.novelive
 			.call('config.get', {})
 			.promise.then((config) => {
@@ -151,7 +154,7 @@ export function Preview({
 				() => {},
 			)
 		}
-	}, [editor, host])
+	}, [host])
 	const source = replay?.scenes ?? scenes
 	const scene = replay?.sceneId ?? sceneId
 	const line = replay?.lineId ?? lineId
@@ -166,7 +169,9 @@ export function Preview({
 			if (!signal.aborted) setNote(humanizeError(cause).message)
 		}
 		async function start(surface: HTMLDivElement, stage: PlayerStage) {
-			const compiled = compile(editor, staged(source))
+			const version = withArt(editor, replay?.registry)
+			const compiled = compile(version, staged(source))
+			registry.current = version.registry
 			setHasAudio(compiled.some(({ audio }) => audio?.sound || audio?.music))
 			const through = replay?.through
 			const end =

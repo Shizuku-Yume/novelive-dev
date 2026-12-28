@@ -75,7 +75,7 @@ Once you open an existing project in Novelive 0.4.0, you can no longer open it i
 - **Crew conversations**: In Studio, select any of the seven crew roles to open a chat: Producer, Archivist, Writer, Reviewer, Director, Painter, or Art supervisor.
 - **Organized visual assets**: Keeps character outfits, expressions, locations, and CGs structured, with built-in local HD upscaling and background removal so character sprites sit cleanly on stage.
 - **Script editor and conversational refinement**: Edit lines, narration, expressions, and text styling directly, save writing rules, jump between the script and source text, or ask the crew to rewrite a scene or redraw an illustration. Rules the crew suggests apply only after you approve them.
-- **Staging checks**: Preview a passage and compare staging changes before applying them, or use **Review playback** to find lingering characters, late expressions, and repeated passages.
+- **Staging and review**: In **Live preview**, select lines and tell the director what looks wrong. Choose which new images to draw, confirm the count and compare the result with the original before adding it to your draft. **Review playback** lets you work through several findings in order.
 - **Background production and flexible export**: Supports work queues, system tray background operation, sleep prevention, and crash recovery. Export by work, volume, or entire series as `.novelive` (source text is optional and off by default). To edit a supported package, import it as a **Separate project**.
 
 ### Models & Usage
