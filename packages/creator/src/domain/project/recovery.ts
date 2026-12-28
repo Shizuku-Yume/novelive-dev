@@ -156,7 +156,7 @@ export async function openProjectCore(
 	if (options?.requireDatabaseAccess) {
 		await access(dbPath)
 	}
-	const database = openDomainDatabase(dbPath, false)
+	const database = await openDomainDatabase(dbPath)
 	try {
 		const recovery = await recoverProject({
 			root,

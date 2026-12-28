@@ -365,8 +365,8 @@ export function BookCard({
 									try {
 										set(await details(book))
 										fail('')
-									} catch {
-										fail(t('无法读取目录与阅读进度'))
+									} catch (cause) {
+										fail(localizedMessage(cause) ?? t('无法读取目录与阅读进度'))
 									}
 								}}
 							>

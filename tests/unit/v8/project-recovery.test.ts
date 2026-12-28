@@ -1,8 +1,17 @@
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import {
+	chmod,
+	copyFile,
+	mkdtemp,
+	readdir,
+	readFile,
+	rm,
+	symlink,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { pathToFileURL } from 'node:url'
 import {
 	type AssetRegistry,
 	defaultWorkSettings,
@@ -11,6 +20,7 @@ import {
 	type Series,
 } from '@novelive/format/model'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { creatorCommandError } from '../../../packages/creator/src/app/command-errors'
 import { createSourceEditVolumesTool } from '../../../packages/creator/src/crew/tools/source/edit-volumes'
 import {
 	assembleSchema,
@@ -33,7 +43,12 @@ import {
 	withChapterWriteLock,
 } from '../../../packages/creator/src/domain/script'
 import { ProjectEditor } from '../../../packages/creator/src/editor/revisions/editor'
-import { Project } from '../../../packages/creator/src/project'
+import {
+	listLibrary,
+	openLibraryProjects,
+	Project,
+	writeBinding,
+} from '../../../packages/creator/src/project'
 
 const VOLUME_ID = 'v0001'
 const WORK_ID = 'd947f6e9-b854-4b16-b322-6aad47eb5df9'
@@ -240,6 +255,115 @@ function workRevision(db: DatabaseSync): number {
 		.get(WORK_ID) as { revision: number }
 	return row.revision
 }
+
+describe('v1 upgrade backup', () => {
+	async function backups(root: string) {
+		return (await readdir(root))
+			.filter((name) => name.startsWith('backup-v1-'))
+			.map((name) => join(root, name, 'project-v1.db'))
+	}
+
+	async function legacyProject() {
+		const project = await createFixture()
+		project.database.exec(`
+			ALTER TABLE usage DROP COLUMN cache_write_tokens;
+			ALTER TABLE usage DROP COLUMN origin;
+			ALTER TABLE usage DROP COLUMN elapsed_ms;
+			PRAGMA user_version = 1;
+			PRAGMA wal_autocheckpoint = 0;
+			PRAGMA wal_checkpoint(TRUNCATE);
+			UPDATE work SET revision = 42;
+		`)
+		return project
+	}
+
+	it('preserves committed WAL pages once across concurrent opens and keeps older backups after restore', async () => {
+		const legacy = await legacyProject()
+		const { root } = legacy
+		const path = join(root, projectFiles.database)
+		try {
+			using cold = new DatabaseSync(`${pathToFileURL(path).href}?immutable=1`, {
+				readOnly: true,
+			})
+			expect(workRevision(cold)).toBe(1)
+			using preview = DomainProject.openReadOnly(root)
+			expect(workRevision(preview.database)).toBe(42)
+			expect(await backups(root)).toEqual([])
+			const alias = join(scratchDir, 'alias')
+			await symlink(root, alias, 'junction')
+			const [editor, crew] = await Promise.all([
+				Project.open(root),
+				DomainProject.open(alias),
+			])
+			try {
+				expect(workRevision(editor.database)).toBe(42)
+				expect(crew.database.prepare('PRAGMA user_version').get()).toEqual({
+					user_version: 2,
+				})
+			} finally {
+				editor.close()
+				crew.close()
+			}
+		} finally {
+			legacy.close()
+		}
+		const snapshots = await backups(root)
+		expect(snapshots).toHaveLength(1)
+		const first = snapshots[0]
+		const original = await readFile(first)
+		await copyFile(first, path)
+		{
+			using restored = new DatabaseSync(path)
+			expect(restored.prepare('PRAGMA user_version').get()).toEqual({
+				user_version: 1,
+			})
+			expect(workRevision(restored)).toBe(42)
+			expect(restored.prepare('PRAGMA integrity_check').get()).toEqual({
+				integrity_check: 'ok',
+			})
+			restored.exec('UPDATE work SET revision = 43')
+		}
+		using upgraded = await DomainProject.open(root)
+		using reopened = await Project.open(root)
+		expect(workRevision(upgraded.database)).toBe(43)
+		expect(workRevision(reopened.database)).toBe(43)
+		const next = await backups(root)
+		expect(next).toHaveLength(2)
+		expect((await readFile(first)).equals(original)).toBe(true)
+		const [latest] = next.filter((file) => file !== first)
+		using snapshot = new DatabaseSync(latest, { readOnly: true })
+		expect(workRevision(snapshot)).toBe(43)
+	})
+
+	it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+		'reports an unwritable backup to the library without migrating and retries after permissions change',
+		async () => {
+			using legacy = await legacyProject()
+			const { root, database } = legacy
+			await writeBinding(scratchDir, WORK_ID, root)
+			await chmod(root, 0o555)
+			try {
+				const library = await listLibrary(scratchDir)
+				expect(library.unreadable).toMatchObject([
+					{ workId: WORK_ID, reason: 'backup_permission' },
+				])
+				await expect(
+					openLibraryProjects(scratchDir, root).catch(creatorCommandError),
+				).resolves.toMatchObject({ code: 'backup_permission' })
+				expect(database.prepare('PRAGMA user_version').get()).toEqual({
+					user_version: 1,
+				})
+				expect(workRevision(database)).toBe(42)
+				expect(await backups(root)).toEqual([])
+			} finally {
+				await chmod(root, 0o755)
+			}
+			using retried = await Project.open(root)
+			expect(workRevision(retried.database)).toBe(42)
+			expect(await backups(root)).toHaveLength(1)
+		},
+	)
+})
 
 describe('project write locking across Project and DomainProject', () => {
 	it('editor and crew use the same chapter lock key', () => {

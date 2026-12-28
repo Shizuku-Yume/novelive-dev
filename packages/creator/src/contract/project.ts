@@ -51,7 +51,14 @@ export type NewProjectTask = Pick<
 > &
 	Partial<Pick<ProjectTask, 'priority' | 'createdAt'>>
 export type ProjectWork = { workId: string; title: string }
+export const backupErrorCodes = [
+	'backup_space',
+	'backup_permission',
+	'backup_io',
+] as const
+export type BackupErrorCode = (typeof backupErrorCodes)[number]
 export const projectErrorCodes = [
+	...backupErrorCodes,
 	'invalid_document',
 	'unsupported_format',
 	'unsupported_reader',

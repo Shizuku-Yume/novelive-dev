@@ -13,6 +13,7 @@ import {
 	str,
 } from '@earendil-works/pi-schema'
 import { workSettingsSchema } from '@novelive/format/model'
+import { backupErrorCodes } from './project'
 
 // 书库与作品级设置分片：library.* 与 work.* 命令。
 const empty = obj({})
@@ -59,6 +60,7 @@ export const libraryCommands = {
 					title: opt(str()),
 					directory: nullable(str()),
 					reason: oneOf([
+						...backupErrorCodes,
 						'missing-directory',
 						'not-a-project',
 						'work-not-found',

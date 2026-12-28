@@ -15,6 +15,8 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { idPattern, projectFiles } from '@novelive/format/model'
 import { type CacheCopyMemo, contentCopy } from '../cache-copy'
 import { assertRealpathContained } from '../containment'
+import type { BackupErrorCode } from '../contract/project'
+import { ProjectBackupError } from '../domain/project'
 import { existing, isFsError, whenFree } from '../fs-error'
 import { formatBinding, parseBinding } from './binding'
 import { hasWorkStartedProduction } from './database'
@@ -56,6 +58,7 @@ export type LibraryUnreadableEntry = {
 	title?: string
 	directory: string | null
 	reason:
+		| BackupErrorCode
 		| 'missing-directory'
 		| 'not-a-project'
 		| 'work-not-found'
@@ -321,6 +324,16 @@ export async function listLibrary(dataDir: string) {
 		}
 		const workId = files[index].name
 		const binding = await readBinding(dataDir, workId)
+		if (result.reason instanceof ProjectBackupError) {
+			unreadable.push({
+				workId,
+				directory: binding?.directory ?? null,
+				...(binding?.title ? { title: binding.title } : {}),
+				reason: result.reason.code,
+				message: result.reason.message,
+			})
+			continue
+		}
 		const diagnosed =
 			result.reason instanceof LibraryError &&
 			result.reason.code === 'work-not-found'
@@ -422,7 +435,8 @@ export async function deleteLibraryProject(
 		if (!found || found.work.workId !== workId)
 			throw new LibraryError('work-not-found', '绑定工程里没有这部作品')
 	} catch (error) {
-		if (error instanceof LibraryError) throw error
+		if (error instanceof LibraryError || error instanceof ProjectBackupError)
+			throw error
 		throw new LibraryError('not-a-project', '无法验证工程内容，未删除文件。')
 	}
 
@@ -492,7 +506,8 @@ export async function relocateLibraryBinding(
 			throw new LibraryError('work-not-found', '所选工程里没有这部作品')
 		title = found.work.title
 	} catch (error) {
-		if (error instanceof LibraryError) throw error
+		if (error instanceof LibraryError || error instanceof ProjectBackupError)
+			throw error
 		if (isFsError(error, 'ENOENT') || isFsError(error, 'ENOTDIR'))
 			throw new LibraryError('not-a-project', '所选文件夹不是有效的工程')
 		throw new LibraryError(
@@ -540,7 +555,9 @@ export async function openLibraryProjects(dataDir: string, directory: string) {
 	const present = new Set(
 		(await listLibrary(dataDir)).works.map(({ workId }) => workId),
 	)
-	const added: string[] = []
+	// A later folder may fail its pre-upgrade backup. Do not register earlier
+	// works until the entire scan can return the matching library.changed IDs.
+	const proposed = new Map<string, { folder: string; title: string }>()
 	let found = 0
 	let failure: unknown
 	for (const folder of folders) {
@@ -551,16 +568,15 @@ export async function openLibraryProjects(dataDir: string, directory: string) {
 				const { workIds } = await project.read(projectFiles.volume(volumeId))
 				for (const workId of workIds) {
 					found++
-					if (present.has(workId)) continue
+					if (present.has(workId) || proposed.has(workId)) continue
 					const { title } = await project.read(
 						projectFiles.work(volumeId, workId),
 					)
-					await writeBinding(dataDir, workId, folder, title)
-					present.add(workId)
-					added.push(workId)
+					proposed.set(workId, { folder, title })
 				}
 			}
 		} catch (error) {
+			if (error instanceof ProjectBackupError) throw error
 			failure = error
 		}
 	}
@@ -568,5 +584,7 @@ export async function openLibraryProjects(dataDir: string, directory: string) {
 		if (failure) throw failure
 		throw new LibraryError('not-a-project', '所选文件夹里没有工程')
 	}
-	return { added, found }
+	for (const [workId, { folder, title }] of proposed)
+		await writeBinding(dataDir, workId, folder, title)
+	return { added: [...proposed.keys()], found }
 }

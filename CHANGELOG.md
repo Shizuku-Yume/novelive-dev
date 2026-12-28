@@ -8,11 +8,14 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 ### English
 
-**Before you upgrade:** opening a project upgrades its usage records, and Novelive 0.3.8 can no longer open it. Back up the project folder first if you may need to go back. Story packages that use music, ambience, a face kept in shadow, or the new letter, signature and intertitle styles can't be opened in 0.3.8, so your readers need to update too.
+**Upgrading from 0.3.8:** Before upgrading a project, Novelive saves its database as `backup-v1-<timestamp>-<suffix>/project-v1.db` inside the project folder. If the backup fails, the upgrade stops. This backup covers the database, not later edits to scripts and artwork. To keep an exact copy of everything, duplicate the whole folder before upgrading.
+
+**Going back to 0.3.8:** Quit Novelive and work on a copy of the project. Move `project.db` and any `project.db-wal`, `project.db-shm` and `project.db-journal` out of the copy together. Copy the latest completed `project-v1.db` into the copy’s root as `project.db`, then open that copy in 0.3.8. Packages using music, ambience, hidden faces or the new letter, signature and intertitle styles require a newer reader.
 
 #### Added
 
 - Try a passage before producing a whole book: read it as text first, then optionally add a background and up to two characters after confirming how many images to draw. You can adopt the result even if some images are missing, and production reuses the adopted artwork.
+- Check speaker names across a book before export and apply glossary translations to inconsistent labels in one click. Dialogue, disguised identities and voice locations stay intact.
 - Add your own music to a work and describe its mood, then choose a track for each scene or let the director choose. Scenes can also have rain, wind, crowd, fire or night insects. Ambience is off until you turn it on in playback settings, both can be muted from the player, and exported books play them offline.
 - The director can give a lead a key gesture, share one group portrait among bystanders, keep a face in shadow until the reveal, move in briefly on a reaction, and change one prop while leaving the rest of an approved background untouched.
 - Letters, signatures and intertitles can look different from ordinary narration, and a short action can lead straight into the next line of dialogue. When a voice is hard to place in a crowd, the speaker's name can show where it comes from.
@@ -59,11 +62,14 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 ### 简体中文
 
-**升级前请注意：**打开工程时会升级其中的用量记录，之后 Novelive 0.3.8 无法再打开它。如果可能需要退回旧版，请先备份工程目录。使用了配乐、环境声、遮面演出，或书信、署名、报幕样式的作品包，在 0.3.8 中无法打开，读者也需要升级。
+**从 0.3.8 升级：** 打开旧工程前，Novelive 会在工程目录的 `backup-v1-时间戳-后缀/project-v1.db` 自动备份数据库。备份失败就停止升级。数据库备份不能撤销后来对剧本和图片的修改；要保留完整旧版，请在升级前另存整个工程目录。
+
+**退回 0.3.8：** 退出所有 Novelive 窗口，复制整个工程目录。在副本中，把根目录的 `project.db` 和同名的 `project.db-wal`、`project.db-shm`、`project.db-journal`（如有）一并移出。把最近一次备份成功的 `project-v1.db` 复制到副本根目录并改名为 `project.db`，再用 0.3.8 打开副本。使用配乐、环境声、遮面演出或书信、署名、报幕新样式的作品包，读者也需要升级才能打开。
 
 #### 新增
 
 - 制作整本书之前，可以先试写一段：先看文字，再决定是否配上背景和最多两名人物，并在确认新画张数后出图。图没画全也能采用，正式制作会沿用已采用的图。
+- 导出前可以检查全书的说话人名牌，按术语表译名一键统一同一人物的姓名写法，保留对白、遮名称呼和声源方位。
 - 可以为作品导入自己的配乐并标明情绪，为每场选曲，或交给导演选择；每场还可以选雨声、风声、人群、炉火或虫鸣。环境声默认关闭，可在游玩设置中开启，播放时能一键静音，导出的作品包可以离线播放。
 - 导演可以为主要角色安排关键手势，让围观者共用一张群像，把面容留到揭晓时再照亮，在人物反应时短暂推近镜头，也可以只改定稿背景里的一件道具，其余原画保持不变。
 - 书信、署名和报幕可以与普通旁白区分显示，短动作可以直接接入下一句对白。群像里难辨谁在说话时，名字条可以标出声音来自哪里。

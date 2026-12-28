@@ -470,6 +470,15 @@ describe('humanizeError', () => {
 		expect(roleless.message).toBe('模型配置不完整：缺少上下文长度。')
 	})
 
+	it('does not treat a Chinese path in a backup error as translated copy', () => {
+		const message = localizedMessage({
+			code: 'backup_space',
+			message: 'Cannot back up /文档/灯火/project.db before upgrade',
+		})
+		expect(message).toContain('backup-v1-*/project-v1.db')
+		expect(message).not.toContain('/文档/')
+	})
+
 	it('extracts localized messages with localizedMessage', () => {
 		expect(localizedMessage({ code: 'x', message: '图片测试已取消。' })).toBe(
 			'图片测试已取消。',
