@@ -103,9 +103,10 @@ function replaceInScene(
 	[from, to]: readonly [number, number],
 ) {
 	return source
-		.split('\n')
+		.split(/(\r\n?|\n)/)
 		.map((line, index) => {
-			if (index < from || index >= to) return line
+			// 偶数位是解析器对应的行，奇数位原样保留每一处换行符。
+			if (index % 2 || index / 2 < from || index / 2 >= to) return line
 			const [, prefix, title] = /^(scene[ \t]+)(.+)$/.exec(line) ?? []
 			if (title) return prefix + swap(title)
 			if (/^\s*$|^source\s|^@(?!caption\b)/.test(line)) return line
@@ -122,7 +123,7 @@ function replaceInScene(
 						: ` as ${changed}`
 			return `${head}${shown}${colon}${swap(body)}${id}`
 		})
-		.join('\n')
+		.join('')
 }
 
 /** 卡片里只摆改动前后几个字，一眼看出换了什么。 */
@@ -144,7 +145,8 @@ function replaceInEntry<T>(
 		return Object.fromEntries(
 			Object.entries(value).map(([key, item]) => [
 				key,
-				FIXED_KEY.test(key) || (remember && key === 'written')
+				FIXED_KEY.test(key) ||
+				(remember && (key === 'written' || key === 'translated'))
 					? item
 					: replaceInEntry(item, swap),
 			]),
@@ -277,8 +279,8 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 					files.set(scene.path, next)
 					sceneRecords.push(scene.record)
 					count += hits - start
-					const old = source.split('\n')
-					for (const [i, line] of next.split('\n').entries()) {
+					const old = source.split(/\r\n?|\n/)
+					for (const [i, line] of next.split(/\r\n?|\n/).entries()) {
 						if (line === old[i] || before.length >= 4) continue
 						const change = scriptChange(old[i], line, label)
 						if (change.before === change.after) continue
@@ -342,9 +344,11 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 						const remember =
 							entry === memory &&
 							'written' in next &&
-							memory.written !== replace
+							(memory.written !== replace ||
+								('translated' in next && next.translated !== replace))
 						if (remember) {
 							next.written = replace
+							if ('translated' in next) next.translated = replace
 							remembered = true
 						}
 						if (hits === start && !same && !remember) continue
@@ -360,9 +364,7 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 								next.aliases.push(entry.name)
 						}
 						const level =
-							remember && hits === start
-								? 'work'
-								: bible.provenance[collection][entry.id]
+							entry === memory ? 'work' : bible.provenance[collection][entry.id]
 						const targetScope: ProjectScope =
 							level === 'series'
 								? { level }

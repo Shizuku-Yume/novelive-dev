@@ -134,6 +134,79 @@ it('只换台词不记术语；章内句号唯一定位，不扩大范围；相�
 		expect((await p.read(glossary)).entries[0].written).toBe('雨点')
 	}))
 
+it('混合换行按解析器行号含起点、不含终点，保留每一处原换行', () =>
+	replayScenario(async (h, p) => {
+		const { session } = await h.call('session.open', producer)
+		const tool = createTextReplaceTool({
+			project: p,
+			workId,
+			volumeId,
+			role: 'producer',
+			sessionId: session.sessionId,
+		})
+		const b = { chapterId, lineId: '#bbbb' }
+		const input = 'scene X\rsource p0001\n: 雨声 #aaaa\n: 雨声 #bbbb\n'
+		await p.writeFile(firstPath, input)
+		const prefix = await tool.execute('prefix', { ...rain, before: b })
+		expect(prefix.details).toMatchObject({ hits: 1, count: 1 })
+		expect((await p.readFile(firstPath)).toString()).toBe(
+			'scene X\rsource p0001\n: 雷声 #aaaa\n: 雨声 #bbbb\n',
+		)
+		const mixed =
+			'scene X\rsource p0001\n: 雨声 #aaaa\r: 雨声 #bbbb\r\n: 雨声 #cccc\r'
+		await p.writeFile(firstPath, mixed)
+		const middle = await tool.execute('middle', {
+			...rain,
+			from: b,
+			before: { chapterId, lineId: '#cccc' },
+		})
+		expect(middle.details).toMatchObject({ hits: 1, count: 1 })
+		expect((await p.readFile(firstPath)).toString()).toBe(
+			'scene X\rsource p0001\n: 雨声 #aaaa\r: 雷声 #bbbb\r\n: 雨声 #cccc\r',
+		)
+	}))
+
+it.each([
+	{ written: '旧译', note: '雨声' },
+	{ written: '旧译', translated: '旧译', note: '雨声' },
+	{ written: '雷声', translated: '旧译', note: '雨声' },
+])('记住本作译名时备注也命中，不改系列术语：%j', (fields) =>
+	replayScenario(async (h, p) => {
+		const series = projectFiles.glossary({ level: 'series' })
+		const term = {
+			id: 'rain',
+			status: 'confirmed' as const,
+			original: '雨声',
+			category: '术语',
+			...fields,
+		}
+		await p.write(series, { formatVersion, entries: [term] })
+		const { session } = await h.call('session.open', producer)
+		const result = await createTextReplaceTool({
+			project: p,
+			workId,
+			volumeId,
+			role: 'producer',
+			sessionId: session.sessionId,
+		}).execute('remember', rain)
+		expect(result.details).toMatchObject({
+			remembered: true,
+			count: 3,
+			hits: 3,
+		})
+		expect((await p.read(series)).entries).toEqual([term])
+		expect((await p.read(glossary)).entries).toEqual([
+			{
+				...term,
+				citations: expect.any(Array),
+				written: '雷声',
+				note: '雷声',
+				...('translated' in term ? { translated: '雷声' } : {}),
+			},
+		])
+	}),
+)
+
 it('先核对全部范围，后章定位失败、倒序或未知选章均不改变已发布剧本', () =>
 	replayScenario(async (h, p) => {
 		const { session } = await h.call('session.open', producer)
