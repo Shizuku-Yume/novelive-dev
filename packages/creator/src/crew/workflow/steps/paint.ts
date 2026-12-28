@@ -843,7 +843,7 @@ export const paintStepExecutor: StepExecutor = {
 		}
 
 		const inspectEnabled = isStepEnabled(chapterPlan, 'chapter_inspect')
-		const tasks = ctx.options.collectChapterAssets
+		const collected = ctx.options.collectChapterAssets
 			? await ctx.options.collectChapterAssets({
 					project: ctx.project,
 					workId,
@@ -859,6 +859,10 @@ export const paintStepExecutor: StepExecutor = {
 				)
 		signal?.throwIfAborted()
 
+		const { repaintIds } = ctx
+		const tasks = repaintIds
+			? collected.filter((task) => repaintIds.has(task.assetId))
+			: collected
 		if (tasks.length > 0) {
 			if (chapter.status !== 'published') {
 				ctx.project.store.updateChapterStatus(
@@ -895,7 +899,13 @@ export const paintStepExecutor: StepExecutor = {
 				}
 			}
 
-			await refreshSharedPictures(ctx, chapter, batch.approvedAssetIds, signal)
+			if (!repaintIds)
+				await refreshSharedPictures(
+					ctx,
+					chapter,
+					batch.approvedAssetIds,
+					signal,
+				)
 			const pause = batchPause(batch)
 			if (pause) return pauseChapter(pause)
 

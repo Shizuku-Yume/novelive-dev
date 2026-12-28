@@ -337,6 +337,89 @@ it('重画整章：先换立绘，表情照新立绘画，剧本不动，重新�
 	)
 })
 
+it('按角色重画只派发冻结清单，镜头里的过期插画和同章待画、待修图不跟着重试', () => {
+	const base = 'rin/coat/neutral'
+	return replayScenario(
+		async (h, p) => {
+			p.store.upsertAsset({
+				workId,
+				assetId: base,
+				kind: 'character',
+				scopeId: workId,
+				scopeLevel: 'work',
+				filePath: `assets/${base}.webp`,
+				metadata: { characterId: 'rin', outfitId: 'coat', chapterId },
+			})
+			await upload(h, 'cg-bridge', 'green')
+			await scene(
+				p,
+				`@show ${base} left\n: 旅人。 #1111\n@cg cg-bridge\n: 石桥。 #2222`,
+			)
+			await scene(p, `@show ${base} right\n: 灯下。 #3333`, 'ch-2')
+			await plan(h, p, { paint: false })
+			await produce(h)
+			assert(currentPublicationId(p, workId, chapterId))
+			const shared = await h.call('workflow.publication', {
+				workId,
+				chapterId: 'ch-2',
+			})
+			expect(shared.placeholderIds).toEqual([base])
+			await plan(h, p)
+			p.store.updateAssetStatus(workId, 'cg-bridge', 'stale', {
+				bumpRevision: true,
+			})
+			pending(p, 'cg-tree')
+			pending(p, 'cg-garden')
+			p.store.updateAssetStatus(workId, 'cg-garden', 'needs_attention')
+			const others = ['cg-bridge', 'cg-tree', 'cg-garden']
+			const before = others.map((id) => p.store.getAsset(workId, id))
+			const args = {
+				...req,
+				actionKind: 'repaint' as const,
+				targets: [chapterId],
+			}
+			expect((await h.call('crew.rework.preview', args)).repaintIds).toContain(
+				'cg-bridge',
+			)
+			const scoped = { ...args, characterIds: ['rin'] }
+			expect((await h.call('crew.rework.preview', scoped)).repaintIds).toEqual([
+				base,
+			])
+			const from = h.requests.length
+			await start(h, scoped)
+			await h.idle()
+			const dispatched = h.requests.slice(from).flatMap((body) => {
+				const last = JSON.parse(body).messages.at(-1)
+				if (last.role !== 'user') return []
+				return (
+					JSON.stringify(last.content)
+						.match(/美术资产「([^」]+)」/u)
+						?.slice(1) ?? []
+				)
+			})
+			expect(dispatched).toEqual([base])
+			expect(p.store.getAsset(workId, base)?.status).toBe('drawn')
+			expect(others.map((id) => p.store.getAsset(workId, id))).toEqual(before)
+			expect(currentPublicationId(p, workId, 'ch-2')).toBe(shared.publicationId)
+		},
+		(p, _, mode) => ({
+			imageEngine: artTransport(p, mode, () => 'draw', undefined, true)
+				.imageEngine,
+			offlineTurn: (_, raw) =>
+				JSON.parse(raw).messages.at(-1).role === 'tool'
+					? textSse('完成。')
+					: kernelSse('art_paint', {
+							assetId: base,
+							kind: 'character',
+							characterId: 'rin',
+							subject: '穿外套的旅人',
+							pose: '静立',
+							mood: '平静',
+						}),
+		}),
+	)
+})
+
 it('重排写完一场后断线，重开只补遗漏的场次，再复查整章疑点', () => {
 	const second = 'abcd1234'
 	let turns = 0

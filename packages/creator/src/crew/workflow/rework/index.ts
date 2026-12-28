@@ -369,6 +369,11 @@ export async function runRework(
 	const t =
 		plan.frozenTargets.find((x) => x.targetId === row.target_id) ??
 		invalid('冻结清单中找不到该返工目标。')
+	// 每次领单（含续作）都只授权这一章冻结的图片，不能借用整批或全章的待画清单。
+	if (plan.actionKind === 'repaint')
+		ctx.repaintIds = new Set(
+			t.repaintIds ?? invalid('本章缺少冻结的重画清单，请重新预览。'),
+		)
 	// 上次停在后续步骤里：成果已经有了，从后续接着走。
 	if (row.status === 'success')
 		return { outcome: { status: 'done' }, next: followUp(p, plan, t) }

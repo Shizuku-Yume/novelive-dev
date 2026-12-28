@@ -269,6 +269,7 @@ export interface StepExecutionContext {
 	initialImagePause?: string
 	executionId?: string
 	productionTaskId?: string
+	repaintIds?: ReadonlySet<string>
 	appliedReview?: AppliedReview
 	reuseReviewedWrite?: boolean
 	publicationRetry?: { only?: boolean }
