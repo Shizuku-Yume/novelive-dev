@@ -8,6 +8,7 @@ import type {
 	StoryStep,
 } from '../../../packages/creator/src/contract/story'
 import {
+	dueActors,
 	listRuns,
 	parseStoryLine,
 	performTurn,
@@ -17,6 +18,7 @@ import {
 	type StoryVocabulary,
 	saveRun,
 } from '../../../packages/creator/src/domain/story'
+import { recap } from '../../../packages/ui/src/features/story/history'
 import {
 	applyStoryEvent,
 	newRun,
@@ -460,6 +462,193 @@ describe('一条线上的证据', () => {
 			expect(next.requests[0]).not.toContain('白鹭')
 		},
 	)
+	it('改约只撤下指定旧约，履行新约不结清另约；旧档与回退分支分别读回', async () => {
+		const { run, state, event } = scene()
+		record(state, { text: '谈妥护送。' })
+		event('gate|promise|P1|me,P1,P2|-|-|送到门口')
+		event('other|promise|P1|me,P1,P2|-|-|明日也送到门口')
+		event('secret|promise|me|me,P1|-|-|不告知旁人')
+		record(state, { text: '准备出门。' })
+		record(state, { me: true, text: '送到桥边如何？' })
+		event('wrong|promise|P2|me,P2|-|gate|换我来送')
+		event('bridge|promise|P1|me,P1,P2|-|gate|改送到桥边')
+		event('stale|kept|P1|me,P1|-|gate|到了门口')
+		record(state, { text: '到了门外。' })
+		const pending = (route: typeof run) =>
+			recap(route)
+				.flat()
+				.filter((m) => m.pending)
+				.map((m) => m.id)
+		expect(state.events?.map((e) => e.id)).toEqual([
+			'gate',
+			'other',
+			'secret',
+			'bridge',
+		])
+		expect(pending(run)).toEqual(['other', 'secret', 'bridge'])
+		const { beats, now } = told(run, (id) => id)
+		const notes = perspective(vocabulary(), beats, now, ['alice', 'bob']).notes
+		expect(
+			notes
+				.filter((line) => line.startsWith('待核对'))
+				.map((line) => line.split(' ')[1]),
+		).toEqual(['other', 'bridge'])
+		expect(notes.join()).not.toContain('secret')
+		expect(
+			dueActors({ ...now, cast: [] }, true)[0][1].map((e) => e.id),
+		).toEqual(['other', 'bridge'])
+		record(state, { me: true, text: '继续走。' })
+		event('arrived|kept|P1|me,P1,P2|-|bridge|护送到了桥边')
+		event('late|promise|P1|me,P1|-|bridge|再改一次')
+		const root = await mkdtemp(join(tmpdir(), 'story-promise-'))
+		try {
+			const save = async (route: typeof run) => {
+				await saveRun(new StoryShelf(root, 'book'), {
+					...route,
+					title: '渡口',
+					last: '',
+					diverged: true,
+					updatedAt: 1,
+				})
+				return (await readRun(
+					new StoryShelf(root, 'book'),
+					route.runId,
+				)) as typeof run
+			}
+			const old = await save(run)
+			expect(pending(old)).toEqual(['other', 'secret'])
+			expect(
+				recap(old)
+					.flat()
+					.filter((m) => m.label === '已履约')
+					.map((m) => m.id),
+			).toEqual(['arrived'])
+			expect(pending(await save(rewind(old, 4)))).toEqual([
+				'other',
+				'secret',
+				'bridge',
+			])
+			expect(pending(await save(rewind(old, 2)))).toEqual([
+				'gate',
+				'other',
+				'secret',
+			])
+			expect(pending(old)).toEqual(['other', 'secret'])
+		} finally {
+			await rm(root, { recursive: true, force: true })
+		}
+	})
+	it('仅当赴约人实际在本轮登场，旁白中的履约才可结算；信号本身不算结果', async () => {
+		const { run, state, apply, event } = scene()
+		record(state, { text: '约好接应。' })
+		event('ride|promise|P1|me,P1|-|-|见信号后接我上马')
+		apply({ type: 'present', characterIds: [] })
+		record(state, { me: true, text: '发出信号。' })
+		for (const arrived of [false, true]) {
+			const wire: string[] = []
+			state.pending = { input: '发出信号。', prefix: [] }
+			await performTurn({
+				...told(run, (id) => id),
+				role,
+				vocabulary: vocabulary(),
+				language: '中文',
+				incoming: ['alice'],
+				async ask(system, messages, onLine) {
+					if (system.includes('你在场外')) return onLine('无')
+					wire.push(JSON.stringify(messages))
+					if (arrived) onLine('@show P1')
+					onLine(arrived ? '旁白：少女接我上马。' : '旁白：远处传来马蹄声。')
+					onLine('#事 done|kept|P1|me,P1|-|ride|接我上马')
+					onLine('#可以 等待')
+				},
+				emit(step) {
+					apply(step)
+					if (step.type === 'say') {
+						record(state, step)
+						state.pending?.prefix.push(step)
+					}
+				},
+			})
+			delete state.pending
+			expect(wire[0]).toContain('待核对 ride promise P1')
+			expect(state.events?.some((e) => e.id === 'done')).toBe(arrived)
+			expect(
+				recap(run)
+					.flat()
+					.find((m) => m.id === 'ride')?.pending,
+			).toBe(!arrived)
+		}
+	})
+	it('私下改约不向旁观者泄露；长线只把仍有效的新约带出最近一百条事件', () => {
+		const { run, state, event } = scene()
+		record(state, { text: '约好明天见。' })
+		event('public|promise|P1|me,P1,P2|-|-|明天见')
+		record(state, {
+			text: '改个地方。',
+			me: true,
+			private: true,
+			audience: ['me', 'alice'],
+		})
+		event('quiet|promise|P1|me,P1|-|public|明天在钟楼见')
+		const { beats, now } = told(run, (id) => id)
+		const shared = perspective(vocabulary(), beats, now, ['alice', 'bob'])
+		expect(shared.notes).toEqual(['待核对 public promise P1：明天见'])
+		expect(
+			recap(run)
+				.flat()
+				.map((m) => [m.id, m.pending]),
+		).toEqual([['public', true]])
+		for (let i = 0; i < 101; i++) event(`time${i}|time|me|me|-|-|天色渐暗`)
+		const later = told(run, (id) => id).now
+		expect(
+			later.events?.filter((e) => e.kind === 'promise').map((e) => e.id),
+		).toEqual(['quiet'])
+		expect(
+			perspective(vocabulary(), beats, later, ['alice', 'bob']).notes.join(),
+		).not.toContain('钟楼')
+	})
+	it('只核对这组听众可见的编号，履约记录不撞上私下使用的下一编号', async () => {
+		const { run, state, apply, event } = scene()
+		record(state, { text: '约好见信接人。' })
+		event('E4|promise|P1|me,P1,P2|-|-|挥手为号')
+		event('E5|promise|me|me,P1,P2|-|-|接到便走')
+		event('E6|promise|P1|me,P1,P2|-|E4|改为招旗接人')
+		record(state, {
+			me: true,
+			text: '我自己记住。',
+			private: true,
+			audience: ['me'],
+		})
+		event('E7|promise|me|me|-|E5|另有安排')
+		record(state, { me: true, text: '见旗后上前。' })
+		const { beats, now } = told(run, (id) => id)
+		const turn = performance(
+			beats,
+			now,
+			'旁白：人已上马。\n#核 E5|待定\n#事 result-E6|kept|P1|me,P1|-|E6|依约招旗，接到了人\n#可以 出发',
+		)
+		await turn.done
+		expect(turn.requests).toHaveLength(1)
+		expect(turn.requests[0]).toMatch(/result-E6\|[^|]+\|P1\|[^|]+\|-\|E6\|/)
+		expect(turn.requests[0]).not.toMatch(/result-E4|E7|另有安排/)
+		for (const step of turn.steps) {
+			if (step.type === 'say') record(state, step)
+			else apply(step)
+		}
+		expect(state.events?.at(-1)).toMatchObject({
+			kind: 'kept',
+			actor: 'alice',
+			replaces: 'E6',
+		})
+		expect(
+			recap(run)
+				.flat()
+				.find((m) => m.id === 'E6')?.pending,
+		).toBe(false)
+		expect(
+			told(run, (id) => id).now.events?.find((e) => e.id === 'E7')?.private,
+		).toBe(true)
+	})
 	it('独处仍能核对自己公开的承诺，履行其一不结清另一条', async () => {
 		const { run, state, apply, event } = scene()
 		record(state, { me: true, text: '我会等到天亮，明日再去送信。' })
@@ -759,6 +948,7 @@ describe('一条线上的证据', () => {
 					role,
 					vocabulary: vocabulary(),
 					prefix: action.recipient ? prefix : [],
+					incoming: opening ? ['alice'] : [],
 					language: '中文',
 					emit: (s) => steps.push(s),
 					async ask(system, messages, onLine) {
@@ -807,6 +997,7 @@ describe('一条线上的证据', () => {
 			const chapter = await play({ input: '' }, '第二章')
 			expect(chapter.wire).toContain('翻到下一章')
 			expect(chapter.wire).not.toMatch(/纸鹤七号|这是私下对话|密约已兑现/)
+			expect(chapter.wire).not.toContain('result-deal')
 			expect(chapter.steps).toContainEqual({
 				type: 'say',
 				characterId: 'alice',

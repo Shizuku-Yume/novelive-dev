@@ -1,13 +1,10 @@
-import type { StoryBeat, StoryNow, StoryOccurrence } from '../../contract/story'
+import {
+	openCommitments,
+	type StoryBeat,
+	type StoryNow,
+	type StoryOccurrence,
+} from '../../contract/story'
 import type { StoryVocabulary } from './parse'
-
-function settlements(events: readonly StoryOccurrence[]) {
-	const done = new Set<string>()
-	for (const e of events)
-		if (e.replaces && ['kept', 'missed', 'refused'].includes(e.kind))
-			done.add(e.replaces)
-	return done
-}
 
 /** No model sees the journal. Materialize only evidence accessible to every speaker
  * in this request. The actor's own plans never go into narration or suggestions. */
@@ -26,6 +23,8 @@ export function perspective(
 	const token = (id: string) =>
 		id === 'me' ? 'me' : (person(id)?.handle ?? '某人')
 	const scope = new Set(actors)
+	// 新章预告的人还没登场，不能仅凭预告把上一章的旧约带进开场。
+	const chapterId = now.events?.at(-1)?.chapterId
 	const events = (now.events ?? []).filter(
 		(e) =>
 			e.kind !== 'chapter' &&
@@ -33,16 +32,20 @@ export function perspective(
 			shared(e.witnesses) &&
 			(actors.length ||
 				['ending', 'resolved', 'where', 'time'].includes(e.kind) ||
-				(e.actor === 'me' &&
+				((e.actor === 'me' ||
+					(v.available?.has(e.actor) && e.chapterId === chapterId)) &&
 					['promise', 'kept', 'missed', 'refused'].includes(e.kind))),
 	)
 	const known = new Set(events.map((e) => e.id))
 	// 场外或私下的结果不能通过约定状态泄露给其他人。
-	const done = settlements(events)
+	const open = openCommitments(events)
+	const checks: string[] = []
 	const notes = events.map((e) => {
 		const speaker = token(e.actor)
-		const pending =
-			(e.kind === 'promise' || e.kind === 'plan') && !done.has(e.id)
+		const pending = open.has(e.id)
+		// 不让模型顺着可见编号递增，撞上另一组听众才知道的事件。
+		if (!solo && pending && e.kind === 'promise')
+			checks.push(`#事 result-${e.id}|类别|${speaker}|亲历者|-|${e.id}|结果`)
 		return `${pending ? '待核对 ' : ''}${e.id} ${e.kind} ${speaker}${e.source ? ` ← ${token(e.source)}` : ''}${e.replaces && known.has(e.replaces) ? ` 取代 ${e.replaces}` : ''}：${e.text}`
 	})
 	// 旧档没有听众：只把当轮输入和已演出的前缀当作本场亲历，不倒推过去谁在场。
@@ -112,7 +115,7 @@ export function perspective(
 				].includes(e.kind),
 		) ||
 		state.people.length > 0
-	return { beats: lines, now: state, notes, events, restricted }
+	return { beats: lines, now: state, notes, checks, events, restricted }
 }
 
 /** Work off stage only when there is a live commitment and a time/action edge. */
@@ -120,16 +123,9 @@ export function dueActors(now: StoryNow, action: boolean) {
 	if (!action) return []
 	const events = now.events ?? []
 	const present = new Set(now.cast.map((c) => c.id))
-	const done = settlements(events)
 	const due = new Map<string, StoryOccurrence[]>()
-	for (const e of events) {
-		if (
-			e.actor === 'me' ||
-			present.has(e.actor) ||
-			done.has(e.id) ||
-			!['plan', 'promise'].includes(e.kind)
-		)
-			continue
+	for (const e of openCommitments(events).values()) {
+		if (e.actor === 'me' || present.has(e.actor)) continue
 		const list = due.get(e.actor) ?? []
 		list.push(e)
 		due.set(e.actor, list)

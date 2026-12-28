@@ -1,4 +1,8 @@
-import type { StoryOccurrence, StoryRunHead } from '@novelive/creator/contract'
+import {
+	replacesCommitment,
+	type StoryOccurrence,
+	type StoryRunHead,
+} from '@novelive/creator/contract'
 import { scoped } from '../../i18n'
 import { factText, type Run } from './run'
 
@@ -52,7 +56,7 @@ export function recap({ role, state }: Run) {
 	if (role.characterId) names[role.characterId] = role.name
 	const groups: Moment[][] = []
 	let group: Moment[] = []
-	const visible = new Map<string, Moment>()
+	const visible = new Map<string, { event: StoryOccurrence; moment: Moment }>()
 	let next = 0
 	for (const [i, beat] of beats.entries()) {
 		const choice = beat.me && divergedAt !== undefined && i >= divergedAt
@@ -80,9 +84,9 @@ export function recap({ role, state }: Run) {
 			if (event.replaces && !prior) continue
 			const moment = consequence(event, names)
 			if (!moment) continue
-			if (prior && ['kept', 'missed', 'refused'].includes(event.kind))
-				prior.pending = false
-			visible.set(event.id, moment)
+			if (prior && replacesCommitment(prior.event, event))
+				prior.moment.pending = false
+			visible.set(event.id, { event, moment })
 			// 同一句的解决事件也可能被记录为结局。
 			const last = group.at(-1)
 			if (

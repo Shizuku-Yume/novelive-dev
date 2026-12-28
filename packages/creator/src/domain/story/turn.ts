@@ -1,8 +1,9 @@
-import type {
-	StoryBeat,
-	StoryNow,
-	StoryRole,
-	StoryStep,
+import {
+	replacesCommitment,
+	type StoryBeat,
+	type StoryNow,
+	type StoryRole,
+	type StoryStep,
 } from '../../contract/story'
 import {
 	introduce,
@@ -322,6 +323,10 @@ export async function performTurn({
 	if (prefix.length)
 		messages[messages.length - 1].content +=
 			'\n前面的正文玩家已经看过。从下一句继续，不重复执行动作或重述台词。'
+	if (scope.checks.length)
+		messages[messages.length - 1].content += `
+正文演完，以下每个编号必须分别交代，不能省略。对照前文与本轮实际结果：约定的条件已满足且对应行动已完成，哪怕由双方配合完成，也算原承诺人履约（kept）；明确未赶上用 missed、拒绝用 refused、双方另定条件用 promise。不因整件事还没结束而漏记已完成的约定。照下列格式填类别、实际亲历者和结果；条件未满足或结果不明的那条只写「#核 原编号|待定」，不编造结果。
+${scope.checks.join('\n')}`
 	const system = turnPrompt({
 		vocabulary: v,
 		actors,
@@ -333,6 +338,15 @@ export async function performTurn({
 		deferSpeech: restricted,
 		pressure,
 	})
+	// 应约者可以只在旁白中登场。必须在已演出的这一轮同场，不能凭 #在 或预告结算。
+	function witnessedReturn(step: Extract<StoryStep, { type: 'event' }>) {
+		return (
+			step.replaces &&
+			scope.events.some((e) => replacesCommitment(e, step)) &&
+			(said.some((b) => b.audience.includes(step.actor)) ||
+				prefix.some((b) => b.audience?.includes(step.actor)))
+		)
+	}
 	function accept(step: StoryStep) {
 		if (step.type === 'say') {
 			if (
@@ -393,7 +407,8 @@ export async function performTurn({
 				if (
 					step.actor !== 'me' &&
 					!actors.includes(step.actor) &&
-					!said.some((b) => b.characterId === step.actor)
+					!said.some((b) => b.characterId === step.actor) &&
+					!witnessedReturn(step)
 				)
 					return
 				if (history.some((e) => e.id === step.id)) return

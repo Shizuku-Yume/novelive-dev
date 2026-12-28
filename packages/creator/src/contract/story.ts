@@ -139,6 +139,32 @@ const occurrence = obj({
 })
 export type StoryOccurrence = Static<typeof occurrence>
 
+/** 改约只撤下同一人指明的旧约，新约本身仍待履行。 */
+export function replacesCommitment(
+	prior: StoryOccurrence,
+	next: Pick<StoryOccurrence, 'actor' | 'kind' | 'replaces'>,
+) {
+	return (
+		next.replaces === prior.id &&
+		next.actor === prior.actor &&
+		(prior.kind === 'promise' || prior.kind === 'plan') &&
+		((prior.kind === 'promise' && next.kind === 'promise') ||
+			['kept', 'missed', 'refused'].includes(next.kind))
+	)
+}
+
+/** 传入这条线、这组听众能见到的事件，不把场外结果带进共同记忆。 */
+export function openCommitments(events: readonly StoryOccurrence[]) {
+	const open = new Map<string, StoryOccurrence>()
+	for (const event of events) {
+		const prior = event.replaces && open.get(event.replaces)
+		if (prior && replacesCommitment(prior, event)) open.delete(prior.id)
+		if (event.kind === 'promise' || event.kind === 'plan')
+			open.set(event.id, event)
+	}
+	return open
+}
+
 /** 模型写出的一行，解析后逐条推给界面。 */
 export const storyStep = union([
 	obj({ type: lit('event'), ...eventChange }),

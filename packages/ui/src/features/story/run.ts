@@ -1,11 +1,13 @@
-import type {
-	StoryAnchor,
-	StoryBeat,
-	StoryNow,
-	StoryOccurrence,
-	StoryRole,
-	StoryRunHead,
-	StoryStep,
+import {
+	openCommitments,
+	replacesCommitment,
+	type StoryAnchor,
+	type StoryBeat,
+	type StoryNow,
+	type StoryOccurrence,
+	type StoryRole,
+	type StoryRunHead,
+	type StoryStep,
 } from '@novelive/creator/contract'
 import { emptyStage, slotX } from '@novelive/format/playback'
 import type { StageSlot, StageState } from '@novelive/player/contract'
@@ -391,18 +393,15 @@ export function applyStoryEvent(
 			if (change.replaces && !previous?.witnesses.includes(change.actor))
 				return true
 			if (change.source && !audience.includes(change.source)) return true
-			if (outcome) {
+			if (outcome || (change.kind === 'promise' && change.replaces)) {
 				if (
 					!previous ||
-					!['plan', 'promise'].includes(previous.kind) ||
-					previous.actor !== change.actor ||
-					events.some(
-						(e) =>
-							e.replaces === previous.id &&
-							['kept', 'missed', 'refused'].includes(e.kind),
-					)
+					!replacesCommitment(previous, change) ||
+					events.some((e) => replacesCommitment(previous, e))
 				)
 					return true
+			}
+			if (outcome) {
 				if (
 					!beats.some((b, i) => i > previous.beat && b.me) &&
 					!events.some(
@@ -581,10 +580,7 @@ export function told(
 		.filter((id) => id !== role.characterId)
 		.map((id) => ({ id, name: names.get(id) ?? nameOf(id) }))
 	const events = state.events ?? []
-	const done = new Set<string>()
-	for (const e of events)
-		if (e.replaces && ['kept', 'missed', 'refused'].includes(e.kind))
-			done.add(e.replaces)
+	const open = openCommitments(events)
 	const owners = new Map<string, StoryOccurrence>()
 	for (const e of events)
 		if (['gain', 'lose', 'transfer'].includes(e.kind)) owners.set(e.text, e)
@@ -624,7 +620,7 @@ export function told(
 					i >= events.length - 100 ||
 					owners.get(e.text) === e ||
 					['ending', 'resolved'].includes(e.kind) ||
-					(['plan', 'promise'].includes(e.kind) && !done.has(e.id)),
+					open.has(e.id),
 			),
 			people: Object.entries(people).map(([id, { relation, view }]) => ({
 				id,
