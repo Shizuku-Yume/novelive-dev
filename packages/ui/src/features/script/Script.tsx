@@ -1352,6 +1352,7 @@ function Page({
 										)}
 										<Rows
 											compact={Boolean(session)}
+											proposing={proposing}
 											// 同章新提案会替换旧提案，先在待选结果中处理已有标记。
 											proposeMark={
 												markSuggestions.length ? undefined : proposeMark

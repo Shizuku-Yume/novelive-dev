@@ -489,7 +489,10 @@
 	display: flex;
 	flex: none;
 	justify-content: center;
-	padding: var(--space-5) var(--space-5) 0;
+	padding: var(--space-5) var(--space-5) var(--space-3);
+}
+.previewArea + :where(.workspaceBody) .editor {
+	padding-block-start: var(--space-2);
 }
 .discussingPreview .editor,
 .discussingPreview .previewArea {

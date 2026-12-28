@@ -153,6 +153,9 @@ alice: 听得见吗？ #0004
 			await expect(button('采用到草稿')).toBeEnabled()
 			expect(requests).toHaveLength(2)
 			expect(requests[1]).toContain('第 4–5 行')
+			await expect(page.getByTestId('script-line').nth(3)).toBeInViewport({
+				ratio: 0.99,
+			})
 			expect(await saved()).not.toContain('@wait 0.65')
 			await button('改后').click()
 			await button('采用到草稿').click()

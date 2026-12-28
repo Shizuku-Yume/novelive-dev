@@ -26,6 +26,8 @@ test('W6：反向选段、连续扩选和键盘选段保留锚点，重播不改
 					),
 				)
 				.toEqual(numbers)
+			if (numbers.length)
+				await expect(rows.nth(numbers[0] - 1)).toBeInViewport({ ratio: 0.99 })
 		}
 		await range()
 		await line(4).click()

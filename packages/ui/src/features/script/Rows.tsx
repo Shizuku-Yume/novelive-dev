@@ -17,6 +17,7 @@ import {
 	type MouseEventHandler,
 	useEffect,
 	useId,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from 'react'
@@ -69,6 +70,7 @@ type Props = {
 	/** 预览里正放到的那一句。 */
 	playing?: string
 	direction?: DirectionSelection & { anchor?: string }
+	proposing?: boolean
 	direct?: (from?: string, to?: string, anchor?: string) => void
 	replay?: (id: string) => void
 	moveTo: (picked: Line[], target: Scene) => void
@@ -86,6 +88,7 @@ export function Rows({
 	focus,
 	playing,
 	direction,
+	proposing,
 	direct,
 	replay,
 	moveTo,
@@ -100,6 +103,7 @@ export function Rows({
 	const [range, highlight] = useState<Range>()
 	const fields = useRef(new Map<string, HTMLTextAreaElement>())
 	const playingRow = useRef<HTMLDivElement>(null)
+	const selectedRow = useRef<HTMLDivElement>(null)
 	const anchorRef = useRef<HTMLElement | null>(null)
 	const last = useRef<string>('')
 	const current = lines.find((l) => l.id === id)
@@ -210,15 +214,21 @@ export function Rows({
 		highlight(undefined)
 	}
 	const text = lines.find((l) => l.id === range?.id)
+	// 扩选或开始预览时对齐首行，普通点击和后续回放只滚到刚好可见。
+	useLayoutEffect(() => {
+		if (!direction) return
+		selectedRow.current?.scrollIntoView({
+			block: proposing || start !== end ? 'start' : 'nearest',
+			behavior: 'instant',
+		})
+	}, [direction, proposing, start, end])
 	useEffect(() => {
-		const field = playing && fields.current.get(playing)
-		// 自己正在打字的那句不用滚，别的句子跟着舞台走。
-		if (field && document.activeElement !== field)
+		if (playing && document.activeElement !== fields.current.get(playing))
 			playingRow.current?.scrollIntoView({
-				block: direction ? 'center' : 'nearest',
+				block: 'nearest',
 				behavior: 'smooth',
 			})
-	}, [playing, direction])
+	}, [playing])
 	return (
 		<>
 			<SortableList
@@ -240,7 +250,13 @@ export function Rows({
 									: (editor.speakerNames[line.speaker] ?? t('旁白'))
 					return (
 						<div
-							ref={playing === line.id ? playingRow : undefined}
+							ref={
+								index === start
+									? selectedRow
+									: playing === line.id
+										? playingRow
+										: undefined
+							}
 							className={s.speechRow}
 							data-selected={selection.has(line.id)}
 							data-direction={

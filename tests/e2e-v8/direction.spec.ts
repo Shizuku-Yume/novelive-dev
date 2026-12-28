@@ -483,6 +483,7 @@ test('W3：选段不越界，移动或移除停顿时从同一句回放', async 
 				expect(await text.textContent()).toContain(middle)
 				await expect(row.nth(4)).toHaveAttribute('data-playing', 'true')
 			}
+			await expect(row.nth(3)).toBeInViewport({ ratio: 0.99 })
 			await button('采用到草稿').click()
 			await expect(inspector).toContainText(move ? '第 4–7 行' : '第 4 行')
 			await expect(inspector).toContainText(middle)
