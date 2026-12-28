@@ -4,10 +4,10 @@ import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type { AssetRegistry } from '@novelive/format/model'
-import { whenFree } from '../../fs-error'
+import { isFileDeliveryError, whenFree } from '../../fs-error'
 import { invalidateChapterScenes } from './chapter-scenes'
 import { assertProjectPathContained } from './containment'
-import { isFsError } from './errors'
+import { DomainProjectError, isFsError } from './errors'
 import { indexBibleDocument } from './stores/bible-index'
 
 export type AuditedFileProject = {
@@ -230,6 +230,7 @@ export async function writeAuditedFiles<T>(
 	record: (intents: readonly FileWriteIntent[]) => T,
 	ownerOnly = false,
 	precondition?: () => void,
+	onPendingMaterialization?: (path: string) => void,
 ): Promise<T> {
 	if (ownerOnly) await reconcilePendingIntents(project, undefined, true)
 	const db = project.database
@@ -259,7 +260,22 @@ export async function writeAuditedFiles<T>(
 			return { status: 'committed' as const, result: record(intents) }
 		})
 		if (attempt.status === 'committed') {
-			for (const intent of intents) await materializeIntent(project, intent)
+			for (const intent of intents) {
+				try {
+					await materializeIntent(project, intent)
+				} catch (error) {
+					if (
+						!onPendingMaterialization ||
+						(!isFileDeliveryError(error) &&
+							!(
+								error instanceof DomainProjectError &&
+								error.code === 'path_escape'
+							))
+					)
+						throw error
+					onPendingMaterialization(intent.path)
+				}
+			}
 			return attempt.result
 		}
 		for (const intent of attempt.pending)

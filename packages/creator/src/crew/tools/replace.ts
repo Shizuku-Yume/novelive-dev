@@ -68,6 +68,12 @@ export interface TextReplaceDetails {
 	count: number
 	remembered: boolean
 	publicationWarnings?: string[]
+	pendingMaterialization?: {
+		chapterIds: string[]
+		bible: boolean
+		fileCount: number
+		message: string
+	}
 	chapterIds: string[]
 	chapters: { chapterId: string; title: string; count: number }[]
 	entries: { collection: string; name: string }[]
@@ -176,15 +182,23 @@ function locate(
 	return found
 }
 
-function summaryOf(details: TextReplaceDetails) {
+function summaryOf(
+	details: TextReplaceDetails,
+	glossary = '已记入术语表，之后写的章节也照新写法',
+) {
 	const { find, replace, hits, chapters, entries, remembered } = details
 	if (find === replace) return `新旧写法相同，匹配 ${hits} 处，没有改动。`
 	if (!chapters.length && !entries.length && !remembered)
 		return `在指定范围内没有找到「${find}」，没有改动。`
 	return [
+		...(details.pendingMaterialization
+			? [details.pendingMaterialization.message]
+			: []),
 		...chapters.map((c) => `${c.title} ${c.count} 处`),
 		...(entries.length ? [`设定集 ${entries.length} 条`] : []),
-		...(remembered ? ['已记入术语表，之后写的章节也照新写法'] : []),
+		...(remembered
+			? [details.pendingMaterialization?.bible ? '术语表待恢复' : glossary]
+			: []),
 		...(details.publicationWarnings?.map((w) => `游玩仍为旧版：${w}`) ?? []),
 	].join('，')
 }
@@ -238,7 +252,10 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 			const before: string[] = [],
 				after: string[] = []
 			const files = new Map<string, string>()
-			const sceneRecords: (() => void)[] = []
+			const sceneRecords = new Map<
+				string,
+				{ chapterId: string; record: () => void }
+			>()
 			const locks: string[] = []
 			const selected = (index: number) =>
 				index >= first && index <= last && (!only || only.has(index))
@@ -277,7 +294,10 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 						customMarks,
 					})
 					files.set(scene.path, next)
-					sceneRecords.push(scene.record)
+					sceneRecords.set(scene.path, {
+						chapterId: chapter.chapterId,
+						record: scene.record,
+					})
 					count += hits - start
 					const old = source.split(/\r\n?|\n/)
 					for (const [i, line] of next.split(/\r\n?|\n/).entries()) {
@@ -419,8 +439,11 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 				entries,
 			}
 			const summary = summaryOf(details)
-			if (!sceneRecords.length && !edits.length)
+			if (!sceneRecords.size && !edits.length)
 				return { content: [{ type: 'text', text: summary }], details }
+			const pendingChapters = new Set<string>()
+			let pendingFiles = 0
+			let pendingBible = false
 			const proposalId = await project.locks.withLocks(
 				[...locks, ...edits.flatMap(bibleEditLockKeys)],
 				async () => {
@@ -429,6 +452,12 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 					return commitDomainWrite(project, {
 						files,
 						signal,
+						onPendingMaterialization(path) {
+							pendingFiles++
+							const scene = sceneRecords.get(path)
+							if (scene) pendingChapters.add(scene.chapterId)
+							else pendingBible = true
+						},
 						precondition() {
 							plan.precondition()
 							const current = project.store.listChapters(workId)
@@ -446,7 +475,7 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 								throw new Error('作品或章节已变更，请刷新后重试。')
 						},
 						record() {
-							for (const record of sceneRecords) record()
+							for (const { record } of sceneRecords.values()) record()
 							plan.record()
 							const { proposal } = recordExecutedAction(project, {
 								workId,
@@ -456,7 +485,9 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 								targetId: workId,
 								targetRevision: project.store.getWork(workId)?.revision ?? 1,
 								title: `${partial ? '换叫法' : '全书替换'} · ${find} → ${replace || '（删去）'}`,
-								summary,
+								summary: remembered
+									? summaryOf(details, '术语表统一写法已提交')
+									: summary,
 								change: {
 									kind: 'text',
 									before: before.join('\n'),
@@ -468,11 +499,25 @@ export function createTextReplaceTool(ctx: ScriptToolsContext) {
 					})
 				},
 			)
+			if (pendingFiles) {
+				const targets = chapters
+					.filter((c) => pendingChapters.has(c.chapterId))
+					.map((c) => c.title)
+				if (pendingBible) targets.push('设定集')
+				details.pendingMaterialization = {
+					chapterIds: [...pendingChapters],
+					bible: pendingBible,
+					fileCount: pendingFiles,
+					message: `替换已提交，${pendingFiles} 个文件写入失败，待恢复（${targets.join('、')}）。请检查存储后重新打开工程，不要重复替换`,
+				}
+			}
 			return {
 				content: [
 					{
 						type: 'text',
-						text: `「${find}」已换成「${replace}」。实际改动：${summary}。`,
+						text: details.pendingMaterialization
+							? `「${find}」→「${replace}」：${summaryOf(details)}。`
+							: `「${find}」已换成「${replace}」。实际改动：${summary}。`,
 					},
 				],
 				details: { ...details, proposalId },

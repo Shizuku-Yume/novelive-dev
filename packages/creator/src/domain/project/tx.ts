@@ -10,6 +10,8 @@ export type DomainWrite<T> = {
 	signal?: AbortSignal
 	/** 只读复核准备阶段选中的范围和版本；不符时抛错，整批不写。 */
 	precondition?: () => void
+	/** 仅在已提交后逐项报告未交付的文件并继续；未提供时仍抛出原错误。 */
+	onPendingMaterialization?: (path: string) => void
 	record: () => T
 	executions?: readonly ExecutionDemand[]
 	dispatch?: (executionId: string) => void | Promise<void>
@@ -39,6 +41,7 @@ export async function commitDomainWrite<T>(
 			write.signal?.throwIfAborted()
 			write.precondition?.()
 		},
+		write.onPendingMaterialization,
 	)
 	if (write.executions) {
 		const ready = dispatchExecutions(

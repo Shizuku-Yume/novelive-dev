@@ -25,6 +25,26 @@ export function isStorageError(error: unknown): error is NodeJS.ErrnoException {
 	)
 }
 
+/** 提交后仍可由文件意图恢复的存储和路径错误。 */
+export function isFileDeliveryError(error: unknown): boolean {
+	return (
+		isStorageError(error) ||
+		isFsError(
+			error,
+			'EBUSY',
+			'EEXIST',
+			'EISDIR',
+			'ENOENT',
+			'ENOTDIR',
+			'ENOTEMPTY',
+			'ELOOP',
+			'ENAMETOOLONG',
+			'EFBIG',
+			'EXDEV',
+		)
+	)
+}
+
 export async function existing<T>(
 	read: () => Promise<T>,
 ): Promise<T | undefined> {

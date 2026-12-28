@@ -613,13 +613,19 @@ export const toolActivities = {
 			? [row('替换失败', d.errorMessage)]
 			: d.find === d.replace
 				? [row('写法相同，未改动', `匹配 ${d.hits} 处`)]
-				: d.count || d.entries.length || d.remembered
+				: d.count ||
+						d.entries.length ||
+						d.remembered ||
+						d.pendingMaterialization
 					? [
+							...(d.pendingMaterialization
+								? [row('已提交，待恢复', d.pendingMaterialization.message)]
+								: []),
 							...d.chapters.map((c) => row(c.title, `${c.count} 处`)),
 							...d.entries.map((e) => row(e.name, e.collection)),
 							...(d.publicationWarnings?.map((w) => row('游玩仍为旧版', w)) ??
 								[]),
-							...(d.remembered
+							...(d.remembered && !d.pendingMaterialization?.bible
 								? [row('已记入术语表', `${d.find} → ${d.replace}`)]
 								: []),
 						]

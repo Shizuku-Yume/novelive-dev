@@ -61,6 +61,7 @@ import {
 	validateContext,
 } from '../../domain/sessions'
 import { effectiveWork, preferences } from '../../domain/settings'
+import { isFileDeliveryError } from '../../fs-error'
 import { refreshAssetPublications } from './assets'
 import { adoptCandidate } from './bible-assets'
 import { answerCard, tryOralDecision } from './decisions'
@@ -366,6 +367,13 @@ async function prepareSessionTurn(
 					tool.name === 'text_replace' &&
 					typeof details?.proposalId === 'string' &&
 					result?.isError !== true
+				const pending =
+					committed && isPlainRecord(details?.pendingMaterialization)
+						? details.pendingMaterialization
+						: undefined
+				const pendingChapters = Array.isArray(pending?.chapterIds)
+					? new Set(pending.chapterIds)
+					: undefined
 				const refreshSignal = committed ? undefined : toolSignal
 				refreshSignal?.throwIfAborted()
 				const editedIds =
@@ -388,6 +396,8 @@ async function prepareSessionTurn(
 				const behind: string[] = []
 				let live = false
 				for (const id of editedIds) {
+					// 发布会读取整章及共享设定，不能用未交付的旧文件冒充新修订。
+					if (pending?.bible || pendingChapters?.has(id)) continue
 					const chapter = project.store.getChapter(workId, id)
 					if (!chapter) continue
 					let outcome: Awaited<ReturnType<typeof publishChapter>>
@@ -400,7 +410,11 @@ async function prepareSessionTurn(
 							refreshSignal,
 						)
 					} catch (error) {
-						if (!committed || !(error instanceof DomainProjectError))
+						if (
+							!committed ||
+							(!(error instanceof DomainProjectError) &&
+								!isFileDeliveryError(error))
+						)
 							throw error
 						behind.push(
 							`${chapterDisplayLabel(project, workId, id)}：重新发布失败，请核对最新版本`,
@@ -456,7 +470,7 @@ async function prepareSessionTurn(
 						type: 'text',
 						text: `剧本已改，但游玩里还是旧版。${behind.join('；')}。`,
 					})
-				else if (live)
+				else if (live && !pending)
 					result.content.push({
 						type: 'text',
 						text: '游玩里已经是改后的样子。',
