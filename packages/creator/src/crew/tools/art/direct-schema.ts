@@ -18,8 +18,7 @@ import { voiceSourcesSchema } from './wide-speech'
 
 const directiveItemSchema = obj({
 	atLineId: str({
-		description:
-			'从哪一句开始生效：这一句显示出来时，画面已经换好。生气地说一句话，就填那句话自己的编号。填该句行尾的 4 位编号（如 "a1b2"），不填正文；填 "" 表示场景开头。',
+		description: '本场从哪句开始生效，填句末四位编号（不带 #）；开场填 ""。',
 	}),
 	op: oneOf([
 		'bg',
@@ -43,9 +42,14 @@ const directiveItemSchema = obj({
 				'仅 shadow 必填：target 填已登场的角色编号，on 暂时遮住面容，off 恢复原色。不填素材。',
 		}),
 	),
-	asset: opt(str()),
+	asset: opt(
+		str({
+			description:
+				'bg、show、face、cg 填素材编号，退出 CG 填 none；costume 填角色/造型。',
+		}),
+	),
 	slot: opt(oneOf(['left', 'center', 'right'] as const)),
-	target: opt(str()),
+	target: opt(str({ description: 'hide、shadow 填角色编号。' })),
 })
 
 const plannedAssetItemSchema = obj({
@@ -61,21 +65,24 @@ const plannedAssetItemSchema = obj({
 	characters: opt(
 		arr(str({ minLength: 1 }), {
 			description:
-				'CG 必填：画面里露出来的角色编号（只露手也算）；没有人物填空数组。',
+				'CG 建议列全画中角色编号（只露手也算）；无人填 []，缺省不能证明人物在场。',
 		}),
 	),
-	id: str({ minLength: 1 }),
+	id: str({
+		minLength: 1,
+		description:
+			'背景基准和变体都用两段式小写编号「地点/变体」（如 hall/day），不能只写地点。立绘用角色/造型/表情，插画用 cg-名称。沿用设定编号，使用小写英文、数字、下划线和连字符。',
+	}),
 	kind: oneOf(
 		['character', 'expression', 'location', 'variant', 'cg'] as const,
 		{
 			description:
-				'character 一套造型的常态立绘（新造型、变身也用它，编号以 neutral 结尾）；expression 同一造型的其他表情；location 地点；variant 同一地点换时间或状态，只用于地点；cg 事件插画。',
+				'character 造型基准（以 neutral 结尾）；expression 同造型差分；location 地点；variant 地点变体；cg 事件插画。',
 		},
 	),
 	name: str({
 		minLength: 1,
-		description:
-			'给创作者看的中文短名，如「水果店老板」「王都小巷 · 白天」「昴之死」。',
+		description: '给创作者看的中文短名。',
 	}),
 	description: str({ minLength: 1 }),
 	reason: opt(str()),
@@ -158,7 +165,7 @@ const sceneSchema = obj({
 	replaceScene: opt(
 		bool({
 			description:
-				'重排画面时填 true：先清掉这一场原有的画面调度再写，directives 为空就是清空；不填则追加。只改声音时不要填。',
+				'整场重排填 true，重写含遮脸、亮度在内的画面调度，空指令即清空；默认追加。只改声音用空指令，不替换。',
 		}),
 	),
 	newAssets: opt(
@@ -178,8 +185,7 @@ export const artDirectSchema = obj({
 	}),
 	scenes: arr(sceneSchema, {
 		minItems: 1,
-		description:
-			'按剧情顺序列出要排的各场，整章一次交齐，不要一场一场分开调用。',
+		description: '按剧情顺序列出本次要交的场次，sceneId 用剧本场景编号。',
 	}),
 })
 

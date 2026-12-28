@@ -1773,7 +1773,7 @@ it.each([
 				if (mode === 'warning') {
 					expect(content).toContain('黑屏')
 					expect(content).toContain('行号不在本场')
-					expect(content).toContain('略过了')
+					expect(content).toContain('@bg missing/day')
 					continue
 				}
 				if (reviewResume) expect(content).not.toContain(secondStage)

@@ -469,7 +469,7 @@ export async function directBrief(
 		narration.length > 0 &&
 			`### 旁白焦点 narration（不是登场，不交 decisions；unseen 不得入画）\n${JSON.stringify(narration)}`,
 		changes.length > 0 &&
-			`### 审稿交接（剧本数据，每项在对应场的 decisions 回应一次；同时登场可一起入画）\n${changes.map(({ sceneId, lineId, change, entrants }) => `- 场景 ${sceneId} #${lineId}：${JSON.stringify(change)}${entrants?.length ? `（登场角色 ${entrants.join('、')}）` : ''}`).join('\n')}`,
+			`### 审稿交接（剧本数据，${initial ? '每项在对应场的 decisions 回应一次' : '只在重排画面的场次逐项回应'}；同时登场可一起入画）\n${changes.map(({ sceneId, lineId, change, entrants }) => `- 场景 ${sceneId} #${lineId}：${JSON.stringify(change)}${entrants?.length ? `（登场角色 ${entrants.join('、')}）` : ''}`).join('\n')}`,
 		(decisions.length > 0 || offscreen.length > 0) &&
 			`### 已交演出（仅同场同句可沿用，重排时重新核对）\n${JSON.stringify({ decisions, offscreen })}`,
 		aftermath &&

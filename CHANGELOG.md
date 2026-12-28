@@ -65,6 +65,11 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### Fixed
 
+- Repainting one character in a chapter no longer expands to other chapters or unrelated pictures. Invalid chapter moves and incomplete reorders leave the project unchanged.
+- Batch replacement validates the full selection before saving. Turning off setting edits also leaves the glossary alone. Editing a series entry no longer copies private work overrides back into it.
+- Crew updates now distinguish approval from starting work, and adopting artwork from updating a playable edition. Removed the unsupported finalization action.
+- Changing or fulfilling a promise in story mode closes the corresponding old promise, not a separate private agreement.
+- To check an existing project for catalog inconsistencies or suspected setting conflicts without modifying it, close it and run `node scripts/check-project.mjs <project-directory>` from the source checkout.
 - If the image service may have charged you but no picture arrived, you can choose whether to redraw that picture. Other pictures can continue without waiting for your decision.
 - The studio now counts the pictures needed for the current outfits and expressions, without counting a shorthand name as another drawing.
 - Changing a line that brought someone back no longer silently reuses the old cue. Screening also catches a character who appears too early even when the background changes on time.
@@ -149,6 +154,11 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### 修复
 
+- 指定一章重画角色时，不再扩大到其他章节，也不夹带无关图片。移动目标不存在或排序清单不完整时，原目录保持不变。
+- 批量替换先核对完整范围再一起保存。选择不改设定时，术语表也不动。修改系列设定不再带入单部作品的私有内容。
+- 制作组会区分已批准与已开工、采用图片与更新游玩版。移除了实际无法执行的封版操作。
+- 在「进入故事」里，改约或履约后相应的旧约不再挂着，其他私下约定仍单独保留。
+- 要检查旧工程的目录不一致或疑似设定串用，可关闭工程后在源码目录运行 `node scripts/check-project.mjs <工程目录>`。检查不改工程。
 - 画图请求可能已计费却没收到图片时，你可以单独决定是否重画这一张。其他图片不用停下来等。
 - 制作台按实际造型和表情估算还需画的图，不再把简写当成另一张图。
 - 改写人物回场的句子后，原来的回场安排不再自动生效。换景和登场写在同一句时，成片检查也能发现提前出现的人物。

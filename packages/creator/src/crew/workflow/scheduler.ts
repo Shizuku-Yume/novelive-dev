@@ -1273,6 +1273,8 @@ export class CrewWorkflowScheduler {
 					]
 					if (!doubts.length) return
 					direction.revising = true
+					if (!direction.automatic)
+						return `只复查创作者本次要求的改动，忽略无关的整章提示。仅改声音时不得重排画面或登记新图。确需修正时按原返工要求用一次 art_direct 只交受影响的场次，否则不用再交：\n${doubts.join('\n')}`
 					return `整章排完了，再看一眼这几处。该改的场次用一次 art_direct（各场 replaceScene: true）重排，没问题的不用动，不用逐条解释：\n${doubts.join('\n')}`
 				}
 				if (continuation) {

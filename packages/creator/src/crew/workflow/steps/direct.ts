@@ -55,17 +55,10 @@ export async function directPrompt(
 		output.revision === project.store.getChapter(workId, chapterId)?.revision
 	return [
 		request
-			? `创作者要求重排章节「${title}」（${chapterId}）的演出：${request}\n台词不动。剧本、角色造型、地点和已有素材都附在下面，直接调用一次 art_direct，在 scenes 里交齐全部场次。仅在重排画面的场次填 replaceScene: true 并给出完整指令；只改声音时填 directives: []，不替换画面、不登记新图。`
-			: `请完成章节「${title}」（${chapterId}）的舞台分镜调度。剧本、角色造型、地点和已有素材都附在下面，直接调用一次 art_direct，在 scenes 里交齐全部场次，编排背景、立绘站位、表情切换与 CG，并登记要新画的素材。已有调度保留，只补缺少的指令，不要重复或整场替换。`,
-		`在 art_direct 的 summary 里用一两句话说明本章的演出重点，不另发总结。沿用舞台、不加指令的场次也要列出，填 directives: []。补交时只提交缺少或失败的场次。\n${densityGuide[density]}`,
-		request
-			? '按创作者的要求编排动作，不为动作补图。'
-			: '先通读整章再分配图。按信息而非拍数取舍：对手、揭示身份、动作成败、关系转折和物件变化只有一拍也要交代。先复用已有状态和演出，别为同一作用重复画图；仅亮暗变化用 filter，仅局部变化优先 localEdit。需要新姿势时在本场登记 pose 并安排切回。不为只在插画里出现的造型再配站姿和表情。',
-		!request &&
-			'逐场回应审稿交接：decisions 填 lineId、mode、必要的 target；保留文字要填 reason。逐句核对每位说话人和明确登场者：本人在台上、在当前可见插画或群像中，或本场 offscreen 填 lineId 和 characterId 并清场或压暗易被误认的人。多人换人时新来者先独占一句，再恢复对手。只是加入则留住对话对象。关键行动进行中不为省图清空主角或对手；谁出手决定结果，就用可辨认的图交代。不添台词、停顿，不提前揭面。',
-		'每次切入事件 CG 或关键姿势，在所属场 aftermath 按切入句填 lineId 和去向 mode：return 切回、event 接下个事件、transition 转场、end 保持到章末。除 end 外列出结果已改变的旧图 retired 或退场人物 absent；确无变化填 unchanged:true。以实际指令安排撤下和接续，核对露出的底图和再下一句，别复原失效状态，也别虚构动作。',
-		!request &&
-			'运镜另算：仅当已画好的反应值得单独看一拍时，用 performances 的 focus 推近，下一句恢复。不要为推镜添图，不加停顿或冲击。',
+			? `创作者要求重排章节「${title}」（${chapterId}）的演出：${request}\n只改指定部分，不重审无关旧镜头。未改场次只交 sceneId 和 directives: []。只改声音时另填指定声路，不替换画面、不登记新图。重排画面的场次用 replaceScene: true 交完整调度，按新画面重交本场全部审稿回应 decisions、画外声明 offscreen 和事件去向 aftermath，仍适用的旧交接也要列出。`
+			: `请完成章节「${title}」（${chapterId}）的舞台分镜调度。保留已有调度，只补缺少的演出与素材，不整场替换。逐句核对具名说话人和明确登场者：本人当句可见，或按句标 offscreen。登场者不提前入画。每次切入事件 CG 或关键姿势都在切入场交 aftermath。运镜只可用 performances 的 focus 推近已画好的反应，下一句恢复。`,
+		'剧本、角色造型、地点和已有素材都附在下面。直接调用一次 art_direct，在 scenes 里按顺序交齐全部场次，不重复读取清单和剧本。资料缺失、确需核对实图或局部改图选区时才按需查阅。沿用原舞台也交 directives: []。补交只交失败、遗漏或明确重开的场次；已交场次等整章复查或创作者要求修改时再动。不另发总结。',
+		densityGuide[density],
 		current &&
 			`### 编剧留给导演的提示（原文段号，仅供参考，以现稿和创作者要求为准）\n${notes.join('\n')}`,
 		await directBrief(project, { workId, volumeId, chapterId }, !request),

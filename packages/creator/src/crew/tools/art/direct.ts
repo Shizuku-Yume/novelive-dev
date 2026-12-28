@@ -685,9 +685,7 @@ async function directScene(
 
 	const warnings: string[] = []
 	if (merged.skipped.length)
-		warnings.push(
-			`素材没有登记，略过了 ${merged.skipped.join('、')}；确实要用就登记后补交。`,
-		)
+		warnings.push(`以下素材没有登记，已略过：${merged.skipped.join('、')}。`)
 	const plannedAssetIds: string[] = []
 	const cuts = new Map<string, Cut>()
 	let saved: SceneDetails | undefined
@@ -860,12 +858,12 @@ async function directScene(
 				if (arrange && index === 0 && opensBlack(placed))
 					warnings.unshift(
 						opening
-							? '本章开头没写背景，已先接上一章末尾的画面；地点不同就补一条 bg。'
-							: '本章开头没有背景，玩家会看到黑屏，请补一条 bg。',
+							? '本章开头没写背景，已先接上一章末尾的画面，请核对地点。'
+							: '本章开头没有背景，玩家会看到黑屏。',
 					)
 				if (misplaced)
 					warnings.unshift(
-						`${misplaced} 条指令的行号不在本场，已接在各自前一条指令后面；位置不对再补交这一场。`,
+						`${misplaced} 条指令的行号不在本场，已接在各自前一条指令后面，请核对位置。`,
 					)
 				const original = target.source
 				let formatted =
@@ -1179,7 +1177,7 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 		name: 'art_direct',
 		label: '舞台调度与资产规划',
 		description:
-			'仅限分镜导演调用：校验并写入整章各场的舞台调度，自动合并同义表情并登记待绘制的美术资产。',
+			'校验并写入指定场次的舞台调度，自动合并同义表情并登记待绘制的美术资产。',
 		parameters: artDirectSchema,
 		executionMode: 'sequential',
 		replay: 'never',
@@ -1399,8 +1397,6 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 							...[...(direction?.reopened ?? [])].map(
 								([id, message]) => `前场调度改变，请补交场景 ${id}：${message}`,
 							),
-							text.includes('的背景画的是') &&
-								'逐场核对：背景画的不是这场戏发生的地方，就登记新背景，把那一场带 replaceScene 重交；说明里只写真正换了的。',
 						]
 							.filter(Boolean)
 							.join('\n'),
