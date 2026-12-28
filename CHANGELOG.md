@@ -8,181 +8,101 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 ### English
 
+**Before you upgrade:** opening a project upgrades its usage records, and Novelive 0.3.8 can no longer open it. Back up the project folder first if you may need to go back. Story packages that use music, ambience, a face kept in shadow, or the new letter, signature and intertitle styles can't be opened in 0.3.8, so your readers need to update too.
+
 #### Added
 
-- Add music you have permission to use in work settings and describe its mood. Choose a track for a scene or let the director choose. Exported books play it offline.
-- Set rain, wind, crowd, fire or night insects for a scene. Turn ambience on in playback settings to hear it. Mute both channels from the player.
-- The director can plan a key gesture for a lead, reuse a group portrait for bystanders, and keep a face in shadow until the reveal. Event-only outfits no longer need a standing portrait.
-- For a change to one prop, the director can select part of an approved background. The new version preserves everything outside the selection.
-- In the script editor, distinguish letters, signatures and intertitles from ordinary narration. The writer can also carry a short action straight into the next line of dialogue.
-- Finished books keep the last page visible. Replay, return to the library, or enter the story if the project or installed edition is available in your library. Ongoing works still show the latest-progress notice.
-- Try a passage as text first, then optionally add a background and up to two characters. See which images can be reused and confirm how many to generate. You can adopt the dialogue and available images even if some are missing.
-- When you check a source in the story bible, returning brings you back to the same entry and search results.
-- Review or correct a portrait’s facing direction and asymmetric details in the story bible. The director can use these notes when planning a conversation. If two characters face away, compare a position swap in screening before applying it to the draft. No image is flipped.
-- In Enter the story, select a previous line to start a separate branch. You can see where each route split, review public choices and outcomes, and return to completed routes.
-- In Live preview, select a passage to adjust its staging or ask the director for suggestions. Compare versions before adding changes to the draft.
-- Check a scene or chapter locally for characters who linger or expressions that change a line late. To review scenery, actions or props with a vision model, choose which frames to send.
-- Compare adjacent shots for a missing prop, a change of clothing or an expression that resets after an illustration. You choose whether to send the two frames for visual review.
-- Local screening can flag a long passage repeated in another scene, even when the speaker changes. You can compare both locations and keep deliberate repetitions.
-- Screening can take you to a line where a planned change is missing or the wrong person appears to be speaking. The director can keep a voice offstage or leave a change to the text and explain why.
-- Screening checks what returns after an illustration or gesture and who is shown during an introduction. When a voice is hard to place in a crowd, the speaker’s name can include a location for that line.
-- A brief appearance no longer needs a portrait up front. The director can still request one when a scene needs it.
-- In Enter the story, you can speak privately to someone in the scene. Different storylines keep separate records of who learned what and who holds each item.
-- Enter the story keeps the names you mention in dialogue without treating them as proof of someone’s identity. People you meet appear in the cast even without a portrait, with names instead of speaker numbers.
+- Try a passage before producing a whole book: read it as text first, then optionally add a background and up to two characters after confirming how many images to draw. You can adopt the result even if some images are missing, and production reuses the adopted artwork.
+- Add your own music to a work and describe its mood, then choose a track for each scene or let the director choose. Scenes can also have rain, wind, crowd, fire or night insects. Ambience is off until you turn it on in playback settings, both can be muted from the player, and exported books play them offline.
+- The director can give a lead a key gesture, share one group portrait among bystanders, keep a face in shadow until the reveal, move in briefly on a reaction, and change one prop while leaving the rest of an approved background untouched.
+- Letters, signatures and intertitles can look different from ordinary narration, and a short action can lead straight into the next line of dialogue. When a voice is hard to place in a crowd, the speaker's name can show where it comes from.
+- In Live preview, select a passage to adjust its staging or ask the director for suggestions, then compare versions before adding changes to the draft.
+- Review playback in the studio finds characters who linger, expressions that change a line late, missing changes, unclear speakers and long repeated passages, and takes you to the line. You can also send frames you choose to a vision model to check props, clothing and expressions between shots.
+- Note a portrait's facing direction and asymmetric details in the story bible so the director can plan conversations. When two characters face away from each other, you can compare a position swap before applying it. Images are never flipped. Returning from the source text now brings you back to the same entry and search results.
+- In Enter the story, start a new branch from any earlier line, see where routes split and what you chose, and return to completed routes. You can speak privately to someone in the scene, and each route keeps track of who knows what and who holds each item.
+- Book usage adds up one work's whole production: images drawn against the estimate, currently rejected candidates, and requests, tokens and images for each production step. Open it from **Book usage** in the studio, or filter the Usage page by work. It shows no prices. Tokens the provider didn't report are marked, and requests made before the upgrade appear as "Step not recorded".
 - Turn a selection from one storyline into a separate, editable side story without changing the original work or your saves.
-- Crew members can look up the source, script and story notes up to a particular chapter. They can also consult examples of techniques such as planting clues, pacing a scene and composing an illustration.
-- Changes the crew suggests to a work’s rules take effect only after you approve them. You can edit a rule’s wording, role and chapter in work settings.
-- Conversations now offer read-only, no-image and selected-line editing modes for a single task.
+- Finished books keep the last page visible, with options to replay, return to the library, or enter the story when the project or installed edition is available.
+- The crew can look up the source, script and story notes up to a chosen chapter. Rules they suggest take effect only after you approve them, and you can edit them in work settings. You can also limit a single request to reading, to no images, or to the selected lines.
 
 #### Changed
 
-- Compare the initial image estimate with the estimates after outline approval and storyboarding. The studio keeps the current total and images drawn in view. If production runs well over the initial estimate, it lets you know once without stopping.
-- Books using the same image model and account share up to four simultaneous requests. If the provider’s queue fills up, Novelive sends fewer at a time.
-- You can expand a failed drawing’s details to see the provider’s error code, type and message, even after reopening the book.
-- Sample previews show when the writer is preparing notes or writing. The first ordinary line appears at once. If a provider can’t list its models, you can still enter a model ID and return to the same passage.
-- When setting up your first sample, enter the endpoint, API key and text model ID together. Save to return to the selected passage, or leave the ID blank to fetch the provider’s list.
-- When a provider lists its models, settings flag unlisted IDs and suggest a correction for a unique spelling match. Custom IDs still work.
-- For a single chapter, review the original and confirm the outline directly. Splitting and bulk edits are still available.
-- Play chapters while artwork is unfinished or drawing is off. Missing pictures are marked as placeholders and update when you adopt the artwork. Retrying an unchanged publication no longer sends the chapter back to the writer.
-- After applying script edits, replay from the first change without moving your reading position or overwriting a save.
-- The writer and reviewer can compare recurring phrases with a short passage from the preceding chapter. The director can tell the artist which props, clothing and expressions should stay the same or change between shots.
-- Imported books show the opening passage rather than publishing progress. During playback, menus stay dark, saves put the scene first, and the ending leaves the final artwork visible.
-- Letters line up with narration and have a clearer next-line indicator. Artwork warnings now explain in your language when you can keep playing with a placeholder.
-- The writer can consult a guide to pacing dialogue and distinguishing reported events from flashbacks. The reviewer now checks who actually witnessed an event.
-- The director can briefly move in on a character’s reaction and restore the framing on the next line. Pauses and impacts are reserved for requested staging changes.
-- Characters pick up a little color from the scene, and listeners are slightly dimmer during dialogue. Turn off Character lighting to use the original colors. Switching expressions no longer makes the background show through.
-- Choose a reading style for each work and preview its title from the play settings. Resuming a story still takes you straight to your place.
-- Jump from a crew role to its active provider. Request details show the recorded connection, model and cache usage when available.
-- At the end of a first-chapter playtest, you can approve the published version directly. If you played a draft, you can return to the script instead.
-- You can choose your source file and review the import before setting up a model.
-- Recent works now distinguish the editable project from an installed copy, even when their titles match. You can open the first conversations in a long list while the rest load.
-- The studio shows how to start or resume production and hides actions that need finished artwork or a playable chapter.
-- Long conversations keep the current request and references while sending fewer duplicate copies of material the crew has already read.
-- If a drawing request was sent but its outcome is unknown, the queue now asks which image to regenerate. Resuming production no longer resends those requests.
-- The usage page groups requests by source, including production, conversations, producer updates and interactive stories. Opening a project upgrades its usage records. Back it up first if you need to keep using an older version of Novelive.
-- Chapter readers receive the source text with their assignment and can look up more when needed.
-- The director submits staging notes with the scene and only needs to finish missing scenes after a partial delivery.
+- Play chapters while artwork is unfinished or drawing is turned off. Placeholders are replaced when you adopt the artwork.
+- The studio shows images drawn against the current estimate and lets you compare the estimates made at import, after outline approval and after storyboarding. It tells you once, without stopping, if production runs well over the first estimate.
+- Image requests that may have gone through without returning a picture are no longer resent on their own. You decide for each one whether to redraw it, and other images carry on meanwhile.
+- Works that share an image model and account draw up to four images at once, fewer when the provider's queue is full.
+- When setting up your first sample, you can enter the endpoint, API key and text model ID together, or type a model ID yourself if the provider can't list models. Settings suggest a correction for a likely typo. You can choose a book and review the import before setting up any model.
+- The usage page groups requests by source, such as production, conversations and interactive stories. Request details show the connection, model and cache use when available.
+- The writer and reviewer compare recurring phrases with the preceding chapter, the reviewer checks who actually witnessed an event, and the director tells the artist which props, clothing and expressions carry over between shots.
+- Brief appearances and event-only outfits no longer need a portrait up front.
+- Enter the story no longer treats a name you mention as proof of who someone is, and people without portraits appear in the cast by name.
+- Imported books show their opening passage in the library, and Recent works tells an editable project apart from an installed copy.
+- Characters pick up some color from the scene and listeners are slightly dimmer. Turn off Character lighting for the original colors. Each work can also have its own reading style.
+- A single-chapter book goes straight to reviewing the original and confirming the outline. You can approve a first chapter at the end of its playtest, and replay from the first change after applying script edits.
+- Removed the finalization action, which did nothing.
 
 #### Fixed
 
-- Repainting one character in a chapter no longer expands to other chapters or unrelated pictures. Invalid chapter moves and incomplete reorders leave the project unchanged.
-- Batch replacement validates the full selection before saving. Turning off setting edits also leaves the glossary alone. Editing a series entry no longer copies private work overrides back into it.
-- Crew updates now distinguish approval from starting work, and adopting artwork from updating a playable edition. Removed the unsupported finalization action.
-- Changing or fulfilling a promise in story mode closes the corresponding old promise, not a separate private agreement.
-- To check an existing project for catalog inconsistencies or suspected setting conflicts without modifying it, close it and run `node scripts/check-project.mjs <project-directory>` from the source checkout.
-- If the image service may have charged you but no picture arrived, you can choose whether to redraw that picture. Other pictures can continue without waiting for your decision.
-- The studio now counts the pictures needed for the current outfits and expressions, without counting a shorthand name as another drawing.
-- Changing a line that brought someone back no longer silently reuses the old cue. Screening also catches a character who appears too early even when the background changes on time.
-- If a volume outline is missing its summary, the archivist now sees what to fill in instead of being told the outline is complete.
-- Fixed an issue where a rejected sample request showed only a generic error. You can now see the service’s explanation when available and open model settings without losing your selection.
-- A successful retry clears the writer’s old sample error in the studio. The original failure remains in session history.
-- The writer now checks for passages accidentally adapted in two scenes. Intentional quotations and repetitions can stay.
-- Fixed an issue where reconnecting mid-scene could splice two different versions of the story together.
-- Fixed a problem where a correction sent as the writer finished a chapter could be left unanswered.
-- Undo in a request to the writer or director now edits that request, not the script.
-- After changing a style description, save it before asking AI for help or generating a test image. This prevents using the previous description by mistake.
-- Total input tokens and the cache read percentage now include cache writes reported on new requests.
-- Fixed a problem where only the first image was kept when the image service returned several options for the same asset.
-- When one model ran out of quota, production showed as running but did nothing for hours, even after switching models. It now stops right away, shows when the quota comes back, and continues as soon as you switch to another model.
-- When a provider dropped the connection partway through a long reply, production stopped with "unknown error". It now reconnects and carries on by itself.
-- Error messages now say what went wrong, including the provider's own words, instead of asking you to "check the delivery status".
-- If the visuals of one chapter fail, the other chapters still get made. Retrying only redoes that chapter.
-- The studio now says when a chapter is using stand-in images, and **Retry all** redraws them and updates the published chapter.
-- Fixed an issue where queued images kept retrying after the provider ran out of quota. Drawing pauses for that model and account, but writing and staging can continue. If the provider gives a reset time, you’ll see it with the reason for the pause.
-- Fixed an issue where resuming production could generate pictures that a revised scene no longer used.
-- Fixed an issue where an interrupted illustration brief could be sent with a different drawing request.
-- Changing a model no longer throws away reviews and staging that are already finished.
-- Good expression images are no longer rejected and redrawn because of a slightly different outline or trousers cut out with the background. Missing parts are filled in from the base portrait.
-- Stopping production while images were being reviewed marked them as rejected, so they would be drawn again. They now stay in place and are reviewed when you continue.
+- Fixed problems where repainting, batch replacement, series settings edits, or chapter moves could affect things outside what you selected.
+- Fixed crew replies that reported work as started or an edition as updated when it was only approved, adopted, paused or queued. If some files can't be written after a replacement, the reply now says what is waiting to be recovered.
+- Fixed production appearing to run for hours after a model's quota ran out. It now stops, shows when the quota returns and resumes when you switch models. An image quota pauses drawing only, so writing and staging continue.
+- Fixed production stopping with "unknown error" when the provider dropped a long reply. It now reconnects, and error messages include the provider's own explanation.
+- Fixed a failure in one chapter's visuals holding up the other chapters. The studio names chapters using stand-in images, and Retry all redraws them.
+- Fixed finished work being redone or wrongly rejected: changing models keeps completed reviews and staging, good expression images are no longer redrawn, stopping during review keeps the images, and all returned candidates are kept.
+- Fixed pictures being drawn for scenes that had since been revised, or with another picture's instructions after an interruption.
+- Fixed story mode splicing two versions after a reconnect, or keeping an old promise after it was changed or fulfilled.
+- Fixed characters appearing too early or returning on an outdated cue after a line was rewritten.
+- Fixed a correction sent as the writer finished a chapter going unanswered, undo in a request box changing the script, and AI help using a style description that had not been saved.
+- Fixed total input tokens and the cache read percentage leaving out cache writes on new requests.
 
 ### 简体中文
 
+**升级前请注意：**打开工程时会升级其中的用量记录，之后 Novelive 0.3.8 无法再打开它。如果可能需要退回旧版，请先备份工程目录。使用了配乐、环境声、遮面演出，或书信、署名、报幕样式的作品包，在 0.3.8 中无法打开，读者也需要升级。
+
 #### 新增
 
-- 在作品设置中导入有权使用的本地配乐，标明情绪。在剧本里为每场选曲，或交给导演选择。导出的作品包可以离线播放。
-- 每场可选雨声、风声、人群、炉火或虫鸣。在游玩设置里开启环境声，播放时可一键静音。
-- 导演可以为主要角色安排关键手势，让在场的围观者共用一张群像，或把面容留到剧情揭晓时再照亮。只在事件插画中出现的造型不再单画站姿。
-- 道具变化时，导演可以选取定稿背景的一部分来改。新版本保留选区外的原画。
-- 在剧本里可以将整句旁白改为书信、署名或报幕。编剧也可以让短动作直接接入下一句对白。
-- 全书读完后保留末页，可重新播放或回到书库。书库中有可用的工程或对应安装版本时，还能「进入故事」。未完作品仍提示已读到最新进度。
-- 开工前可以先试写一段，再决定是否配上背景和最多两名人物。先看可复用的图，确认新画张数后才发送请求。图没画全也能采用，正式制作会沿用已采用的图、参考这段台词。
-- 从设定集查阅原文后，返回会回到原来的档案、搜索结果和阅读位置。
-- 可以在设定集核对立绘的朝向和非对称细节。导演首次安排双人对话时会参考这些信息。成片检查发现人物背对彼此时，可以对比原版和互换站位的效果，再决定是否采用到草稿。不会翻转图片。
-- 在「进入故事」的回看里，选中一句再决定是否另走一条线。可以查看分叉位置、回顾公开选择和已知结果，也能回到已结束的路线。
-- 在剧本的「预览编辑」中，可以选一段戏亲自改演出，也可以请导演提建议。对照播放后再选要放进草稿的改动。
-- 成片检查可以在本地找出角色长时间留在场上、表情晚一句才切换的位置。要让视觉模型核对场景、动作或道具，可以先选要发送的画面。
-- 成片检查可对照姿势或插图切换前后的画面，核对手持物、衣着与神情是否接得上。是否将两帧送交视觉模型，由你决定。
-- 成片检查可以在本地找出不同场次里重复的长段台词或旁白，即使说话人换了也能对照两处位置。刻意重复的段落可以保留。
-- 成片检查能定位到画面没跟上剧情、容易认错说话人或新来者的那一句。导演可以明确安排画外音，或说明为什么把变化留在文字里。
-- 插画或动作结束后，成片检查会核对是否又回到旧画面，也会提示旁白介绍的人与镜头不符。群像里难辨谁在说话时，名字条可以只在这一句标出声音来自哪里。
-- 临时出场的角色或造型不必提前画立绘。分镜确实需要时，导演仍能安排上台。
-- 在「进入故事」里，可以单独和在场的人说话。每条分支分别记录谁知道了什么、物品到了谁手里。
-- 「进入故事」保留你在对话中提到的名字，不再把提名当成认出了眼前的人。没画立绘的人也会出现在人物栏，台词署名显示称呼而不是数字。
-- 可以从一条故事线选取片段，整理成可编辑的独立番外，不修改原作和存档。
-- 制作组可以按「截至哪一章」查原文、剧本和设定，也能按需查阅伏笔、情感节奏、构图等创作方法和示例。
-- 制作组提议的规则经你确认才生效。在作品设置里可以修改规则内容、适用职务和章节。
-- 和制作组对话时，可以把本次委托限定为只读、不出图或只改选中的剧本台词。
+- 制作整本书之前，可以先试写一段：先看文字，再决定是否配上背景和最多两名人物，并在确认新画张数后出图。图没画全也能采用，正式制作会沿用已采用的图。
+- 可以为作品导入自己的配乐并标明情绪，为每场选曲，或交给导演选择；每场还可以选雨声、风声、人群、炉火或虫鸣。环境声默认关闭，可在游玩设置中开启，播放时能一键静音，导出的作品包可以离线播放。
+- 导演可以为主要角色安排关键手势，让围观者共用一张群像，把面容留到揭晓时再照亮，在人物反应时短暂推近镜头，也可以只改定稿背景里的一件道具，其余原画保持不变。
+- 书信、署名和报幕可以与普通旁白区分显示，短动作可以直接接入下一句对白。群像里难辨谁在说话时，名字条可以标出声音来自哪里。
+- 在「预览编辑」中，可以选一段戏调整演出，或请导演提建议，对照播放后再决定放进草稿的改动。
+- 制作台的「成片检查」可以找出长时间留在场上的角色、晚一句才切换的表情、没跟上的变化、不清楚的说话人和重复的长段落，并定位到对应台词。也可以挑选画面交给视觉模型，核对换镜前后的持物、衣着和神情。
+- 可以在设定集里记录立绘的朝向和非对称细节，供导演安排对话时参考。人物背对彼此时，可以先对比互换站位的效果再采用；图片不会翻转。从原文返回设定集时，会回到原来的档案和搜索结果。
+- 在「进入故事」中，可以从之前任意一句另开一条线，查看分叉位置和已做的选择，回到已结束的路线。也可以单独和在场的人说话，每条线分别记录谁知道了什么、物品在谁手里。
+- 「全书用量」汇总一部作品的整个制作过程：已画张数与预估、当前已退回的候选图，以及每个制作步骤的调用次数、Token 和图片数。在制作台点「全书用量」，或在用量页按作品筛选即可查看。这里不换算金额；服务商未报告的 Token 会标明，升级前的请求显示为「步骤未记录」。
+- 可以从一条故事线选取片段，整理成可编辑的独立番外，不影响原作和存档。
+- 全书读完后保留末页，可以重新播放或回到书库；书库里有可用的工程或安装版时，还可以进入故事。
+- 制作组可以按指定章节查阅原文、剧本和设定。他们提议的规则经你确认才生效，并可在作品设置中修改。单次委托还可以限定为只读、不出图或只改选中的台词。
 
 #### 改进
 
-- 制作台显示已画张数和当前预计总量。打开估算详情，可以对照导入时、确认目录后和分镜完成时的三次预估。明显超出首估时只提醒一次，不中断制作。
-- 多本作品共用同一账号和图片模型时，最多同时画四张图。服务商队列拥堵时会减少同时绘制的张数。
-- 图片绘制失败后，可以展开详情查看服务商返回的错误代码、类型和原文。重新打开作品后仍可查看。
-- 样片会显示编剧正在备料还是写稿，普通首句初次播放时直接显示。取不到模型列表时，可手动填入模型名并回到原选段。
-- 首次看样片时，在同一处填好接口地址、密钥和文字模型 ID，保存后就回到原选段。也可以留空模型 ID，先获取列表。
-- 取到供应商的模型列表后，设置会提示未列出的模型名。只有一个近似拼写时可直接改用，仍能保存自定义名称。
-- 只有一章时，可直接看原文、确认目录。仍可拆分章节，在「更多操作」里批量编辑。
-- 关闭绘制或配图还没画完时，也可以发布章节试玩。缺图处会标明占位，采用新图后更新。重试发布时，已经写好、没有改动的章节不再重写。
-- 剧本改动应用后，可以从第一处改动直接重看，不改变阅读进度，也不覆盖存档。
-- 编剧和审稿可以对照前一章的原文和台词，核对反复出现的用语。导演可以交代换镜前后哪些持物、衣着和表情要保留，哪些要变。
-- 导入作品的书库卡片展示开篇摘录，不再显示制作进度。游玩菜单保持暗色，存档优先展示场景和台词，结尾不再遮暗整幅画面。
-- 书信正文与旁白的起读位置对齐，继续标记更醒目。缺图提示会用当前界面语言说明能否先用占位图游玩。
-- 编剧可以按需查阅转述与点击节奏的写作方法。审稿时会核对谁亲历、谁转述，避免把传闻写成事实。
-- 导演可以在人物反应时推近镜头，下一句恢复原景。不再规定每场换几次表情，停顿和冲击留给主动要求的演出调整。
-- 人物会略微融入背景光色，对话时听者稍暗。关闭「角色光照」即可显示原色。切换表情时，背景不再从脸和衣服上透出来。
-- 可以在游玩设置里为每部作品选择阅读风格、预览标题。继续游玩仍直接回到上次的位置。
-- 从职务设置可以直接查看生效的供应商。用量页可逐次核对请求的连接、模型和已报告的缓存用量。
-- 试玩首章正式版本后，可以直接在章末确认本章。试玩未应用的草稿时，章末会提供返回剧本的入口，避免误确认旧版本。
-- 还没配置模型时，也可以先选书，查看导入结果。
-- 书库「最近打开」会区分同名的创作工程和安装版。会话很多时，首批会话载入后就能打开，不必等整张列表。
-- 制作台会提示如何开始或继续制作。还没有画面或可玩章节时，相关操作暂不显示。
-- 长会话会保留当前要求和参考依据，减少重复发送读过的同一份资料。
-- 已发出却没拿到结果的绘图请求，可以在制作队列逐张决定是否重画。继续制作不会自动重发这些请求。
-- 用量页可以按来源查看请求，区分制作、对话、制片通报和进入故事等活动。打开工程时会升级用量记录，如需继续使用旧版，请先备份工程。
-- 资料员派出的核读助手接到任务时就能看到章节原文，需要时仍可继续查阅。
-- 导演随演出一起交付说明，部分场次未完成时只需补齐缺少的场次。
+- 配图还没画完或关闭绘制时，也可以试玩章节；采用正式图后会替换占位图。
+- 制作台显示已画张数和当前预计总量，可对照导入时、确认目录后和分镜完成时的三次预估。明显超出首次预估时提醒一次，不中断制作。
+- 已经发出、却没有拿到图片的绘图请求不会自动重发。可以逐张决定是否重画，其他图片继续制作。
+- 使用同一账号和图片模型的作品，最多同时画四张图；服务商队列拥堵时会减少。
+- 首次试写时，可以一次填好接口地址、密钥和文字模型 ID；服务商无法列出模型时可手动填写。模型名疑似拼错时，设置会给出建议。配置模型之前，也可以先选书并查看导入结果。
+- 用量页可以按来源查看请求，如制作、对话和进入故事。请求详情在有记录时显示连接、模型和缓存用量。
+- 编剧和审稿会对照前一章核对反复出现的用语，审稿会核对谁亲历过事件，导演会告诉画师换镜前后哪些持物、衣着和表情要保留。
+- 临时出场的人物和只在事件插画里出现的造型，不必提前画立绘。
+- 「进入故事」不再把你提到的名字当成认出了对方；没有立绘的人也会以称呼出现在人物栏。
+- 书库卡片展示导入作品的开篇摘录，「最近打开」区分创作工程和安装版。
+- 人物会略微融入场景光色，对话时听者稍暗；关闭「角色光照」即可显示原色。每部作品还可以单独选择阅读风格。
+- 只有一章的书直接查看原文并确认目录。首章试玩到章末可以直接确认；应用剧本改动后，可以从第一处改动开始重看。
+- 移除了实际无法执行的封版操作。
 
 #### 修复
 
-- 指定一章重画角色时，不再扩大到其他章节，也不夹带无关图片。移动目标不存在或排序清单不完整时，原目录保持不变。
-- 批量替换先核对完整范围再一起保存。选择不改设定时，术语表也不动。修改系列设定不再带入单部作品的私有内容。
-- 制作组会区分已批准与已开工、采用图片与更新游玩版。移除了实际无法执行的封版操作。
-- 在「进入故事」里，改约或履约后相应的旧约不再挂着，其他私下约定仍单独保留。
-- 要检查旧工程的目录不一致或疑似设定串用，可关闭工程后在源码目录运行 `node scripts/check-project.mjs <工程目录>`。检查不改工程。
-- 画图请求可能已计费却没收到图片时，你可以单独决定是否重画这一张。其他图片不用停下来等。
-- 制作台按实际造型和表情估算还需画的图，不再把简写当成另一张图。
-- 改写人物回场的句子后，原来的回场安排不再自动生效。换景和登场写在同一句时，成片检查也能发现提前出现的人物。
-- 大纲缺少分卷摘要时，资料员会看到具体缺项，不再把部分保存误当成整理完成。
-- 修复模型服务拒绝试写样片时只显示笼统错误的问题。现在可查看服务返回的原因，并保留选段前往模型设置。
-- 同一选段重试成功后，制作台不再把编剧标成「出错」。原来的错误仍可在会话历史中查看。
-- 编剧补写遗漏段落时，会先检查前一场是否已经演过，避免两场重复。有意引用或复现的内容可以保留。
-- 修复「进入故事」断线续写时，可能把两次不同的剧情拼到一起的问题。
-- 修复编剧快写完一章时可能漏掉创作者插话的问题。
-- 在编剧或导演的要求框里撤销时，只改框里的文字，不再误撤销剧本改动。
-- 改过画风描述后，需要先保存才能使用 AI 或生成试画，避免按旧描述出图。
-- 修复总输入 Token 和缓存读取占比漏算新报告的缓存写入量的问题。
-- 修复图片服务为同一素材返回多张候选图时只保留第一张的问题。
-- 修复一个模型额度用完后，制作一直显示进行中却几小时没有动静、换了模型也没用的问题。现在会立刻停下并写明额度几点恢复，换一个模型就能接着做。
-- 修复供应商中途断开长回复时，制作直接停在「未知错误」的问题。现在会自动重连接着做。
-- 报错会写明到底出了什么事，并附上供应商的原话，不再让你去「核对交付状态」。
-- 一章的画面出错时，其他章照常制作；重试只补这一章。
-- 有图没画成、先用别的图顶着时，制作台会写明是哪几章；点「全部重试」会重画，并换进已发布的章节。
-- 修复图片额度用完后，排队的图片仍在反复重试的问题。同一账号和模型会暂停出图，编剧和分镜仍可继续。服务商提供了恢复时间时，界面会随暂停原因一并显示。
-- 修复修改分镜后继续制作，仍会绘制旧分镜中已不再使用的图片的问题。
-- 修复绘图中断后，画师可能把上一张图的要求带到下一张图里的问题。
-- 更换模型后，已经审完的稿和排好的分镜不再作废重做。
-- 修复画得好好的表情图因为轮廓略有出入、或裤子连背景一起被抠掉而被退回重画的问题。缺的部分会用基准立绘补上。
-- 修复验收图片时停止制作，画好的图被记成「驳回」而要重画的问题。现在这些图会保留，继续制作时接着验收。
+- 修复重画、批量替换、系列设定修改和移动章节时，可能影响到所选范围之外内容的问题。
+- 修复制作组把仅已批准、采用、暂停或排队的操作说成已开工或已更新游玩版的问题。替换后有文件写入失败时，会说明哪些内容等待恢复。
+- 修复模型额度用完后，制作仍显示进行中、几小时没有进展的问题。现在会停下并显示恢复时间，换模型即可继续；图片额度用完只暂停出图，写稿和分镜照常进行。
+- 修复服务商中途断开长回复时，制作停在「未知错误」的问题。现在会自动重连，报错会附上服务商的说明。
+- 修复一章画面出错影响其他章节的问题。制作台会列出暂用替代图的章节，「全部重试」可以重画。
+- 修复已完成的内容被重做或误退的问题：换模型后保留审过的稿和分镜，可用的表情图不再重画，验收时停止制作会保留图片，服务商返回的多张候选图全部保留。
+- 修复修改分镜后仍按旧分镜绘图，以及中断后沿用上一张图要求的问题。
+- 修复「进入故事」断线续写时可能拼接两个版本，以及改约或履约后旧约仍然保留的问题。
+- 修复人物提前出场，以及改写台词后仍沿用旧回场安排的问题。
+- 修复编剧快写完一章时漏掉插话、在要求框里撤销会改动剧本，以及 AI 按未保存的画风描述出图的问题。
+- 修复总输入 Token 和缓存读取占比漏算新请求缓存写入量的问题。
 
 ## [0.3.8] - 2026-12-25
 
