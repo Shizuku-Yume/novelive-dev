@@ -183,6 +183,37 @@ it('图量基线取实际正文；目录相同但篇幅不同、换书及重开�
 		).toMatchObject({ drawn: 0, overrun: false })
 	}))
 
+it('图量：对白后穿插叙述会预留反应表情，跨段复用，导入后与首估一致', () =>
+	hostTest(async ({ root, call }) => {
+		const sourcePath = join(root, '灯.txt')
+		const inspect = async (line: string) => {
+			await writeFile(sourcePath, `第一章 灯\n\n${(line + '\n\n').repeat(100)}`)
+			const result = await call('import.inspect', {
+				sourcePath,
+				encoding: 'utf-8',
+			})
+			if (result.status !== 'ready') throw new Error(result.status)
+			return result
+		}
+		const speech = '「走吧。」'
+		const prose = '他转过身，望着墙上的灯，半晌没有动。'
+		const plain = await inspect(prose + speech)
+		const mixed = await inspect(speech + prose)
+		expect(mixed.pictures.min).toBe(plain.pictures.min + 1)
+		expect(mixed.pictures.max).toBe(plain.pictures.max + 2)
+		const book = await call('import.file', {
+			parseRef: mixed.parseRef,
+			title: '灯',
+			folder: root,
+		})
+		if (book.status !== 'ready') throw new Error(book.status)
+		const forecast = await call('crew.pictureForecast', { workId: book.workId })
+		expect(forecast).toMatchObject({
+			...mixed.pictures,
+			initial: mixed.pictures,
+		})
+	}))
+
 it('图量：相同原文的动作场面、明确为零和未知分别估算；只冻结已确认的目录', () =>
 	hostTest(async ({ root, call }) => {
 		const make = async (

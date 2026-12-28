@@ -10,6 +10,8 @@ const words =
 	/[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Arabic}]+/gu
 const dialogue = /[「『“]|^\s*[—–]/g
 const quotes = /"/g
+const resumedNarration = /(?:[”」』]\s*|"\s+)\p{L}/u
+const turnsPerExpression = 25
 // 只量句内分节的密度，不按人名、地点或动词猜情节。连续标点只算一次。
 const breaks = /[，、,;；:：]+/gu
 
@@ -22,11 +24,14 @@ function count(text: string, pattern: RegExp) {
 export class PictureEstimate {
 	units = 0
 	turns = 0
+	mixed = 0
 	changes = 0
 
 	add(text: string) {
 		this.units += count(text, eastAsian) + 1.5 * count(text, words)
 		this.turns += count(text, dialogue) + count(text, quotes) / 2
+		if (this.mixed < turnsPerExpression && resumedNarration.test(text))
+			this.mixed++
 		this.changes += count(text, breaks)
 	}
 
@@ -42,10 +47,13 @@ export class PictureEstimate {
 
 	range(chapters: number) {
 		// 每章先留背景、表情和事件图，篇幅与对话轮次分别补场景和表情。
+		// 对白后同段接叙述，可能还要表现人物反应。每段至多加一轮，
+		// 表情能跨章复用，全书由此最多多留一组。
+		const turns = this.turns + Math.min(this.mixed, turnsPerExpression)
 		const scenes =
 			3 * chapters +
 			Math.floor(this.units / 500) +
-			Math.floor(Math.min(this.turns / 25, this.units / 100)) +
+			Math.floor(Math.min(turns / turnsPerExpression, this.units / 100)) +
 			this.motion(chapters)
 		return {
 			min: setupPictures.min + scenes,
@@ -75,7 +83,7 @@ export function plannedTotal(drawn: number, pending: number, estimated = 0) {
 	}
 }
 
-// 目录重排会改变原段的章节归属。每次改版后按需缓存每章三个计数，不留正文。
+// 目录重排会改变原段的章节归属。每次改版后按需缓存每章计数，不留正文。
 const chapterStats = new WeakMap<
 	DomainProject,
 	Map<string, { revision: number; chapters: Map<string, PictureEstimate> }>
@@ -118,6 +126,7 @@ export function chapterEstimate(
 		}
 		total.units += chapter.units
 		total.turns += chapter.turns
+		total.mixed += chapter.mixed
 		total.changes += chapter.changes
 	}
 	return { source: total, motion: actions ? motion : undefined }
