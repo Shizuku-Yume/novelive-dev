@@ -62,18 +62,19 @@ export function readModelRequest(
 export function unverifiedImageRequests(
 	project: DomainProject,
 	workId: string,
+	exceptRequestKey?: string,
 ) {
 	const rows = project.database
 		.prepare(
 			`SELECT r.target_id, r.request_key FROM model_request r JOIN task_execution e USING(execution_id)
 			WHERE e.work_id=? AND json_extract(e.input_ref,'$.assetId')=r.target_id AND r.state IN ('requested','accepted','unknown')
-			AND COALESCE(r.result_ref,'') != ? AND (r.retry_approved_at IS NULL OR (
+			AND r.request_key IS NOT ? AND COALESCE(r.result_ref,'') != ? AND (r.retry_approved_at IS NULL OR (
 				e.session_id IS NOT NULL AND e.status='interrupted' AND json_extract(e.input_ref,'$.productionExecutionId') IS NULL
 				AND NOT EXISTS (SELECT 1 FROM asset_attempt a WHERE a.request_key=r.request_key)
 				AND EXISTS (SELECT 1 FROM crew_item i WHERE i.work_id=e.work_id AND i.source_kind='request' AND i.source_id=r.request_key AND i.result_route IS NULL AND i.status='resolved')
 			))`,
 		)
-		.all(workId, localImageStage)
+		.all(workId, exceptRequestKey ?? null, localImageStage)
 	return new Map(rows.map((r) => [String(r.target_id), String(r.request_key)]))
 }
 

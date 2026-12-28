@@ -271,15 +271,17 @@ function BoardPage({
 			</WorkbenchPage>
 		)
 	const { overview, series, stages, rows, preflight } = data
-	// 点一次「继续制作」就能接上的，合成一条提示，不逐项列卡。
+	// 中断和待核实请求分别汇总，不重复列出同一请求的素材卡。
 	const unknownRefs =
 		overview.queue.entries
 			.find((row) => row.workId === workId)
 			?.resumeRefs.filter((ref) => ref.resultUnknown) ?? []
 	const resumable = (item: CrewItem) =>
 		item.sourceKind === 'interruption' ||
-		(item.sourceKind === 'asset_failure' &&
-			unknownRefs.some((ref) => ref.sessionId === item.sessionId)) ||
+		(!!item.imageDeliveryUnknown &&
+			unknownRefs.some(
+				(ref) => ref.requestKey === item.imageDeliveryUnknown?.requestKey,
+			)) ||
 		(item.sourceKind === 'request' && item.actions.includes('retry'))
 	const needs = data.needs.filter((item) => !resumable(item))
 	// 同一章因为同一个原因停下的图只列一张卡，不重复刷屏。
@@ -424,9 +426,13 @@ function BoardPage({
 		!redrawing &&
 		(needs.some(
 			(item) =>
-				item.sourceKind === 'asset_failure' && item.actions.includes('same'),
+				item.sourceKind === 'asset_failure' &&
+				!item.imageDeliveryUnknown &&
+				item.actions.includes('same'),
 		) ||
-			(stopped && roles?.some(({ status }) => status === 'error')) ||
+			(stopped &&
+				!lostImages &&
+				roles?.some(({ status }) => status === 'error')) ||
 			failed.length > 0 ||
 			(!stop && substituted.length > 0))
 	const resume = async (retryFailed = false) => {
@@ -524,7 +530,9 @@ function BoardPage({
 			: overview.title
 	const applicableStages = stages.filter((stage) => stage.applicable)
 	const rowsById = new Map(rows.map((row) => [row.chapterId, row]))
-	const showAssets = needs.some((item) => item.sourceKind === 'asset_failure')
+	const showAssets = data.needs.some(
+		(item) => item.sourceKind === 'asset_failure',
+	)
 	const currentStage = applicableStages.find(
 		(stage) => stage.status === 'current',
 	)
@@ -718,7 +726,9 @@ function BoardPage({
 													: undefined
 												const review = item.sourceKind === 'review_recovery'
 												const count = alike(item).length
-												const issue = placeholderIssue(item)
+												const issue = item.imageDeliveryUnknown
+													? humanizeError('image_delivery_unknown')
+													: placeholderIssue(item)
 												return {
 													id: item.itemId,
 													proposalId: item.proposalId,
@@ -732,15 +742,17 @@ function BoardPage({
 															display(item.reason, t('需要处理'))),
 													detail: review
 														? reviewImpact
-														: count > 1
-															? t('{{count}} 张图因此停下', { count })
-															: (issue?.hint ??
-																display(
-																	item.impact,
-																	item.proposalId
-																		? t('打开会话查看提案并确认')
-																		: display(item.ownerRoute.focus?.label),
-																)),
+														: item.imageDeliveryUnknown
+															? t('素材出错')
+															: count > 1
+																? t('{{count}} 张图因此停下', { count })
+																: (issue?.hint ??
+																	display(
+																		item.impact,
+																		item.proposalId
+																			? t('打开会话查看提案并确认')
+																			: display(item.ownerRoute.focus?.label),
+																	)),
 													urgent: review || Boolean(item.failedAttemptId),
 													picture:
 														count > 1
@@ -827,9 +839,12 @@ function BoardPage({
 									</Button>
 								}
 							>
-								{t('{{count}} 张图没拿到结果，请逐张确认是否重画。', {
-									count: lostImages,
-								})}
+								{t(
+									'未收到 {{count}} 张图，服务商可能已计费。请逐张确认是否重画。',
+									{
+										count: lostImages,
+									},
+								)}
 							</Banner>
 						)}
 						{onlyText?.requestKey && !stopped ? (

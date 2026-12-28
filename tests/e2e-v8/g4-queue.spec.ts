@@ -203,7 +203,7 @@ test('G4 4、5、11 / R608、609 / S31 / C08：队列操控与执行投影同源
 				).toBeVisible()
 				await page.getByTestId('open-studio').click()
 				await expect(page.getByTestId('studio-unknown')).toContainText(
-					'1 张图没拿到结果',
+					'未收到 1 张图，服务商可能已计费',
 				)
 				await expect(page.getByTestId('production-control')).toHaveText(
 					'继续制作',
@@ -212,7 +212,9 @@ test('G4 4、5、11 / R608、609 / S31 / C08：队列操控与执行投影同源
 					.getByTestId('studio-unknown')
 					.getByRole('button', { name: '去制作队列' })
 					.click()
-				await expect(unknown).toContainText('重新生成可能重复计费')
+				await expect(unknown).toContainText(
+					'未收到图片，服务商可能已计费。重画可能重复计费。',
+				)
 				await shot('g4-unknown')
 				expect(server.requests).toHaveLength(count)
 				const held = await entry()

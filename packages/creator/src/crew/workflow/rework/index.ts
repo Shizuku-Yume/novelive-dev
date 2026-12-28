@@ -1,5 +1,6 @@
 import type { ReworkPreview, ReworkTarget } from '../../../contract/rework'
 import {
+	attemptForTask,
 	chapterHeading,
 	createAssetCandidateGroup,
 	createAttempt,
@@ -15,6 +16,7 @@ import {
 	unverifiedImageRequests,
 } from '../../../domain/execution'
 import { outlineActions } from '../../../domain/impact'
+import { finishItem } from '../../../domain/items'
 import type { DomainProject } from '../../../domain/project'
 import { currentPublicationId } from '../../../domain/publication'
 import {
@@ -80,6 +82,12 @@ async function redraw(
 		 AND (state <> 'rejected' OR inspection_summary LIKE '用户放弃%') ORDER BY rowid`,
 	)
 	const outputs = new Set<string>()
+	// 普通批次使用独立的调度编号；逐张核对的任务指向被批准的原图。
+	const retry =
+		d.targetId === assetId
+			? (attemptForTask(p, workId, taskId) ?? invalid('找不到原图的绘制记录。'))
+			: undefined
+	if (retry) task.promptSummary = retry.input.description
 	const { sessionId } = painterSession
 	return withAssetCandidateGroup(p, workId, groupId, async () => {
 		for (;;) {
@@ -90,24 +98,29 @@ async function redraw(
 			if (unverifiedImageRequests(p, workId).has(assetId))
 				invalid('这张图还有一次绘制没有结果，请先继续制作。')
 			const controller = new AbortController()
-			const attempt = createAttempt(p, {
-				workId,
-				taskId,
+			const attempt =
+				retry ??
+				createAttempt(p, {
+					workId,
+					taskId,
+					executionId,
+					groupId,
+					sessionId,
+					assetId,
+					input: {
+						...inputRef,
+						sourceCandidateId: t.candidateId,
+						referenceIds: plan.referenceIds,
+						sceneId: t.uses[0]?.sceneId,
+						usage: t.uses[0]?.usage ?? task.kind,
+						description: task.promptSummary ?? plan.reason,
+						planRevision: plan.previewRef,
+					},
+				})
+			const painting = transition(p, attempt, 'painting', {
 				executionId,
-				groupId,
 				sessionId,
-				assetId,
-				input: {
-					...inputRef,
-					sourceCandidateId: t.candidateId,
-					referenceIds: plan.referenceIds,
-					sceneId: t.uses[0]?.sceneId,
-					usage: t.uses[0]?.usage ?? task.kind,
-					description: task.promptSummary ?? plan.reason,
-					planRevision: plan.previewRef,
-				},
 			})
-			const painting = transition(p, attempt, 'painting')
 			const get = () => getAttempt(p, workId, attempt.attemptId)
 			try {
 				const next = await duringAttempt(p, painting, controller, () =>
@@ -139,16 +152,23 @@ async function redraw(
 					groupId,
 				})
 				outputs.add(candidate.candidateId)
+				if (retry) finishItem(p, workId, retry.itemId, 'resolved')
 			} catch (e) {
 				const why = e instanceof Error ? e.message : String(e)
 				if (unverifiedImageRequests(p, workId).has(assetId))
-					failAttempt(p, get(), why, 'unknown')
-				else
+					failAttempt(p, get(), why, 'unknown', 'candidate')
+				else {
 					transition(p, get(), signal.aborted ? 'interrupted' : 'failed', {
 						error: why,
 					})
+					if (retry && !signal.aborted)
+						finishItem(p, workId, retry.itemId, 'resolved')
+				}
 				throw e
 			}
+			// 一次核对只授权重发这一张，不追加其他候选。
+			if (retry && outputs.size < plan.count)
+				invalid('已补回这张图，其他候选尚未绘制。')
 		}
 	})
 }
@@ -379,7 +399,14 @@ export async function runRework(
 		)
 			t.inputRef = d.inputRef
 		if (!stillCurrent(p, plan, t)) {
-			finish.run('stale', null, '依据已变更，请重新预览。', taskId)
+			const error = '依据已变更，请重新预览。'
+			finish.run('stale', null, error, taskId)
+			if (d.targetId === t.inputRef.assetId && t.inputRef.assetId) {
+				const retry =
+					attemptForTask(p, workId, taskId) ?? invalid('找不到原图的绘制记录。')
+				transition(p, retry, 'superseded', { error })
+				finishItem(p, workId, retry.itemId, 'superseded')
+			}
 			return {
 				outcome: { status: 'needs_attention', disposition: 'superseded' },
 			}

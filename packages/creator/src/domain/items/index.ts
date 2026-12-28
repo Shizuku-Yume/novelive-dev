@@ -114,6 +114,7 @@ function mapItem(
 	let executionId: string | undefined
 	let placeholder = false
 	let invalidImage = false
+	let imageDeliveryUnknown: CrewItem['imageDeliveryUnknown']
 	const db = project.database
 	if (ref) {
 		route.proposalId = ref.proposalId
@@ -133,30 +134,32 @@ function mapItem(
 		else {
 			executionId = entry.ref.executionId
 			sessionId = entry.ref.sessionId ?? row.session_id
-			// 只读对话的网络记录保留在会话里，不是制作待办。单图已有核对卡时也不再列第二张。
-			if (entry.request) {
-				const assetItem =
-					entry.request.row.attemptOwner &&
-					db
-						.prepare(`SELECT 1 FROM asset_attempt a
-					JOIN crew_item i ON i.work_id=a.work_id AND i.item_id=a.item_id AND i.failed_attempt_id=a.attempt_id
-					WHERE a.work_id=? AND a.request_key=? AND a.status='unknown' AND i.status='open'`)
-						.get(workId, sourceId)
-				actions = entry.request.retryable && !assetItem ? ['retry'] : []
-			}
+			if (entry.request) actions = entry.request.retryable ? ['retry'] : []
 		}
 	} else if (active && sourceKind === 'asset_failure') {
 		const attempt = db
 			.prepare(`SELECT a.session_id,a.execution_id,(${wrotePlaceholder}) AS wrote_placeholder,
-   json_extract(s.metadata_json,'$.invalidImageAttemptId') AS invalid_image_attempt FROM asset_attempt a
+   json_extract(s.metadata_json,'$.invalidImageAttemptId') AS invalid_image_attempt,
+   r.request_key,r.execution_id AS request_execution FROM asset_attempt a
    LEFT JOIN asset s USING(work_id,asset_id)
+   LEFT JOIN model_request r ON r.request_key=a.request_key AND r.target_id=a.asset_id
+   AND r.state='unknown' AND r.retry_approved_at IS NULL AND r.result_ref IS NOT 'local-image-delivery'
    WHERE a.work_id=? AND a.asset_id=? AND a.item_id=? AND a.attempt_id=?
    AND coalesce(s.revision,0)=? AND (a.status IN ('failed','interrupted') OR
-   (a.status='unknown' AND EXISTS(SELECT 1 FROM model_request r WHERE r.request_key=a.request_key AND r.state='unknown' AND r.retry_approved_at IS NULL)))
+   (a.status='unknown' AND r.request_key IS NOT NULL))
    AND NOT EXISTS(SELECT 1 FROM asset_resolution r WHERE r.failed_attempt_id=a.attempt_id)`)
 			.get(workId, target.id, itemId, row.failed_attempt_id, target.revision)
 		if (!attempt) actions = []
 		else {
+			if (attempt.request_key) {
+				imageDeliveryUnknown = {
+					requestKey: String(attempt.request_key),
+					executionId: String(attempt.request_execution),
+				}
+				actions = actions.filter(
+					(a) => a !== 'rephrase' && a !== 'change_visual',
+				)
+			}
 			placeholder =
 				row.blocking_scope === 'none' && Boolean(attempt.wrote_placeholder)
 			invalidImage =
@@ -241,6 +244,7 @@ function mapItem(
 		impact: row.impact,
 		...(placeholder && { issueKind: 'placeholder' as const }),
 		...(invalidImage && { invalidImage }),
+		...(imageDeliveryUnknown && { imageDeliveryUnknown }),
 		ownerRoute: route,
 		actions: status === 'superseded' ? [] : actions,
 		...(sourceKind === 'gate' ? { gateId: sourceId } : {}),
@@ -290,9 +294,21 @@ export function openItems(project: DomainProject, workId: string) {
 	)
 		? recoveryEntries(project, workId)
 		: undefined
-	return rows
-		.map((r) => mapItem(project, r, recovery))
-		.filter((i) => i.status === 'open')
+	// 同一张图只列一个待办，但按请求键核对时原请求仍然有效。
+	let represented: Set<string> | undefined
+	const items = rows.map((r) => {
+		const item = mapItem(project, r, recovery)
+		if (item.status === 'open' && item.imageDeliveryUnknown) {
+			represented ??= new Set<string>()
+			represented.add(item.imageDeliveryUnknown.requestKey)
+		}
+		return item
+	})
+	return items.filter(
+		(i) =>
+			i.status === 'open' &&
+			!(i.sourceKind === 'request' && represented?.has(i.sourceId)),
+	)
 }
 export function itemDelta(
 	project: DomainProject,

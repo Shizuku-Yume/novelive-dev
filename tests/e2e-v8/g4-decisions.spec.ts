@@ -687,7 +687,9 @@ test('F23 · 停在出图时，从会话卡找到原图，允许后才继续重�
 				server.holdNextImages(true)
 				await action.click()
 				const pendingImage = page.getByTestId('queue-unknown')
-				await expect(pendingImage).toContainText('重新生成可能重复计费')
+				await expect(pendingImage).toContainText(
+					'未收到图片，服务商可能已计费。重画可能重复计费。',
+				)
 				await pendingImage.getByRole('button', { name: '允许重画这张' }).click()
 				await expect
 					.poll(

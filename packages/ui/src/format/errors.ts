@@ -67,7 +67,7 @@ type Entry = { message: string; hint?: string; countMessage?: string }
 // 新增 kind/code 时此处会类型报错，必须补上本地化文案。
 const table: Record<AnyCode, Entry> = {
 	image_delivery_unknown: {
-		message: msg('未收到图片，服务商可能已经生成。再次发送可能重复计费。'),
+		message: msg('未收到图片，服务商可能已计费。重画可能重复计费。'),
 	},
 	model_list_missing: {
 		message: msg('这个地址没有返回模型列表，请核对接口地址，或手动添加模型。'),

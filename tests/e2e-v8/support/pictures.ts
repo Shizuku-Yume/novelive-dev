@@ -56,6 +56,8 @@ export async function pictureServer(page: Page) {
 		hold: false,
 		inspect: false,
 		requiredCG: false,
+		illustrationError: undefined as 400 | 502 | undefined,
+		illustrationRequests: 0,
 		smileChapter: undefined as 'ch0001' | undefined,
 		portraitPair: false,
 		requests: [] as string[],
@@ -73,10 +75,15 @@ export async function pictureServer(page: Page) {
 					await new Promise<void>((release) => {
 						config.release = release
 					})
+				const illustration = raw.includes('Draw a full scene illustration.')
+				if (illustration) config.illustrationRequests++
+				if (illustration && config.illustrationError === 502) {
+					res.writeHead(502).end('Bad Gateway')
+					return
+				}
 				if (
 					config.fail > 0 ||
-					(config.requiredCG &&
-						raw.includes('Draw a full scene illustration.')) ||
+					(illustration && config.illustrationError === 400) ||
 					(config.rejectBackground &&
 						raw.includes('Draw a location base background'))
 				) {

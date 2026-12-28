@@ -13,6 +13,7 @@ import {
 	type ProductionDemand,
 	productionDemand,
 	requestTask,
+	unverifiedImageRequests,
 } from '../../execution'
 import { finishItem, upsertItem } from '../../items'
 import {
@@ -317,7 +318,10 @@ export function approveImageRetry(
 	const db = project.database
 	const row = db
 		.prepare(
-			"SELECT a.attempt_id,e.task_kind FROM asset_attempt a JOIN task_execution e ON e.execution_id=a.execution_id AND e.work_id=a.work_id WHERE a.work_id=? AND a.request_key=? AND a.asset_id=? AND a.execution_id=? AND a.status IN ('unknown','interrupted','painting')",
+			`SELECT a.attempt_id,e.task_kind,e.status,e.task_id FROM asset_attempt a
+			 JOIN task_execution e ON e.execution_id=a.execution_id AND e.work_id=a.work_id
+			 WHERE a.work_id=? AND a.request_key=? AND a.asset_id=? AND a.execution_id=?
+			 AND a.status IN ('unknown','interrupted','painting')`,
 		)
 		.get(workId, requestKey, assetId, ownerExecutionId)
 	if (!row) return
@@ -325,16 +329,36 @@ export function approveImageRetry(
 	db.prepare(
 		"UPDATE crew_item SET status='in_progress' WHERE work_id=? AND item_id=? AND failed_attempt_id=? AND source_kind='asset_failure' AND status='open'",
 	).run(workId, a.itemId, a.attemptId)
+	// 返工的候选只进原对比组，不能当成正式配图自动采用。
+	const candidateOnly = row.task_kind === 'batch' && row.task_id === a.taskId
+	const rework =
+		candidateOnly &&
+		db
+			.prepare(
+				`SELECT input_ref FROM rework_target WHERE work_id=? AND task_id=? AND target_id=? AND group_id=? AND execution_id=?`,
+			)
+			.get(workId, a.taskId, assetId, a.groupId, ownerExecutionId)
+	if (candidateOnly ? !rework : !attemptIsCurrent(project, a))
+		throw new DomainProjectError('conflict', assetInputChanged)
 	if (row.task_kind === 'asset') {
 		transition(project, a, 'interrupted')
 	} else {
-		const executionId = requestTask(project, {
+		const demand: ProductionDemand = {
 			...productionDemand(workId),
-			kind: 'asset',
+			kind: rework ? 'batch' : 'asset',
 			targetId: assetId,
 			taskId: a.taskId,
-			inputRef: a.input,
-		})
+			inputRef: rework ? JSON.parse(String(rework.input_ref)) : a.input,
+		}
+		if (rework && row.status === 'interrupted')
+			new ExecutionStore(project).supersede(ownerExecutionId)
+		const executionId = requestTask(project, demand)
+		if (executionId !== demand.executionId)
+			throw new DomainProjectError('conflict', '该图已有待交付绘制。')
+		if (rework)
+			db.prepare(
+				"UPDATE rework_target SET status='queued',error_ref=NULL,execution_id=? WHERE work_id=? AND task_id=?",
+			).run(executionId, workId, a.taskId)
 		transition(project, a, 'queued', { executionId })
 	}
 }
@@ -495,6 +519,7 @@ export function failAttempt(
 	a: Attempt,
 	reason: string,
 	status: 'failed' | 'unknown' | 'interrupted' = 'failed',
+	delivery: 'formal' | 'candidate' = 'formal',
 ) {
 	return project.store.runInTransaction(() => {
 		const attempt = transition(project, a, status, { error: reason })
@@ -516,7 +541,12 @@ export function failAttempt(
 				.get(workId, assetId)?.placeholder_ref,
 		)
 		const revision = asset?.revision ?? 0
-		if (asset && !placeholder && asset.status !== 'stale')
+		if (
+			delivery === 'formal' &&
+			asset &&
+			!placeholder &&
+			asset.status !== 'stale'
+		)
 			project.store.updateAssetStatus(workId, assetId, 'needs_attention')
 		project.database
 			.prepare(
@@ -748,7 +778,17 @@ export function claimFailure(
 ) {
 	const a = validateFailure(project, b)
 	const { claimId = randomUUID(), proposalId, currentAttemptId } = options
-	// 选了处理方式，就不再等上次没拿到结果的请求。
+	// 普通重试没有核对原请求的身份，不能代替逐张授权。采用或上传等本地处理不再发图。
+	if (
+		(choice === 'same' ||
+			choice === 'rephrase' ||
+			choice === 'change_visual') &&
+		unverifiedImageRequests(project, b.workId).has(b.assetId)
+	)
+		throw new DomainProjectError(
+			'conflict',
+			'这张图可能已计费，请先核对原请求再单独重试。',
+		)
 	if (a.requestKey)
 		project.database
 			.prepare(

@@ -977,10 +977,13 @@ export function Timeline({
 								<div>{failure.message}</div>
 							)}
 						{results}
-						{failure.suggestion && !textRequest && (
+						{failure.suggestion && !textRequest && !imageRequest && (
 							<div>{failure.suggestion}</div>
 						)}
-						{!textRequest && impact && (
+						{imageRequest && (
+							<div>{humanizeError('image_delivery_unknown').message}</div>
+						)}
+						{!textRequest && !imageRequest && impact && (
 							<div>
 								{placeholderIssue(impact)?.hint ?? display(impact.impact)}
 							</div>
@@ -1236,11 +1239,10 @@ export function Timeline({
 	// 有实际会话但当时没落错误卡（如进程被终止），由仍有效的事项提供操作。
 	for (const item of current) {
 		if (linked.get(item)) continue
-		const pendingText =
-			item.sourceKind === 'request' &&
-			queueEntry?.resumeRefs.find(
-				(ref) => ref.requestKind === 'text' && ref.requestKey === item.sourceId,
-			)
+		const pending =
+			item.sourceKind === 'request'
+				? queueEntry?.resumeRefs.find((ref) => ref.requestKey === item.sourceId)
+				: undefined
 		flush()
 		messages.push({
 			id: item.itemId,
@@ -1249,13 +1251,16 @@ export function Timeline({
 				<div ref={item === need ? destination : undefined}>
 					<ItemCard
 						item={item}
+						unknownImage={
+							pending?.requestKind === 'image' && pending.resultUnknown
+						}
 						resumeText={
-							pendingText
+							pending?.requestKind === 'text'
 								? () =>
 										run(async () => {
 											await call('crew.request.retry', {
 												workId,
-												executionId: pendingText.executionId,
+												executionId: pending.executionId,
 												requestKey: item.sourceId,
 											})
 										})

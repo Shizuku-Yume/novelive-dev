@@ -401,6 +401,7 @@ export function stillCurrent(
 	p: DomainProject,
 	plan: ReworkPreview,
 	t: ReworkTarget,
+	confirmingRequestKey?: string,
 ) {
 	const { workId } = plan
 	const {
@@ -427,7 +428,8 @@ export function stillCurrent(
 			}).previewRef === plan.previewRef
 		)
 	if (!assetId) return true
-	if (unverifiedImageRequests(p, workId).has(assetId)) return false
+	if (unverifiedImageRequests(p, workId, confirmingRequestKey).has(assetId))
+		return false
 	const refs = listAssetReferences(p, workId, assetId)
 	if (
 		plan.referenceIds.length &&

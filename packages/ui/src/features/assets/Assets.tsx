@@ -206,7 +206,8 @@ function Detail({
 				)
 			: []
 	const used = uses(picture)
-	const available = item.actions
+	const available = current?.actions ?? item.actions
+	const unknown = current?.imageDeliveryUnknown
 	const next = data.issues.find((x) => x.itemId !== itemId)
 	const renewed =
 		latest && latest.failedAttemptId !== failedAttemptId ? latest : undefined
@@ -259,10 +260,17 @@ function Detail({
 				fresh.status !== 'open' ||
 				fresh.failedAttemptId !== failedAttemptId ||
 				fresh.groupId !== groupId ||
-				fresh.target.revision !== binding.expectedRevision
+				fresh.target.revision !== binding.expectedRevision ||
+				fresh.imageDeliveryUnknown?.requestKey !== unknown?.requestKey ||
+				fresh.imageDeliveryUnknown?.executionId !== unknown?.executionId
 			) {
 				refresh()
 				throw new Error(t('该图已更新，请重新选择'))
+			}
+			if (action === 'same' && unknown) {
+				await call('crew.request.retry', { workId, ...unknown })
+				back()
+				return
 			}
 			if (action === 'change_visual') {
 				if (!plan) {
@@ -307,8 +315,10 @@ function Detail({
 	}
 	const terminal = processing || result || gone || error
 	const rows = processing && !latest ? [item, ...data.issues] : data.issues
-	const failure = error ? latest : !terminal ? item : undefined
-	const issue = failure && placeholderIssue(failure)
+	const failure = error ? latest : !terminal ? current : undefined
+	const issue = failure?.imageDeliveryUnknown
+		? humanizeError('image_delivery_unknown')
+		: failure && placeholderIssue(failure)
 	const message = error
 		? (issue?.message ?? display(latest?.reason, t('出错')))
 		: processing
@@ -328,7 +338,7 @@ function Detail({
 		{
 			action: 'same',
 			icon: RotateCcw,
-			title: t('原样重试'),
+			title: unknown ? t('允许重画这张', { ns: 'queue' }) : t('原样重试'),
 			detail: t('沿用原方案，只重画这张。'),
 		},
 		{
@@ -572,7 +582,11 @@ function Detail({
 					)}
 					<span className={s.muted}>
 						{used.join(' · ') ||
-							(item.issueKind ? issue?.hint : display(item.impact))}
+							(unknown
+								? null
+								: item.issueKind
+									? issue?.hint
+									: display(item.impact))}
 					</span>
 				</div>
 			</Pane>

@@ -171,15 +171,27 @@ export function assessTasks(
 			"SELECT item_id,source_kind,source_id,blocking_scope,blocked_ids,reason FROM crew_item WHERE work_id=? AND status='open' AND blocking_scope!='none' ORDER BY priority DESC,created_at",
 		)
 		.all(workId)
-	const activeRequestKeys = new Set(requests.map(({ row }) => row.requestKey))
+	// 章节配图有独立的请求和尝试。整作被叫停后仍能继续其余目标，
+	// 不让这张图的外层任务或核对事项再次拦住整部作品。
+	const activeRequests = new Map<string, boolean>()
+	for (const { row, ref } of requests)
+		activeRequests.set(
+			row.requestKey,
+			Boolean(
+				row.attemptOwner &&
+					ref.requestKind === 'image' &&
+					row.targetId !== 'main_visual',
+			),
+		)
 	const blocked = items
 		.filter(
 			(i) =>
-				i.source_kind !== 'request' ||
-				activeRequestKeys.has(String(i.source_id)),
+				i.source_kind !== 'request' || activeRequests.has(String(i.source_id)),
 		)
 		.map((i) => ({
 			scope: i.blocking_scope,
+			imageAttempt:
+				i.source_kind === 'request' && activeRequests.get(String(i.source_id)),
 			ids: JSON.parse(String(i.blocked_ids)) as string[],
 			reason: String(i.reason),
 			itemId: String(i.item_id),
@@ -208,7 +220,10 @@ export function assessTasks(
 		const inputRef = JSON.parse(row.inputRef) as InputRef
 		const unknown = requests.filter(
 			({ owner, row: request }) =>
-				owner?.id === row.executionId ||
+				(owner?.id === row.executionId &&
+					!(
+						row.kind === 'production' && activeRequests.get(request.requestKey)
+					)) ||
 				(row.kind === 'asset' &&
 					request.assetId === row.targetId &&
 					request.targetId === row.targetId) ||
@@ -254,6 +269,8 @@ export function assessTasks(
 		}
 		const target = row.targetId ?? undefined
 		const guards = blocked.filter((b) => {
+			if (row.kind === 'production' && b.scope === 'task' && b.imageAttempt)
+				return false
 			if (b.scope === 'work') return true
 			if (b.scope === 'production') return row.kind === 'production'
 			// 重画正是为了修好出错的图，不能反被这张图的出错提醒拦住。

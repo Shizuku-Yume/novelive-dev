@@ -81,19 +81,22 @@ async function offlineImages(
 				onReplay: async () => {
 					onSend()
 				},
-				fetch: async () =>
-					onSend() === refuseAt
-						? Response.json(
-								{
-									error: {
-										code,
-										type: 'rate_limit_error',
-										message: 'Service refused this request.',
-									},
-								},
-								{ status: 429 },
-							)
-						: Response.json({ data: [{ b64_json: png }] }),
+				fetch: async () => {
+					if (onSend() !== refuseAt)
+						return Response.json({ data: [{ b64_json: png }] })
+					if (code === 'bad_gateway')
+						return new Response('Bad Gateway', { status: 502 })
+					return Response.json(
+						{
+							error: {
+								code,
+								type: 'rate_limit_error',
+								message: 'Service refused this request.',
+							},
+						},
+						{ status: 429 },
+					)
+				},
 			}),
 		}),
 	}
@@ -563,6 +566,81 @@ it('W2 · 同批先交付再遇额度拒绝：排队的图没有请求收据，�
 				() => resumes++,
 				'insufficient_quota',
 				2,
+			)
+		},
+	)
+})
+
+it('502 没有回执：单槽继续画同章下一张和后章，不暂停、不自动重发', () => {
+	let sent = 0
+	let resumes = 0
+	return replayScenario(
+		async (h, p) => {
+			pending(p, 'cg-a')
+			pending(p, 'cg-b')
+			pending(p, 'cg-c', 'ch-2')
+			await scene(p, '@cg cg-a\n: 雨。 #aaaa\n@cg cg-b\n: 风。 #bbbb')
+			await scene(p, '@cg cg-c\n: 晴。 #cccc', 'ch-2')
+			await plan(h, p)
+			const queue = await start(h)
+			const { item } = await failure(h, 'cg-a')
+			if (!item.imageDeliveryUnknown) throw new Error('缺少原图确认入口')
+			const { requestKey, executionId } = item.imageDeliveryUnknown
+			const request = () => h.call('crew.item', { workId, itemId: requestKey })
+			expect(await request()).toMatchObject({
+				status: 'open',
+				target: { id: executionId },
+				actions: ['retry'],
+			})
+			expect(
+				(await h.call('crew.items', { workId })).items.some(
+					(i) => i.itemId === requestKey,
+				),
+			).toBe(false)
+			expect(queue.entries[0].resumeRefs).toMatchObject([
+				{
+					...item.imageDeliveryUnknown,
+					reason: 'no_receipt',
+					requestKind: 'image',
+				},
+			])
+			expect(
+				p.database
+					.prepare(
+						"SELECT target_id,state FROM model_request WHERE target_id GLOB 'cg-*' ORDER BY rowid",
+					)
+					.all(),
+			).toEqual([
+				{ target_id: 'cg-a', state: 'unknown' },
+				{ target_id: 'cg-b', state: 'delivered' },
+				{ target_id: 'cg-c', state: 'delivered' },
+			])
+			expect(p.store.getChapter(workId, 'ch-2')?.published).toBe(true)
+			expect(sent).toBe(3)
+			expect(resumes).toBe(0)
+			await h.restart()
+			await h.call('crew.resume', { workId, retryFailed: true })
+			await h.idle()
+			expect(sent).toBe(3)
+			expect((await request()).status).toBe('open')
+			await h.call('crew.request.retry', {
+				workId,
+				...item.imageDeliveryUnknown,
+			})
+			await h.idle()
+			expect(sent).toBe(4)
+			expect((await request()).status).toBe('resolved')
+			expect(p.store.getAsset(workId, 'cg-a')?.status).toBe('drawn')
+		},
+		(project, _, mode) => {
+			sent = 0
+			resumes = 0
+			return offlineImages(
+				project,
+				mode,
+				() => ++sent,
+				() => resumes++,
+				'bad_gateway',
 			)
 		},
 	)

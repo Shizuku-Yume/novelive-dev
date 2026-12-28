@@ -198,7 +198,7 @@
 	"项目无法读取": "the project could not be read",
 	"黄昏": "Dusk",
 	"默认": "Default",
-	"未收到图片，服务商可能已经生成。再次发送可能重复计费。": "No image arrived. The provider may already have generated it and could charge again if you resend.",
+	"未收到图片，服务商可能已计费。重画可能重复计费。": "No image arrived. The provider may have charged you already. Redrawing may incur a second charge.",
 	"读原文": "Reading the source",
 	"定画风": "Setting the art style",
 	"等你试玩": "Waiting for your playtest",

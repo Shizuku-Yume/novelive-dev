@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type NavigateFunction, useNavigate } from 'react-router-dom'
 import { display } from '../../format/display'
-import { placeholderIssue } from '../../format/errors'
+import { humanizeError, placeholderIssue } from '../../format/errors'
 import { ActionCard, Button, Collapse } from '../../kit'
 import { type Target, useSessions } from './host'
 import s from './Sessions.module.css'
@@ -100,11 +100,13 @@ export function ReviewNotes({
 export function ItemCard({
 	item,
 	attached,
+	unknownImage,
 	resumeText,
 	busy,
 }: {
 	item: CrewItem
 	attached?: boolean
+	unknownImage?: boolean
 	resumeText?: () => void
 	busy?: boolean
 }) {
@@ -150,7 +152,9 @@ export function ItemCard({
 						<div className={s.decisionActions}>
 							{resumeText
 								? t('只补中断的回复，已完成的内容会保留。')
-								: (issue?.hint ?? display(item.impact))}
+								: unknownImage || item.imageDeliveryUnknown
+									? humanizeError('image_delivery_unknown').message
+									: (issue?.hint ?? display(item.impact))}
 							{action}
 						</div>
 					}

@@ -529,6 +529,143 @@ it('重排断在半路：任务留着，继续后接着做完，会话里不露�
 	)
 })
 
+it.each([1, 2])(
+	'返工首张结果不明，后续目标仍交付；核对只补原候选，不替换正式图（每图 %i 张）',
+	async (count) => {
+		let images: string[]
+		await replayScenario(
+			async (h, p) => {
+				for (const id of ['cg-bridge', 'cg-tree']) pending(p, id)
+				const key = await start(h, {
+					...req,
+					targets: ['cg-bridge', 'cg-tree'],
+					count,
+				})
+				await h.idle()
+				const batch = await h.call('crew.rework.get', key)
+				const [first, second] = batch.targets
+				expect(first.status).toBe('failed')
+				expect(second.status).toBe('success')
+				expect(second.candidateIds).toHaveLength(count)
+				const { item } = await failure(h, first.targetId)
+				assert(item.imageDeliveryUnknown)
+				await expect(
+					h.call('crew.rework.retryFailed', {
+						...key,
+						targetIds: [first.targetId],
+					}),
+				).rejects.toThrow()
+				expect(images).toHaveLength(count + 1)
+				await h.call('crew.request.retry', {
+					workId,
+					...item.imageDeliveryUnknown,
+				})
+				await h.idle()
+				expect(images).toHaveLength(count + 2)
+				expect(images.at(-1)).toContain(first.targetId)
+				const result = await h.call('crew.rework.get', key)
+				expect(result.targets[1]).toEqual(second)
+				expect(result.targets[0].candidateIds).toHaveLength(1)
+				expect(result.status).toBe(count === 1 ? 'success' : 'partial_failure')
+				expect(
+					p.store.getAsset(workId, first.targetId)?.currentContent,
+				).toBeNull()
+				assert(item.failedAttemptId)
+				expect(getAttempt(p, workId, item.failedAttemptId).status).toBe(
+					'candidate',
+				)
+			},
+			(p, _, mode) => {
+				const t = artTransport(p, mode, () =>
+					images.length === 1 ? 'unknown' : 'draw',
+				)
+				images = t.requests
+				return { ...t, offlineTurn: assistant }
+			},
+		)
+	},
+)
+
+it.each(['current', 'before', 'queued'] as const)(
+	'已采用的共享图只补返工候选，确认前后均核对原稿（%s）',
+	async (change) => {
+		let images: string[]
+		await replayScenario(
+			async (h, p) => {
+				const assetId = req.targets[0]
+				await plan(h, p)
+				const original = await upload(h, assetId, 'navy')
+				for (const id of [chapterId, 'ch-2']) {
+					await scene(p, '@cg cg-bridge\n: 雨。 #aaaa', id)
+					p.database
+						.prepare('INSERT INTO chapter_asset_ref VALUES (?,?,?,?,?,1,?)')
+						.run(workId, id, 1, sceneId, assetId, 'cg')
+				}
+				const key = await start(h, req)
+				await h.idle()
+				const { item, binding } = await failure(h, assetId)
+				assert(item.imageDeliveryUnknown)
+				const exact = { workId, ...item.imageDeliveryUnknown }
+				const edit = p.database.prepare(
+					'UPDATE chapter SET revision=revision+1 WHERE work_id=? AND chapter_id=?',
+				)
+				const status = async () =>
+					(await h.call('crew.item', { workId, itemId: item.itemId })).status
+				expect(p.store.getAsset(workId, assetId)?.status).toBe('drawn')
+				if (change === 'before') {
+					edit.run(workId, chapterId)
+					await expect(h.call('crew.request.retry', exact)).rejects.toThrow()
+					expect(await status()).toBe('open')
+					expect(
+						p.database
+							.prepare(
+								'SELECT state,retry_approved_at FROM model_request WHERE request_key=?',
+							)
+							.get(exact.requestKey),
+					).toEqual({ state: 'unknown', retry_approved_at: null })
+					expect(images).toHaveLength(1)
+					return
+				}
+				if (change === 'queued') await h.call('crew.stop', { workId })
+				else await h.call('crew.start', { workId, autoStart: false })
+				await h.call('crew.request.retry', exact)
+				if (change === 'queued') {
+					expect(await status()).toBe('in_progress')
+					edit.run(workId, chapterId)
+					await h.call('crew.resume', { workId })
+				}
+				await h.idle()
+				const result = await h.call('crew.rework.get', key)
+				if (change === 'queued') {
+					expect(images).toHaveLength(1)
+					expect(result.status).toBe('stale')
+					expect(await status()).toBe('superseded')
+					expect(getAttempt(p, workId, binding.failedAttemptId).status).toBe(
+						'superseded',
+					)
+				} else {
+					expect(images).toHaveLength(2)
+					expect(await status()).toBe('resolved')
+					expect(result.targets[0].candidateIds).toHaveLength(1)
+					expect(p.store.getChapter(workId, 'ch-2')?.published).toBe(true)
+				}
+				expect(p.store.getAsset(workId, assetId)).toMatchObject({
+					status: 'drawn',
+					currentContent: original.currentContent,
+					revision: original.asset.revision,
+				})
+			},
+			(p, _, mode) => {
+				const t = artTransport(p, mode, () =>
+					images.length === 1 ? 'unknown' : 'draw',
+				)
+				images = t.requests
+				return { ...t, offlineTurn: assistant }
+			},
+		)
+	},
+)
+
 it('共享图真实位置、跨筛选选择、冻结去重、部分失败与只重试失败项', () =>
 	replayScenario(
 		async (h, p) => {

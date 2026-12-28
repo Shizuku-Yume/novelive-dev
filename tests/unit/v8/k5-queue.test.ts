@@ -1094,6 +1094,54 @@ it('G2R2 N1：手动画师会话中的原图请求未知，只有精确授权才
 	)
 })
 
+it('单图核对后再断线，已入队的正常制作仍能画下一章，不再重发原图', async () => {
+	let images: string[]
+	await replayScenario(
+		async (h, p) => {
+			pending(p, 'cg-storm')
+			await scene(p, '@cg cg-storm\n: 雷。 #aaaa')
+			const participate = p.database.prepare(
+				"UPDATE chapter SET participates_in_adaptation=? WHERE work_id=? AND chapter_id='ch-2'",
+			)
+			participate.run(0, workId)
+			await plan(h, p)
+			await start(h)
+			participate.run(1, workId)
+			const { item, binding } = await failure(h, 'cg-storm')
+			if (!item.imageDeliveryUnknown) throw new Error('没有原图核对入口')
+			const exact = { workId, ...item.imageDeliveryUnknown }
+			pending(p, 'cg-tree', 'ch-2')
+			await scene(p, '@cg cg-tree\n: 树。 #bbbb', 'ch-2')
+			await h.call('crew.start', { workId, autoStart: false })
+			await h.call('crew.request.retry', exact)
+			const queue = await h.idle()
+			expect(images).toHaveLength(3)
+			expect(images[2]).toContain('cg-tree')
+			expect(p.store.getAsset(workId, 'cg-tree')?.status).toBe('drawn')
+			const next = await failure(h, 'cg-storm')
+			expect(next.item.imageDeliveryUnknown?.requestKey).not.toBe(
+				exact.requestKey,
+			)
+			expect(queue.entries[0].resumeRefs).toMatchObject([
+				next.item.imageDeliveryUnknown,
+			])
+			await expect(h.call('crew.request.retry', exact)).rejects.toThrow()
+			await expect(
+				h.call('workflow.asset.retry', { ...binding, mode: 'same' }),
+			).rejects.toThrow()
+			await h.restart()
+			expect(images).toHaveLength(3)
+		},
+		(p, _, mode) => {
+			const t = artTransport(p, mode, (prompt) =>
+				prompt.includes('cg-storm') ? 'unknown' : 'draw',
+			)
+			images = t.requests
+			return { ...t, offlineTurn: assistant }
+		},
+	)
+})
+
 it('G2R2 N1：批次中两张图都没有结果，重启与继续不重发，逐张批准各重画一次', async () => {
 	let images: string[] = []
 	await replayScenario(

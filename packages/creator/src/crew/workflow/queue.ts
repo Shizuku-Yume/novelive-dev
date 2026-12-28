@@ -457,6 +457,15 @@ export class ProductionSlotQueue {
 				) {
 					store.interrupt(task.executionId, 'needs_attention')
 					indexInterruptions(project, workId)
+					// 单图仍要等原请求获准才能接续，不要把排在后面的制作也停下。
+					if (
+						task.kind === 'asset' &&
+						pendingRequests(project, workId).some(
+							({ ref, row }) =>
+								ref.requestKind === 'image' && row.targetId === task.targetId,
+						)
+					)
+						return
 					db.prepare(
 						"UPDATE work SET status='needs_attention',resume_required=1,queue_reason=? WHERE work_id=?",
 					).run(result.detail ?? null, workId)

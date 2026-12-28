@@ -193,8 +193,10 @@ function QueueRow({
 						<span className={styles.warn}>
 							{[
 								display(ref.requestLabel),
-								ref.requestDetail ?? (text ? t('回复中断') : t('没有拿到结果')),
-								!text && t('重新生成可能重复计费。'),
+								text
+									? t('回复中断')
+									: humanizeError('image_delivery_unknown').message,
+								display(ref.requestDetail),
 								ref.manualImage
 									? t('允许后，请回原会话重新发起绘制。')
 									: !text && stopped && t('允许后，继续制作才会重画。'),

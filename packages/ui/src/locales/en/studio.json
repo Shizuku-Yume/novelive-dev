@@ -90,7 +90,7 @@
 	"请先应用实际修改，再继续复审。": "Apply the changes before resuming review.",
 	"继续复审": "Resume review",
 	"有一条回复中断了，已完成的内容会保留。": "A reply was interrupted. Finished work is kept.",
-	"{{count}} 张图没拿到结果，请逐张确认是否重画。": "No result for {{count}} image(s). Choose which to regenerate.",
+	"未收到 {{count}} 张图，服务商可能已计费。请逐张确认是否重画。": "Images not received: {{count}}. You may have been charged. Choose which images to redraw.",
 	"{{chapters}}停在半路，继续制作会接着做。": "{{chapters}} stopped partway. Continue production to pick up from there.",
 	"「{{title}}」": "“{{title}}” ",
 	"通读原文 {{done}} / {{total}} 章": "Read {{done}} of {{total}} chapters",

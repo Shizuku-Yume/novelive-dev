@@ -14,6 +14,7 @@ import {
 } from '../../../domain/execution'
 import { finishItem, upsertItem } from '../../../domain/items'
 import { type DomainProject, DomainProjectError } from '../../../domain/project'
+import { readBatch, stillCurrent } from '../../../domain/rework'
 import { reviewRecoveryKind } from '../review-recovery'
 
 export type VerifyRequest = (input: {
@@ -326,7 +327,24 @@ export async function requestExplicitRetry(
 			)
 				indexInterruptions(project, workId)
 			// 批次已经结束时，只排回原尝试；没有尝试的主视觉接续原制作，孤图不新开整作。
-			if (row.attemptOwner)
+			if (row.attemptOwner) {
+				// 确认不能给旧的返工清单重新授权。只排除正在核对的这次请求。
+				const rework = db
+					.prepare(
+						`SELECT batch_id FROM rework_target WHERE work_id=? AND execution_id=? AND target_id=?`,
+					)
+					.get(workId, row.attemptOwner, row.targetId)
+				if (rework) {
+					const { plan } = readBatch(project, workId, String(rework.batch_id))
+					const target = plan.frozenTargets.find(
+						(t) => t.targetId === row.targetId,
+					)
+					if (!target || !stillCurrent(project, plan, target, requestKey))
+						throw new DomainProjectError(
+							'conflict',
+							'返工依据已改变，请重新预览。',
+						)
+				}
 				approveImageRetry(
 					project,
 					workId,
@@ -334,11 +352,12 @@ export async function requestExplicitRetry(
 					row.targetId,
 					row.attemptOwner,
 				)
+			}
 			const next = row.attemptOwner
 				? db
 						.prepare(
 							`SELECT e.execution_id FROM asset_attempt a JOIN task_execution e USING(work_id,execution_id)
-							WHERE a.work_id=? AND a.asset_id=? AND a.request_key=? AND e.task_kind='asset'
+							WHERE a.work_id=? AND a.asset_id=? AND a.request_key=? AND e.task_kind IN ('asset','batch')
 							AND e.target_id=a.asset_id AND e.status IN ('queued','held','interrupted')`,
 						)
 						.get(workId, row.targetId, requestKey)?.execution_id
