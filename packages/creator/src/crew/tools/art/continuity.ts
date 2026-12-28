@@ -26,7 +26,7 @@ export const continuitySchema = obj({
 		{
 			minItems: 1,
 			description:
-				'只列换图前后都入画的本人。同场若仅被插画暂时遮住，切回的新姿势可从原位未动的立绘交接。每人填 keep、change 或两者。',
+				'只列切换前后都入画、确有细节要核对的角色。每人填 keep、change 或两者。',
 		},
 	),
 })
@@ -113,7 +113,7 @@ export function sceneContinuity(
 					image(line.stage, characterId) !== assetId
 				)
 					throw new Error(
-						`请核对 #${atLineId}：「${characterId}」交接现场状态须从另一张本人入画的图切入「${assetId}」。人物不在场时不要填写其 continuity。`,
+						`请核对 #${atLineId}：只有从另一张图切入「${assetId}」且前后都入画的「${characterId}」才能交接现场状态。`,
 					)
 				if (seen.has(characterId) || !(keep?.trim() || change?.trim()))
 					throw new Error(

@@ -1255,7 +1255,10 @@ it('切回旧人时不强拆一拍', async () => {
 
 it('旁白写新人到场和听者反应时可同框，不能让无关的人替听者留下', async () => {
 	const h = await fixture(
-		{ [sceneId]: ': 两人正在交谈。 #aaaa\n: 来客进门，阿达松了口气。 #bbbb' },
+		{
+			[sceneId]:
+				'ben as ada: 有人来了。 #aa01\nada as 客人: 谁？ #aaaa\n: 来客进门，阿达松了口气。 #bbbb',
+		},
 		[{ sceneId, lineId: 'bbbb', change: '来客进门', entrants: ['eve'] }],
 		[{ sceneId, lineId: 'bbbb', subjects: ['eve', 'ada'] }],
 	)
@@ -1307,39 +1310,6 @@ it('换人让新来者用原句独占一拍，再恢复对手，不添加停顿'
 	expect(result.isError, JSON.stringify(result.content)).not.toBeTruthy()
 	expect(result.details?.plannedAssetIds).toEqual([eve])
 	expect(await h.source()).not.toContain('@wait')
-})
-
-it('同场一次指出跨场提前入画、未说明的事件去向和缺项，不写入试排', async () => {
-	const h = await fixture(
-		{
-			[sceneId]: ': 他在门口。 #aaaa',
-			[next]: ': 他进屋。 #bbbb\n: 他转身。 #cccc\n: 他离开。 #dddd',
-		},
-		[{ sceneId: next, lineId: 'bbbb', change: '他进屋', entrants: ['ada'] }],
-	)
-	const before = await h.source(next)
-	const result = await h.submit(
-		{ sceneId, directives: [bg, show] },
-		{
-			sceneId: next,
-			directives: [
-				{ ...show, atLineId: 'bbbb' },
-				{ ...open, atLineId: 'cccc' },
-				{ ...open, atLineId: 'dddd', asset: 'cg-out' },
-			],
-			newAssets: [departing, { ...departing, id: 'cg-out' }],
-			decisions: [{ lineId: 'bbbb', mode: 'enter', target: 'ada' }],
-			aftermath: [{ lineId: 'cccc', mode: 'event' }],
-		},
-	)
-	expect(result.content[0]).toMatchObject({
-		text: expect.stringMatching(
-			/#bbbb.*ada.*#aaaa.*#cccc.*unchanged.*#dddd.*缺少 aftermath/,
-		),
-	})
-	expect(await h.source(next)).toBe(before)
-	expect(h.direction.remaining).toEqual(new Set([next]))
-	expect(h.project.store.getAsset(workId, departing.id)).toBeFalsy()
 })
 
 it('没有真实变化时不接受空泛的演出指令或空理由，保留手动镜头和有意留白', async () => {

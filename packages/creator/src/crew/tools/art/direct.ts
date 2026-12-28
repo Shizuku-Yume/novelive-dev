@@ -913,12 +913,9 @@ async function directScene(
 						selection = undefined
 					}
 				}
-				// 在同一份试排上一次报齐人物、审稿回应和事件去向的问题，全部通过才写入。
-				const errors = new Set<string>()
 				if (params.verify)
 					notes.push(
 						...verifyShots(
-							errors,
 							params.sceneId,
 							select(),
 							params.changes ?? [],
@@ -938,7 +935,6 @@ async function directScene(
 							.map((a) => a.id),
 					)
 					returns = verifyReturns(
-						errors,
 						ctx,
 						chapter,
 						index,
@@ -953,7 +949,6 @@ async function directScene(
 						params.plan?.changes ?? params.changes ?? [],
 					)
 				}
-				if (errors.size) throw new Error([...errors].join(' '))
 				source = formatted
 				signal?.throwIfAborted()
 				if (formatted !== original) {

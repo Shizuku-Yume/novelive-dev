@@ -13,7 +13,6 @@ import type { ArtToolsContext, DirectiveInputItem } from './types'
 
 /** Recompile through already delivered following scenes only when an earlier delivery can affect their inherited stage. */
 export function verifyReturns(
-	errors: Set<string>,
 	ctx: ArtToolsContext,
 	chapter: ReadChapterScriptsResult,
 	index: number,
@@ -101,7 +100,6 @@ export function verifyReturns(
 		if (ids.length) starts.set(row.evidence.lineId, ids)
 	}
 	const aftermath: Aftermath[] = []
-	let incomplete = ''
 	for (const item of input.aftermath ?? []) {
 		const { lineId, mode, unchanged, retired, absent, resumeLineId } = item
 		const ids = starts.get(lineId)
@@ -110,27 +108,21 @@ export function verifyReturns(
 			!asset ||
 			!ids?.includes(asset) ||
 			aftermath.some((p) => p.lineId === lineId && p.asset === asset)
-		) {
-			errors.add(
+		)
+			throw new Error(
 				`#${lineId} 的 aftermath 请绑定本句切入的事件图或关键姿势，同句多项时逐一填 asset，勿重复。`,
 			)
-			continue
-		}
 		const changed = !!(retired?.length || absent?.length)
 		if (
 			mode === 'end'
 				? changed || resumeLineId
 				: changed === !!unchanged || (resumeLineId && !changed)
-		) {
-			incomplete += `${incomplete ? '、' : ''}#${lineId}「${asset}」`
-			continue
-		}
+		)
+			throw new Error(
+				`#${lineId} 的 aftermath 请列出失效图 retired 或退场者 absent；没有变化才填 unchanged: true。保持到章末仅填 end。`,
+			)
 		aftermath.push({ ...item, sceneId, asset })
 	}
-	if (incomplete)
-		errors.add(
-			`${incomplete} 的 aftermath 请列出失效图 retired 或退场者 absent；没有变化才填 unchanged: true。保持到章末仅填 end。`,
-		)
 	const declared = aftermath.length ? new Set(aftermath) : undefined
 	const seen = new Set<string>()
 	for (const [lineId, ids] of starts)
@@ -141,22 +133,18 @@ export function verifyReturns(
 			seen.add(short)
 			if (aftermath.some((p) => p.asset === asset && p.lineId === lineId))
 				continue
-			// 该项已报填法错误，不再重复报缺项，也不按旧交付推断落点。
-			if (
-				errors.size &&
-				input.aftermath?.some(
-					(p) => p.lineId === lineId && (!p.asset || p.asset === asset),
-				)
-			)
-				continue
 			const saved = own.find((p) => p.asset === asset && p.lineId === lineId)
 			if (saved) aftermath.push(saved)
 			else if (required.has(asset) || required.has(short))
-				errors.add(`#${lineId}「${asset}」缺少 aftermath，请说明撤下后的画面。`)
+				throw new Error(
+					`#${lineId}「${asset}」缺少 aftermath，请说明撤下后的画面。`,
+				)
 		}
 	for (const asset of required)
 		if (!seen.has(asset))
-			errors.add(`「${asset}」在本场没有切入可见画面，请核对事件去向和遮挡。`)
+			throw new Error(
+				`「${asset}」在本场没有切入可见画面，请核对事件去向和遮挡。`,
+			)
 	const delivered = new Set(
 		chapter.scenes.slice(first, last + 1).map((s) => s.sceneId),
 	)
@@ -197,10 +185,7 @@ export function verifyReturns(
 		},
 	)) {
 		const cue = rows[i].evidence
-		const message =
-			cue.lineId === plan.lineId && cue.sceneId === plan.sceneId
-				? diagnostic
-				: `#${cue.lineId}：${diagnostic}`
+		const message = `#${cue.lineId}：${diagnostic}`
 		// 之前已交的章末约定和新场的切入冲突时，不能只让新场删掉这次事件。
 		if (
 			plan.sceneId !== sceneId &&
@@ -213,7 +198,7 @@ export function verifyReturns(
 		if (following.has(cue.sceneId)) {
 			if (!remaining?.has(cue.sceneId))
 				reopen.push({ sceneId: cue.sceneId, message })
-		} else if (cue.sceneId === sceneId) errors.add(message)
+		} else if (cue.sceneId === sceneId) throw new Error(message)
 	}
 	return {
 		...(aftermath.length ? { aftermath } : {}),
