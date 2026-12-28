@@ -643,6 +643,20 @@ describe('project write locking across Project and DomainProject', () => {
 		const editorProject = await Project.open(created.root)
 		const crewProject = await DomainProject.open(created.root)
 		try {
+			await crewProject.write(projectFiles.series, {
+				...series,
+				volumeIds: [VOLUME_ID, 'v0002'],
+			})
+			await crewProject.write(projectFiles.volume('v0002'), {
+				formatVersion,
+				volumeId: 'v0002',
+				title: '卷二',
+				workIds: [WORK_ID],
+			})
+			await crewProject.write(projectFiles.work('v0002', WORK_ID), {
+				...(await crewProject.read(projectFiles.work(VOLUME_ID, WORK_ID))),
+				chapterIds: [],
+			})
 			// move_chapter lists chapters from the store: materialize the rows
 			// that the fixture only wrote as documents.
 			for (const [chapterId, title, seq] of [
@@ -765,6 +779,14 @@ describe('project write locking across Project and DomainProject', () => {
 				false,
 			)
 			expect(crewProject.store.getChapter(WORK_ID, CH1)?.volumeId).toBe('v0002')
+			expect(
+				(await crewProject.read(projectFiles.work(VOLUME_ID, WORK_ID)))
+					.chapterIds,
+			).toEqual([CH2])
+			expect(
+				(await crewProject.read(projectFiles.work('v0002', WORK_ID)))
+					.chapterIds,
+			).toEqual([CH1])
 		} finally {
 			editorProject.close()
 			crewProject.close()
