@@ -27,6 +27,7 @@ import {
 	DomainProject,
 	listAttachments,
 } from '../../../packages/creator/src/domain/project'
+import { readBatch } from '../../../packages/creator/src/domain/rework'
 import { recordAnchorRedirect } from '../../../packages/creator/src/domain/sessions'
 import { createRegistry } from '../../../packages/creator/src/registry'
 import { createReplayFetch } from '../../../packages/creator/src/replay'
@@ -513,6 +514,269 @@ describe('K2 | 注册表、真实工程、会话运行时与模型严格回放',
 					...invalid.map((args) => ({ name: 'edit_scene', args })),
 					allowed,
 					edit(': 雨歇了。'),
+				],
+			],
+		)
+	})
+	describe('制片重画只派发明确指定的范围', () => {
+		const outfits = ['rin/coat/neutral', 'rin/dress/neutral']
+		const titles = ['雨中庭院', '山间夜色']
+		const repaint = {
+			actionKind: 'repaint',
+			characterId: 'rin',
+			scopeLabel: '第一章',
+			reason: '只改第一章立绘',
+		}
+		async function prepare({ project, call }: Harness) {
+			for (const [i, assetId] of outfits.entries()) {
+				const id = `ch-${i + 1}`
+				const { revision } = project.store.upsertChapter({
+					workId,
+					volumeId,
+					chapterId: id,
+					seq: i + 1,
+					title: titles[i],
+					published: true,
+				})
+				project.store.upsertAsset({
+					workId,
+					assetId,
+					kind: 'character',
+					scopeLevel: 'work',
+					scopeId: workId,
+					filePath: `assets/${assetId}.webp`,
+					status: 'drawn',
+					metadata: { characterId: 'rin' },
+				})
+				project.database
+					.prepare('INSERT INTO chapter_asset_ref VALUES (?,?,?,?,?,1,?)')
+					.run(workId, id, revision, sceneId, assetId, 'show')
+			}
+			await call('crew.stop', { workId })
+			const {
+				session: { sessionId },
+			} = await call('session.open', producer)
+			return { workId, sessionId }
+		}
+		it.each([true, false])(
+			'章节缺失、范围冲突或跨作品不留确认卡、批次或任务，asked=%s',
+			async (asked) => {
+				const invalid = [
+					{ targetKind: 'chapter', targetId: 'ch-11' },
+					{ targetId: 'ch-11' },
+					{ targetKind: 'work', targetId: workB },
+					{ targetKind: 'work', targetId: chapterId },
+					{ targetKind: 'chapter', targetId: workId },
+					{ targetKind: 'asset', targetId: chapterId },
+					{ targetKind: 'chapter', targetId: chapterId, characterId: '' },
+				]
+				await exercise(
+					async (app) => {
+						const address = await prepare(app)
+						await app.call('session.send', { ...address, text: repaint.reason })
+						await app.settled()
+						const { entries, proposals } = await app.call(
+							'session.get',
+							address,
+						)
+						expect(app.requests[1]).toContain('没有可以重画的图')
+						expect(proposals).toEqual([])
+						expect(
+							entries.filter((e) => e.card?.status === 'pending_confirm'),
+						).toEqual([])
+						const { database, store } = app.project
+						expect(
+							database.prepare('SELECT * FROM rework_batch').all(),
+						).toEqual([])
+						expect(
+							database
+								.prepare("SELECT * FROM task_execution WHERE task_kind='batch'")
+								.all(),
+						).toEqual([])
+						expect(
+							outfits.map((id) => store.getAsset(workId, id)?.status),
+						).toEqual(['drawn', 'drawn'])
+					},
+					[
+						invalid.map((target) => ({
+							name: 'workflow_dispatch',
+							args: { ...repaint, ...target, asked },
+						})),
+					],
+				)
+			},
+		)
+		it.each([
+			{ targetKind: 'chapter', targetId: chapterId, asked: true },
+			{ targetKind: undefined, targetId: chapterId, asked: false },
+			{ targetKind: 'work', targetId: workId, asked: false },
+			{ targetKind: undefined, targetId: workId, asked: true },
+		])(
+			'冻结范围与卡片及暂停任务一致：$targetId，asked=$asked',
+			async ({ targetKind, targetId, asked }) => {
+				const whole = targetId === workId
+				const expected = whole ? outfits : outfits.slice(0, 1)
+				const args = {
+					...repaint,
+					targetKind,
+					targetId,
+					asked,
+					reason: '更换立绘',
+					scopeLabel: '仅第三章',
+				}
+				await exercise(
+					async (app) => {
+						const address = await prepare(app)
+						await app.call('session.send', { ...address, text: args.reason })
+						await app.settled()
+						const { entries, proposals } = await app.call(
+							'session.get',
+							address,
+						)
+						expect(proposals).toHaveLength(1)
+						const { proposalId } = proposals[0]
+						const { plan } = readBatch(app.project, workId, proposalId)
+						expect(plan.repaintIds).toEqual(expected)
+						expect(plan.frozenTargets).toMatchObject(
+							expected.map((id, i) => ({
+								targetId: `ch-${i + 1}`,
+								repaintIds: [id],
+							})),
+						)
+						const proposal = app.project.store.getProposal(proposalId)
+						expect(JSON.stringify(proposal?.summary)).not.toContain(
+							args.scopeLabel,
+						)
+						const card = entries.find(
+							(e) => e.card?.cardId === proposalId,
+						)?.card
+						const label = card?.fields?.find(
+							(f) => f.label === '作用范围',
+						)?.value
+						expect(label).toContain(titles[0])
+						expect(label?.includes(titles[1])).toBe(whole)
+						expect(label).not.toContain(args.scopeLabel)
+						const held = app.project.database
+							.prepare(
+								"SELECT status, json_extract(input_ref,'$.chapterId') AS chapter FROM task_execution WHERE task_kind='batch' ORDER BY chapter",
+							)
+							.all()
+						expect(held).toEqual(
+							asked
+								? expected.map((_, i) => ({
+										status: 'held',
+										chapter: `ch-${i + 1}`,
+									}))
+								: [],
+						)
+						expect(
+							outfits.map(
+								(id) => app.project.store.getAsset(workId, id)?.status,
+							),
+						).toEqual(
+							outfits.map((id) =>
+								asked && expected.includes(id) ? 'stale' : 'drawn',
+							),
+						)
+					},
+					[[{ name: 'workflow_dispatch', args }]],
+				)
+			},
+		)
+	})
+	it('下游重画拒绝外部作品和不完整的清单，只冻结有效的指定素材', async () => {
+		const assetId = 'rin/coat/neutral'
+		const action = {
+			actionKind: 'batch_redraw',
+			targetKind: 'asset',
+			targetId: assetId,
+			reason: '换成深色外套',
+		}
+		const tool = (args: unknown) => ({ name: 'crew_propose_downstream', args })
+		await exercise(
+			async ({ project, call, settled }) => {
+				project.store.upsertAsset({
+					workId,
+					assetId,
+					kind: 'character',
+					scopeLevel: 'work',
+					scopeId: workId,
+					filePath: `assets/${assetId}.webp`,
+					metadata: { name: '蓝外套' },
+				})
+				const {
+					session: { sessionId },
+				} = await call('session.create', { workId, role: 'writer' })
+				const send = async () => {
+					await call('session.send', { workId, sessionId, text: action.reason })
+					await settled()
+				}
+				await send()
+				expect(
+					project.store.findSessionByAnchor(workId, 'producer', 'work', workId),
+				).toBeUndefined()
+				expect(
+					project.database.prepare('SELECT * FROM proposal').all(),
+				).toEqual([])
+				await send()
+				const [batch] = project.database
+					.prepare('SELECT batch_id FROM rework_batch')
+					.all()
+				const { plan } = readBatch(project, workId, String(batch.batch_id))
+				expect(plan.frozenTargets).toMatchObject([{ targetId: assetId }])
+				expect(
+					project.store.getProposal(String(batch.batch_id))?.summary.fields,
+				).toContainEqual({ label: '影响范围', value: '蓝外套' })
+			},
+			[
+				[
+					tool({
+						...action,
+						actionKind: 'repaint',
+						targetKind: 'work',
+						targetId: workB,
+					}),
+					tool({ ...action, affectedTargets: [assetId, 'missing'] }),
+				],
+				200,
+				[tool(action)],
+			],
+		)
+	})
+	it('冻结清单写入失败时，确认卡和提案一起回滚', async () => {
+		await exercise(
+			async ({ project, call, settled }) => {
+				const {
+					session: { sessionId },
+				} = await call('session.open', producer)
+				project.database.exec(
+					"CREATE TRIGGER reject_batch BEFORE INSERT ON rework_target BEGIN SELECT RAISE(ABORT, '冻结失败'); END",
+				)
+				await call('session.send', { workId, sessionId, text: '重排本章' })
+				await settled()
+				const { entries, proposals } = await call('session.get', {
+					workId,
+					sessionId,
+				})
+				expect(proposals).toEqual([])
+				expect(
+					entries.filter((e) => e.card?.status === 'pending_confirm'),
+				).toEqual([])
+				expect(
+					project.database.prepare('SELECT * FROM rework_batch').all(),
+				).toEqual([])
+			},
+			[
+				[
+					{
+						name: 'workflow_dispatch',
+						args: {
+							actionKind: 'restage_chapter',
+							targetId: chapterId,
+							reason: '重排本章',
+							asked: true,
+						},
+					},
 				],
 			],
 		)

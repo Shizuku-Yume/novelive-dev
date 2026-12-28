@@ -15,7 +15,10 @@ import {
 	readItem,
 } from '../../../packages/creator/src/domain/items'
 import type { DomainProject } from '../../../packages/creator/src/domain/project'
-import { freezeLegacy } from '../../../packages/creator/src/domain/rework'
+import {
+	freezeLegacy,
+	planDispatch,
+} from '../../../packages/creator/src/domain/rework'
 import {
 	readChapterScripts,
 	saveSceneScript,
@@ -416,7 +419,9 @@ it('仅冻结范围内已采用的新图能恢复复审，后续导演加动作�
 				targetRevision: revision,
 				summary: { title: '重绘石桥', payload: {} },
 			})
-			freezeLegacy(project, proposal)
+			const plan = planDispatch(project, { ...proposal, reason: '重绘石桥' })
+			if (!plan) throw new Error('未生成重绘清单')
+			freezeLegacy(project, proposal.proposalId, plan)
 			const itemId = await recordReviewRecovery(
 				project,
 				ref,

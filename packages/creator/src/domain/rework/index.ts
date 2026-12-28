@@ -9,7 +9,14 @@ import {
 	type ReworkPreview,
 	type ReworkTarget,
 } from '../../contract/rework'
-import { getAssetCandidate, listAssetReferences, primaryStyle } from '../assets'
+import {
+	chapterDisplayLabel,
+	getAssetCandidate,
+	listAssetReferences,
+	primaryStyle,
+	volumeDisplayLabel,
+	workAssetLabel,
+} from '../assets'
 import {
 	type ProductionDemand,
 	productionDemand,
@@ -250,6 +257,7 @@ export function preview(
 			const chapter = volume
 				? undefined
 				: (p.store.getChapter(workId, id) ?? invalid('找不到本章。'))
+			if (repaint && !repaint.byChapter.get(id)?.size) continue
 			const inputRef: InputRef = {
 				chapterId: chapter?.chapterId,
 				inputChapterRevision: chapter?.revision,
@@ -528,17 +536,28 @@ export function planDispatch(
 ) {
 	const kind = actions.find((a) => a === actionKind)
 	if (!kind) return
-	const targets =
-		kind === 'resynthesize_volume'
-			? [(p.store.getWork(workId) ?? invalid('找不到作品。')).volumeId]
-			: kind === 'repaint' && targetKind === 'work'
-				? p.store
-						.listChapters(workId)
-						.filter((c) => c.published)
-						.map((c) => c.chapterId)
-				: kind === 'batch_redraw' && payload?.affectedTargets?.length
-					? payload.affectedTargets
-					: [targetId]
+	if (targetKind === 'work' && targetId !== workId)
+		invalid('请填写当前作品的编号。')
+	if (kind !== 'repaint' && (payload?.characterIds || payload?.missingOnly))
+		invalid('只有重画可以指定角色或只补缺图。')
+	let targets = [targetId]
+	if (kind === 'resynthesize_volume') {
+		if (targetKind !== 'work') invalid('请指定当前作品以重新整理本卷。')
+		targets = [(p.store.getWork(workId) ?? invalid('找不到作品。')).volumeId]
+	} else if (kind === 'repaint' && targetKind === 'work') {
+		targets = p.store
+			.listChapters(workId)
+			.filter((c) => c.published)
+			.map((c) => c.chapterId)
+	} else if (kind === 'batch_redraw') {
+		if (payload?.affectedTargets?.length) targets = payload.affectedTargets
+		if (targetKind === 'asset') {
+			if (!targets.includes(targetId)) invalid('重画清单不包含指定的图片。')
+		} else if (targetKind !== 'work' || !payload?.affectedTargets?.length)
+			invalid('请明确指定要重画的图片。')
+	} else if (kind !== 'redraw_character_sprites' && targetKind !== 'chapter') {
+		invalid('请指定当前作品中的章节。')
+	}
 	return preview(p, {
 		workId,
 		targets,
@@ -548,20 +567,21 @@ export function planDispatch(
 		...(payload?.missingOnly ? { missingOnly: true } : {}),
 	})
 }
-export function freezeLegacy(p: DomainProject, proposal: ProposalRecord) {
-	const { proposalId } = proposal
-	const plan = planDispatch(p, {
-		...proposal,
-		reason: String(proposal.summary.summary ?? proposal.summary.title),
-		payload: proposal.summary.payload as
-			| {
-					affectedTargets?: string[]
-					characterIds?: string[]
-					missingOnly?: boolean
-			  }
-			| undefined,
-	})
-	if (!plan) return
+export function dispatchScopeLabel(p: DomainProject, plan: ReworkPreview) {
+	return plan.frozenTargets
+		.map(({ kind, targetId }) => {
+			if (kind === 'volume') return volumeDisplayLabel(targetId)
+			if (kind === 'chapter')
+				return chapterDisplayLabel(p, plan.workId, targetId)
+			return workAssetLabel(p, plan.workId, targetId)
+		})
+		.join('、')
+}
+export function freezeLegacy(
+	p: DomainProject,
+	proposalId: string,
+	plan: ReworkPreview,
+) {
 	createBatch(p, plan, proposalId, proposalId)
 	p.database
 		.prepare(
