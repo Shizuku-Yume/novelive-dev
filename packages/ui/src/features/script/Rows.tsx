@@ -223,12 +223,19 @@ export function Rows({
 		})
 	}, [direction, proposing, start, end])
 	useEffect(() => {
-		if (playing && document.activeElement !== fields.current.get(playing))
+		if (!playing) return
+		if (playing === direction?.fromLineId) {
+			selectedRow.current?.scrollIntoView({
+				block: 'nearest',
+				behavior: 'instant',
+			})
+		} else if (document.activeElement !== fields.current.get(playing)) {
 			playingRow.current?.scrollIntoView({
 				block: 'nearest',
 				behavior: 'smooth',
 			})
-	}, [playing])
+		}
+	}, [playing, direction?.fromLineId])
 	return (
 		<>
 			<SortableList

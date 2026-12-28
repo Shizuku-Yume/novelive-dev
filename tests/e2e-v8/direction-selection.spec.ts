@@ -12,7 +12,9 @@ test('W6：反向选段、连续扩选和键盘选段保留锚点，重播不改
 		const rows = page.getByTestId('script-line')
 		const line = (n: number) =>
 			rows.nth(n - 1).locator('textarea[data-script-body]')
-		await line(2).fill('雨落在窗前。\n她转过头。\n门开了。\n风停了。')
+		await line(2).fill(
+			'雨落在窗前。\n她转过头。\n门开了。\n风停了。\n天亮了。\n请进。\n她放下了灯。\n有人敲门。\n再见。',
+		)
 		await expect(line(5)).toHaveValue('风停了。')
 		await button('预览编辑').click()
 		await expect(page.getByTestId('direction-inspector')).toBeVisible()
@@ -45,6 +47,17 @@ test('W6：反向选段、连续扩选和键盘选段保留锚点，重播不改
 		await button('从这句播放').click()
 		await expect(button('停止播放')).toBeVisible()
 		await range(2, 3, 4)
+		const stage = page.getByTestId('draft-stage')
+		for (let i = 2; i < 9; i++) {
+			await expect(rows.nth(i - 1)).toHaveAttribute('data-playing', 'true')
+			await expect(stage.locator('.nl-player-text')).toHaveAttribute(
+				'data-text-finished',
+				'true',
+			)
+			await stage.click()
+		}
+		await expect(rows.nth(8)).toHaveAttribute('data-playing', 'true')
+		await expect(rows.nth(1)).not.toBeInViewport()
 		await button('停止播放').click()
 		await range(2, 3, 4)
 		await page.keyboard.press('Escape')
