@@ -21,6 +21,7 @@ import {
 import { currentGate } from '../../../domain/gates'
 import {
 	bumpOutlineRevision,
+	outlineOrder,
 	outlineRevision,
 	prepareOutline,
 	recordOutlineRedirects,
@@ -353,7 +354,8 @@ async function changeChapterOrder(
 	if (!work || work.volumeId !== home)
 		invalidOrder('当前作品与所属分卷不符，请重新读取目录。')
 	const base = outlineRevision(project, workId)
-	const before = project.store.listChapters(workId)
+	const order = outlineOrder(project, workId)
+	const { chapters: before, skipped } = order
 	const { after, move } = planChapterOrder(before, params)
 	// 编排目录的分卷共用所属作品的工作文档；实际跨卷迁移必须有两份独立的工作文档。
 	const sections = new Map(
@@ -373,12 +375,6 @@ async function changeChapterOrder(
 		(sections.has(move.source.volumeId) || sections.has(move.target.volumeId))
 	)
 		invalidOrder('跨卷移动需要两卷都包含该作品的独立目录。')
-	const skippedChapters = project.database.prepare(
-		'SELECT chapter_id FROM chapter WHERE work_id=? AND participates_in_adaptation=0',
-	)
-	const skippedIds = () =>
-		new Set(skippedChapters.all(workId).map((row) => String(row.chapter_id)))
-	const skipped = skippedIds()
 	const series = await project.read(projectFiles.series)
 	const byVolume = (chapters: ChapterRecord[]) => {
 		const groups = new Map<string, string[]>([[home, []]])
@@ -475,8 +471,7 @@ async function changeChapterOrder(
 				latest?.revision !== work.revision ||
 				latest.volumeId !== home ||
 				outlineRevision(project, workId) !== base ||
-				!isDeepStrictEqual(skipped, skippedIds()) ||
-				!isDeepStrictEqual(project.store.listChapters(workId), before)
+				!isDeepStrictEqual(outlineOrder(project, workId), order)
 			)
 				invalidOrder('作品或目录已经改变，请重新读取目录后重试。')
 		},

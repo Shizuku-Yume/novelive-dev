@@ -435,6 +435,33 @@ describe('crew.stop 工具写入栅栏', () => {
 		}
 	})
 
+	it('reorder_chapters：不参与改编的章节仍占目录序号，但不写入播放顺序', async () => {
+		const { project } = await makeTempProject('reorder-skipped')
+		const session = createRoleSession(project, 'archivist', 'work', WORK_ID)
+		const box = makeToolbox(project, session.sessionId, 'archivist')
+		const home = projectFiles.work(VOLUME_ID, WORK_ID)
+		project.database
+			.prepare(
+				'UPDATE chapter SET participates_in_adaptation=0 WHERE work_id=? AND chapter_id=?',
+			)
+			.run(WORK_ID, CHAPTER_1)
+		await project.write(home, {
+			...(await project.read(home)),
+			chapterIds: [CHAPTER_2],
+		})
+		const result = await box.exec('source_edit_volumes', 'reorder', {
+			action: 'reorder_chapters',
+			chapterOrder: [CHAPTER_2, CHAPTER_1],
+		})
+		expect(result.details).toMatchObject({ ok: true })
+		expect(project.store.listChapters(WORK_ID)).toMatchObject([
+			{ chapterId: CHAPTER_2, seq: 1 },
+			{ chapterId: CHAPTER_1, seq: 2 },
+		])
+		expect((await project.read(home)).chapterIds).toEqual([CHAPTER_2])
+		project.close()
+	})
+
 	it('move_chapter：同卷序号和跨卷插入位置在重开后与两卷目录一致', async () => {
 		const { root, project } = await makeTempProject('move-order')
 		const session = createRoleSession(project, 'archivist', 'work', WORK_ID)

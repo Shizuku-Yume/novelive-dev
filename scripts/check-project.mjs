@@ -24,6 +24,7 @@ const dbFile = 'project.db'
 const walFile = `${dbFile}-wal`
 const validId = (id) =>
 	typeof id === 'string' && /^[a-z0-9][a-z0-9_-]*$/.test(id)
+const validSceneId = (id) => typeof id === 'string' && /^[0-9a-f]{8}$/.test(id)
 const findings = []
 class IncompleteScan extends Error {
 	constructor(path, reason) {
@@ -224,10 +225,10 @@ function readDatabase(root, files) {
 	}
 }
 
-function ids(doc, field, path) {
+function ids(doc, field, path, valid = validId) {
 	const result = new Set()
 	if (!doc) return result
-	if (!Array.isArray(doc[field]) || !doc[field].every(validId)) {
+	if (!Array.isArray(doc[field]) || !doc[field].every(valid)) {
 		report(
 			'invalid-list',
 			path,
@@ -307,10 +308,19 @@ function compareDirectory(files, db) {
 				'章节目标卷既未列入系列，也不是本作的目录分区。',
 				ref,
 			)
-		const path = `volumes/${volumeId}/works/${workId}/chapters/${chapterId}/chapter.json`
+		const dir = `volumes/${volumeId}/works/${workId}/chapters/${chapterId}`
+		const path = `${dir}/chapter.json`
 		const chapter = files.document(path)
 		if (chapter && chapter.chapterId !== chapterId)
 			report('wrong-chapter', path, '文件内章节编号与数据库不符。', ref)
+		for (const sceneId of ids(chapter, 'sceneIds', path, validSceneId)) {
+			const scene = `${dir}/${sceneId}.nvs`
+			if (!files.inspect(scene)?.isFile())
+				report('missing-scene', scene, '章节引用的场景文件不存在。', {
+					...ref,
+					sceneId,
+				})
+		}
 	}
 	// Include unlisted metadata on disk, but not leftover directories or section mirrors.
 	for (const volumeId of files.list('volumes').filter(validId)) {

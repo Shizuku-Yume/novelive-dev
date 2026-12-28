@@ -63,6 +63,37 @@ it('checks a closed project without creating SQLite sidecars or migrating v1', (
 	expect(scan(0)).toEqual([])
 })
 
+it('checks referenced scenes in an open project without touching the project', () => {
+	expect(scan(0)).toEqual([])
+	const ref = { volumeId, workId, chapterId: 'ch-2' }
+	const sceneId = '12345678'
+	const path = projectFiles.scene(ref, sceneId)
+	rmSync(join(root, path))
+	expect(scan(1)).toEqual([
+		expect.objectContaining({ code: 'missing-scene', path, ...ref, sceneId }),
+	])
+})
+
+it.each(['../本作私有信息', 'invalid1', 12345678])(
+	'rejects an invalid scene ID without using it as a path: %s',
+	async (id) => {
+		const file = projectFiles.chapter({ volumeId, workId, chapterId: 'ch-1' })
+		const chapter = await project.read(file)
+		project.close()
+		writeFileSync(
+			join(root, file.path),
+			JSON.stringify({ ...chapter, sceneIds: [id] }),
+		)
+		expect(scan(2)).toEqual([
+			expect.objectContaining({
+				code: 'invalid-list',
+				path: file.path,
+				field: 'sceneIds',
+			}),
+		])
+	},
+)
+
 it('uses committed WAL rows without modifying even an open project or its shared memory', () => {
 	project.database.exec(
 		'PRAGMA wal_checkpoint(TRUNCATE); UPDATE chapter SET seq=3-seq',
@@ -208,10 +239,14 @@ it('keeps logical sections under the home work and counts excluded chapters only
 		chapterIds: ['ch-2'],
 	})
 	const chapter = { volumeId, workId, chapterId: 'ch-2' }
-	await project.write(
-		projectFiles.chapter({ ...chapter, volumeId: section }),
-		await project.read(projectFiles.chapter(chapter)),
-	)
+	const target = { ...chapter, volumeId: section }
+	const doc = await project.read(projectFiles.chapter(chapter))
+	await project.write(projectFiles.chapter(target), doc)
+	for (const sceneId of doc.sceneIds)
+		await project.writeFile(
+			projectFiles.scene(target, sceneId),
+			await project.readFile(projectFiles.scene(chapter, sceneId)),
+		)
 	project.database
 		.prepare('UPDATE work SET outline_sections=?')
 		.run(JSON.stringify([{ volumeId: section, workIds: [workId] }]))
