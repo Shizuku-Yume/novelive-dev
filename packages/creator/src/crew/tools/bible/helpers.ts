@@ -65,13 +65,33 @@ export function normalizeOffset(value: number | undefined): number {
 	return Math.max(0, Math.floor(value))
 }
 
-export function buildScope(
+export function bibleWriteTarget(
 	ctx: BibleToolsContext,
-	level: ProjectScope['level'] | undefined,
-): ProjectScope {
-	if (level === 'series') return { level: 'series' }
-	if (level === 'volume') return { level: 'volume', volumeId: ctx.volumeId }
-	return { level: 'work', volumeId: ctx.volumeId, workId: ctx.workId }
+	level: ProjectScope['level'] = 'work',
+) {
+	const { project, volumeId, workId, sessionId } = ctx
+	const work = project.store.getWork(workId)
+	if (
+		!work ||
+		work.volumeId !== volumeId ||
+		project.store.getSession(sessionId)?.workId !== workId
+	)
+		throw new Error('当前会话、作品与分卷不匹配，请核对后重试。')
+	let targetScope: ProjectScope
+	switch (level) {
+		case 'series':
+			targetScope = { level }
+			break
+		case 'volume':
+			targetScope = { level, volumeId }
+			break
+		case 'work':
+			targetScope = { level, volumeId, workId }
+			break
+		default:
+			throw new Error('请选择系列、分卷或作品作为设定写入范围。')
+	}
+	return { targetScope, expectedWorkRevision: work.revision }
 }
 
 /** 大纲还差什么：没写的章按目录顺序列出，概览和摘要都有才算写完。 */
@@ -170,6 +190,7 @@ export function normalizeGlossaryView(
 
 export function normalizeBibleEntryPayload(
 	collection: BibleCollectionName,
+	resolved: ResolvedBible,
 	rawInput: Record<string, unknown>,
 	existing?: BibleEntryByCollection[BibleCollectionName],
 ): BibleEntryByCollection[BibleCollectionName] {
@@ -179,6 +200,19 @@ export function normalizeBibleEntryPayload(
 
 	if (merged.status !== 'candidate' && merged.status !== 'confirmed') {
 		merged.status = existing?.status ?? 'confirmed'
+	}
+
+	if (collection === 'relation') {
+		const [from, to] = [merged.from, merged.to].map((value) =>
+			typeof value === 'string'
+				? findEntry(resolved.character, value)?.id
+				: undefined,
+		)
+		if (!from || !to || from === to)
+			throw new Error(
+				'关系未保存：两端必须是目标范围内两个已保存的角色。对方还没有角色条目时，先建角色再写关系。',
+			)
+		Object.assign(merged, { from, to })
 	}
 
 	if (collection === 'character') {
