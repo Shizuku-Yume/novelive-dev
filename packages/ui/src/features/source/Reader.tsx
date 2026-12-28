@@ -231,7 +231,7 @@ export function Reader({
 						if (live) fail(reason)
 					},
 				),
-			180,
+			120,
 		)
 		return () => {
 			live = false
