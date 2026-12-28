@@ -68,7 +68,10 @@ import type { CrewHandlerContext } from './types'
 
 type Activity = NonNullable<SessionEntryDto['activity']>
 type Row = Activity['rows'][number]
-type View = Pick<Activity, 'title' | 'layout' | 'rows'>
+type View = Pick<
+	Activity,
+	'title' | 'layout' | 'rows' | 'outcome' | 'publication'
+>
 type ToolName = (typeof ALL_CREW_TOOL_NAMES)[number]
 type Projection = (
 	details: Record<string, unknown>,
@@ -86,6 +89,11 @@ const row = (
 	value?: string,
 	citation?: Row['citation'],
 ): Row => ({ label, value, citation })
+const labeled = (label: string, value?: string): Row => ({
+	label,
+	value,
+	copy: 'label',
+})
 const scope = (label: string, count: number) => `${label} · ${count} 项`
 const verdict = {
 	pending: '待确认',
@@ -450,6 +458,17 @@ function adapt<D>(kind: Activity['kind'], project: (d: D, c: Context) => View) {
 	})
 }
 
+function recoveryTargets(
+	chapters: TextReplaceDetails['chapters'],
+	pending: NonNullable<TextReplaceDetails['pendingMaterialization']>,
+) {
+	const ids = new Set(pending.chapterIds)
+	return {
+		chapters: chapters.filter((c) => ids.has(c.chapterId)).map((c) => c.title),
+		bible: pending.bible,
+	}
+}
+
 export const toolActivities = {
 	// 只折叠查询。成果和重显入口已由持久化成员卡承载，不重复生成进度行。
 	crew_show_card(details: Record<string, unknown>): Activity | undefined {
@@ -467,12 +486,13 @@ export const toolActivities = {
 		}
 	},
 	craft_read: adapt('read', (d: CraftReadDetails) => ({
+		outcome: 'craft',
 		layout: 'list',
 		title: `查阅创作方法 · ${d.title}`,
 		rows: [
-			row('方法', d.method),
-			row('虚构示例', d.example),
-			row('自检', d.check),
+			labeled('方法', d.method),
+			labeled('虚构示例', d.example),
+			labeled('自检', d.check),
 		],
 	})),
 	source_read: adapt('read', readSource),
@@ -499,6 +519,12 @@ export const toolActivities = {
 		),
 	})),
 	source_edit_volumes: adapt('write', (d: SourceEditVolumesDetails, c) => ({
+		outcome:
+			d.ok &&
+			(d.action === 'reorder_chapters' || d.action === 'move_chapter') &&
+			d.affectedChapterIds?.length === 0
+				? 'order_unchanged'
+				: undefined,
 		layout: 'changes',
 		title: (
 			{
@@ -535,6 +561,11 @@ export const toolActivities = {
 		),
 	})),
 	bible_write: adapt('write', (d: BibleWriteDetails) => ({
+		outcome: d.items?.length
+			? 'bible_batch'
+			: d.changed === false
+				? 'bible_unchanged'
+				: undefined,
 		layout: 'changes',
 		title:
 			(d.changed === false ? '设定未变化 · ' : '写入设定 · ') +
@@ -544,11 +575,17 @@ export const toolActivities = {
 				d.scopeLevel ? SCOPE_LEVEL_LABELS[d.scopeLevel] : '设定集',
 				d.summaryText,
 			),
-			...(d.items ?? []).map((item, index) =>
-				row(
-					`第 ${index + 1} 项`,
-					item.errorMessage ?? (item.changed ? '已保存' : '未改动'),
-				),
+			...(d.items ?? []).map(
+				(item, index): Row => ({
+					label: `第 ${index + 1} 项`,
+					value: item.errorMessage ?? (item.changed ? '已保存' : '未改动'),
+					copy: !item.ok
+						? 'item_failed'
+						: item.changed
+							? 'item_saved'
+							: 'item_unchanged',
+					count: index + 1,
+				}),
 			),
 		],
 	})),
@@ -610,26 +647,51 @@ export const toolActivities = {
 		layout: 'changes',
 		title: `「${d.find}」→「${d.replace}」`,
 		rows: d.errorMessage
-			? [row('替换失败', d.errorMessage)]
+			? [labeled('替换失败', d.errorMessage)]
 			: d.find === d.replace
-				? [row('写法相同，未改动', `匹配 ${d.hits} 处`)]
+				? [
+						{
+							label: '写法相同，未改动',
+							value: `匹配 ${d.hits ?? d.count} 处`,
+							copy: 'same_text',
+							count: d.hits ?? d.count,
+						},
+					]
 				: d.count ||
 						d.entries.length ||
 						d.remembered ||
 						d.pendingMaterialization
 					? [
 							...(d.pendingMaterialization
-								? [row('已提交，待恢复', d.pendingMaterialization.message)]
+								? [
+										{
+											label: '已提交，待恢复',
+											recovery: recoveryTargets(
+												d.chapters,
+												d.pendingMaterialization,
+											),
+											copy: 'pending_files' as const,
+											count: d.pendingMaterialization.fileCount,
+										},
+									]
 								: []),
-							...d.chapters.map((c) => row(c.title, `${c.count} 处`)),
+							...d.chapters.map(
+								(c): Row => ({
+									label: c.title,
+									value: `${c.count} 处`,
+									copy: 'matches',
+									count: c.count,
+								}),
+							),
 							...d.entries.map((e) => row(e.name, e.collection)),
-							...(d.publicationWarnings?.map((w) => row('游玩仍为旧版', w)) ??
-								[]),
+							...(d.publicationWarnings?.map((w) =>
+								labeled('游玩仍为旧版', w),
+							) ?? []),
 							...(d.remembered && !d.pendingMaterialization?.bible
-								? [row('已记入术语表', `${d.find} → ${d.replace}`)]
+								? [labeled('已记入术语表', `${d.find} → ${d.replace}`)]
 								: []),
 						]
-					: [row('没有找到', d.find)],
+					: [labeled('没有找到', d.find)],
 	})),
 	review_submit: adapt('write', (d: ReviewSubmitDetails) => ({
 		layout: 'report',
@@ -686,22 +748,30 @@ export const toolActivities = {
 		) => ({
 			layout: 'changes',
 			title: `编排分镜 · ${c.chapter(d.chapterId)}`,
+			outcome: 'staging',
 			rows: [
-				...(d.summary ? [row('演出重点', d.summary)] : []),
-				...(d.scenes ?? [d]).map((s) =>
-					row(
-						sceneDisplayLabel(s.sceneId),
-						s.errorMessage ??
+				...(d.summary ? [labeled('演出重点', d.summary)] : []),
+				...(d.scenes ?? [d]).map(
+					(s): Row => ({
+						label: sceneDisplayLabel(s.sceneId),
+						copy: s.errorMessage
+							? 'scene_failed'
+							: s.sceneUpdated
+								? 'scene_changed'
+								: 'scene_unchanged',
+						count: s.directivesApplied,
+						value:
+							s.errorMessage ??
 							(!s.sceneUpdated
 								? '场景未变化'
 								: s.directivesApplied
 									? `已应用 ${s.directivesApplied} 条调度`
 									: '场景已更新'),
-					),
+					}),
 				),
-				...d.plannedAssetIds.map((id) => row('待绘制', c.asset(id))),
+				...d.plannedAssetIds.map((id) => labeled('待绘制', c.asset(id))),
 				...Object.entries(d.mergedExpressions).map(([from, to]) =>
-					row('同义表情合并', `${c.asset(from)} → ${c.asset(to)}`),
+					labeled('同义表情合并', `${c.asset(from)} → ${c.asset(to)}`),
 				),
 			],
 		}),
@@ -709,9 +779,28 @@ export const toolActivities = {
 	assets_adopt: adapt('write', (d: AssetsAdoptDetails, c) => ({
 		layout: 'media',
 		title: d.errorMessage ?? d.summary ?? `候选图 · ${c.asset(d.assetId)}`,
+		// Older results recorded discards explicitly, but a version alone did not
+		// distinguish a new adoption from a candidate that was already in use.
+		outcome: d.errorMessage
+			? 'adoption_failed'
+			: d.outcome === 'unchanged'
+				? (d.unchangedReason ?? 'unchanged')
+				: (d.outcome ??
+					('discarded' in d && d.discarded === true
+						? 'discarded'
+						: 'candidate')),
+		publication: d.publication && {
+			updated: d.publication.updated,
+			affected: d.publication.affected,
+		},
 		rows: [
 			picture(d, c),
-			...(d.staleAssetIds ?? []).map((id) => row('照旧图画的', c.asset(id))),
+			...(d.staleAssetIds ?? []).map((id) =>
+				labeled('照旧图画的', c.asset(id)),
+			),
+			...(d.publication?.missingRefs ?? []).map((id) =>
+				labeled('缺少画面', c.asset(id)),
+			),
 		],
 	})),
 	art_paint: adapt('write', (d: Paint, c) => ({
@@ -726,6 +815,7 @@ export const toolActivities = {
 		],
 	})),
 	art_inspect: adapt('write', (d: Inspect, c) => ({
+		outcome: d.errorMessage ? 'inspection_failed' : undefined,
 		layout: 'report',
 		title:
 			d.errorMessage ??
@@ -772,6 +862,8 @@ export const toolActivities = {
 		}),
 	),
 	workflow_control: adapt('write', (d: WorkflowControlDetails) => ({
+		outcome:
+			d.action === 'resume' && d.progress ? 'waiting_confirmation' : undefined,
 		layout: 'changes',
 		title: {
 			pause: '已暂停制作',
@@ -829,6 +921,7 @@ export const toolActivities = {
 			summaryText: string
 		}) => ({
 			layout: 'changes',
+			outcome: 'rule_proposal',
 			title: {
 				add: '提议新增规则',
 				update: '提议修改规则',
@@ -938,7 +1031,11 @@ export function toolActivity(
 		const proposal = project.store.getProposal(proposalId)
 		if (proposal?.workId === workId) {
 			view.proposalId = proposalId
-			view.rows.push(row('审批状态', verdict[proposal.status]))
+			view.rows.push({
+				label: '审批状态',
+				value: verdict[proposal.status],
+				copy: 'approval',
+			})
 		}
 	}
 	const clean = (value: string) =>
@@ -951,6 +1048,8 @@ export function toolActivity(
 		item.label = clean(item.label)
 		if (item.value) item.value = clean(item.value)
 		if (item.language) item.language = clean(item.language)
+		if (item.recovery)
+			item.recovery.chapters = item.recovery.chapters.map(clean)
 	}
 	return view
 }

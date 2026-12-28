@@ -250,6 +250,7 @@ it('旧修订的待选图不自动采用，监修也不能覆盖新修订', asyn
 	expect((await adopt.execute('implicit', { assetId })).details).toMatchObject({
 		changed: false,
 		outcome: 'unchanged',
+		unchangedReason: 'stale_candidate',
 	})
 	expect(
 		(await inspect.execute('pass', { ...review, verdict: 'pass' })).isError,

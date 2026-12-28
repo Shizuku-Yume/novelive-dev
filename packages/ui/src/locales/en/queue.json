@@ -1,8 +1,8 @@
 {
-	"{{count}} 部作品已停止": "Production stopped for {{count}} works",
-	"允许后，请回原会话重新发起绘制。": "After allowing, return to the original conversation to request the image again.",
-	"允许后，继续制作才会重画。": "Once allowed, the image will be redrawn when you resume production.",
-	"允许重画这张": "Allow redraw",
+	"{{count}} 部作品已停止": "Stopped works: {{count}}",
+	"允许后，请回原会话重新发起绘制。": "After you allow the redraw, request it again in the original conversation.",
+	"允许后，继续制作才会重画。": "After you allow the redraw, resume production to generate the image again.",
+	"允许重画这张": "Allow redraw of this image",
 	"重新生成这张": "Regenerate this image",
 	"这条请求已不再待处理。": "This request is no longer pending.",
 	"需要处理": "Needs attention",

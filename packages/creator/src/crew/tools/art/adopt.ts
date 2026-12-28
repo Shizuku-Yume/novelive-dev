@@ -35,6 +35,13 @@ export interface AssetsAdoptDetails {
 	versionId?: string
 	staleAssetIds?: string[]
 	outcome: 'adopted' | 'discarded' | 'unchanged'
+	assetLabel?: string
+	unchangedReason?:
+		| 'already_in_use'
+		| 'no_longer_pending'
+		| 'no_pending'
+		| 'stale_candidate'
+		| 'already_decided'
 	changed: boolean
 	publication?: AssetPublicationUpdate
 	summary?: string
@@ -94,14 +101,15 @@ export function createAssetsAdoptTool(ctx: ArtToolsContext) {
 						: `「${label(assetId)}」没有${discard ? '待选' : '可以采用'}的候选图。`,
 					unchanged,
 				)
-			const name = `「${label(assetId)}」`
+			const assetLabel = label(assetId)
+			const name = `「${assetLabel}」`
 			const reply = (
 				details: AssetsAdoptDetails,
 				summary: string,
 				note = '',
 			) => ({
 				content: [{ type: 'text' as const, text: summary + note }],
-				details: { ...details, summary },
+				details: { ...details, assetLabel, summary },
 			})
 			// 上传替换不会改写历史候选的采用记录，只有内容相同才是正在用的图。
 			const matchesCurrent = async () => {
@@ -114,7 +122,7 @@ export function createAssetsAdoptTool(ctx: ArtToolsContext) {
 			}
 			const inUse = () =>
 				reply(
-					unchanged,
+					{ ...unchanged, unchangedReason: 'already_in_use' },
 					`${name}正在使用这张图，未改动。`,
 					discard
 						? '要换回以前的图，先用 assets_read 的 list_candidates 找到那张，再采用它。'
@@ -132,7 +140,7 @@ export function createAssetsAdoptTool(ctx: ArtToolsContext) {
 							return inUse()
 						if (current?.state !== 'pending')
 							return reply(
-								unchanged,
+								{ ...unchanged, unchangedReason: 'no_longer_pending' },
 								`${name}的这张图已不在待选列表中，未改动。`,
 							)
 						rejectCandidateByUser(ctx.project, {
@@ -157,11 +165,14 @@ export function createAssetsAdoptTool(ctx: ArtToolsContext) {
 			if (chosen.state === 'adopted') {
 				if (await matchesCurrent()) return inUse()
 				if (!candidateId)
-					return reply(unchanged, `${name}没有待选的候选图，未改动。`)
+					return reply(
+						{ ...unchanged, unchangedReason: 'no_pending' },
+						`${name}没有待选的候选图，未改动。`,
+					)
 			}
 			if (!candidateId && chosen.targetRevision !== revision)
 				return reply(
-					unchanged,
+					{ ...unchanged, unchangedReason: 'stale_candidate' },
 					`${name}的素材已变更，未采用旧候选。`,
 					'先用 assets_read 的 list_candidates 核对版本。',
 				)
@@ -183,7 +194,10 @@ export function createAssetsAdoptTool(ctx: ArtToolsContext) {
 				throw error
 			}
 			if (!written.changed)
-				return reply(unchanged, `${name}已有处理决定，本次未改动。`)
+				return reply(
+					{ ...unchanged, unchangedReason: 'already_decided' },
+					`${name}已有处理决定，本次未改动。`,
+				)
 			const { staleDependentAssetIds, publication } = written
 			const { affected, updated, missingRefs } = publication
 			const publicationNote = !affected

@@ -37,7 +37,7 @@
 	"下一组人物": "More characters",
 	"保存位置": "Save location",
 	"公开说": "Speak openly",
-	"共 {{count}} 句": "{{count}} lines",
+	"共 {{count}} 句": "Lines: {{count}}",
 	"发布番外": "Publish side story",
 	"取消": "Cancel",
 	"只带勾选的句子和画面，不会自动绘图或发布。": "Only selected lines and visuals are included. Nothing is drawn or published automatically.",
