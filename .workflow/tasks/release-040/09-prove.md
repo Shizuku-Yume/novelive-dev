@@ -1,7 +1,7 @@
 # 09: 真实工程六个选段与独立盲评
 
 **Effort:** release-040
-**Blocked by:** 07, 08
+**Blocked by:** 03, 04, 05, 06, 07, 08
 **Task type:** spike
 **Covers:** W9
 **Files:** tests/e2e-v8/direction.spec.ts
