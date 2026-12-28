@@ -3,6 +3,7 @@ import type { Character } from '@novelive/format/model'
 import type { ImageFailureInfo } from '../../../agent-runtime'
 import type { LocalEdit } from '../../../domain/assets'
 import type { CrewRole, DomainProject } from '../../../domain/project'
+import type { SceneReceipt } from '../../../domain/screening'
 import type { continuitySchema } from './continuity'
 
 export interface ArtPaintDetails {
@@ -207,9 +208,13 @@ export interface ArtToolsContext {
 	/** 仅限流程交付；自由对话可按创作者要求单独重排。 */
 	direction?: {
 		chapterId: string
-		remaining: Set<string>
-		reopened?: Map<string, string>
+		remaining: ReadonlySet<string>
+		reopened: ReadonlyMap<string, string>
 		revising: boolean
+		reviewed: boolean
+		canReplace(sceneId: string): boolean
+		applySceneResult(scene: SceneReceipt, failed: boolean): void
+		interruptRevision(unfinished: readonly string[]): void
 		/** 自动制作验收整章交接；创作者要求的局部返工尊重原调度。 */
 		automatic?: boolean
 	}

@@ -3,7 +3,6 @@ import {
 	classifyRuntimeError,
 	isAbortError,
 	isContentPolicyMessage,
-	queuedInputId,
 	type RecoveredSessionInfo,
 	RoleSessionRuntime,
 	type RunRoleSessionResult,
@@ -1247,21 +1246,19 @@ export class CrewWorkflowScheduler {
 					timestamp: Date.now(),
 				})
 			if (direction) {
-				let reviewed = false
 				let reminded = false
 				const hasSteering = () => {
 					if (
 						!runtime.registry.get(session.sessionId)?.agent.hasQueuedMessages()
 					)
 						return false
-					direction.revising = true
-					reviewed = false
+					direction.steer()
 					reminded = false
 					return true
 				}
 				const review = async () => {
-					if (reviewed) return
-					reviewed = true
+					if (direction.reviewed) return
+					direction.reviewed = true
 					const doubts = [
 						...direction.warnings.values(),
 						...(await chapterStagingReview(
@@ -1279,23 +1276,10 @@ export class CrewWorkflowScheduler {
 					return `整章排完了，再看一眼这几处。该改的场次用一次 art_direct（各场 replaceScene: true）重排，没问题的不用动，不用逐条解释：\n${doubts.join('\n')}`
 				}
 				if (continuation) {
-					direction.restore(continuation.messages)
-					// 插话送达模型后，查资料不代表已经答复。只在明确答复或成功重排后结算。
-					for (const message of continuation.messages) {
-						if (queuedInputId(message)) direction.revising = true
-						else if (
-							message.role === 'assistant' &&
-							message.stopReason === 'stop'
-						)
-							direction.revising = false
-						else if (
-							message.role === 'toolResult' &&
-							message.toolName === 'art_direct'
-						) {
-							direction.revising = message.isError && !direction.remaining.size
-						}
-					}
-					if (continuation.pending.length) direction.revising = true
+					direction.restore(
+						continuation.messages,
+						!!continuation.pending.length,
+					)
 					if (direction.remaining.size) {
 						prompt = {
 							text: direction.reminder,
@@ -1309,7 +1293,9 @@ export class CrewWorkflowScheduler {
 					}
 				}
 				finishTurn = async ({ message, toolResults }) => {
-					direction.restore(toolResults)
+					// 现场逐场写入时已经结算，不再重放整批回执。
+					if (!toolResults.length) direction.afterMessage(message)
+					for (const result of toolResults) direction.afterMessage(result)
 					// 查阅资料和复查舞台时都可能收到插话。保留交付，等导演处理后再检查新版。
 					if (hasSteering()) return
 					if (
@@ -1318,15 +1304,7 @@ export class CrewWorkflowScheduler {
 					)
 						return
 					if (!toolResults.length && message.stopReason !== 'stop') return
-					// 参数校验失败时工具根本没执行，不能用修改前的交付替它结算。
-					if (
-						direction.revising &&
-						!direction.remaining.size &&
-						toolResults.some(
-							(result) => result.toolName === 'art_direct' && result.isError,
-						)
-					)
-						return
+					if (direction.revising && !direction.remaining.size) return
 					const doubts = direction.remaining.size ? undefined : await review()
 					if (hasSteering()) return
 					if (doubts) steer(doubts)
@@ -1342,7 +1320,6 @@ export class CrewWorkflowScheduler {
 						)
 							return
 						reminded = !toolResults.length
-						direction.revising = false
 						steer(direction.reminder)
 					}
 					return { action: 'continue' }

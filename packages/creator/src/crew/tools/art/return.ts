@@ -3,12 +3,12 @@ import {
 	type Aftermath,
 	eventStarts,
 	returnFindings,
+	type ScenePlan,
 } from '../../../domain/screening'
 import type { ReadChapterScriptsResult } from '../../../domain/script'
 import type { DirectSceneInput } from './direct-schema'
 import { type SceneSelection, selectScene } from './performances'
 import type { ArtToolsContext, DirectiveInputItem } from './types'
-import type { ScenePlan } from './visible'
 
 /** Recompile through already delivered following scenes only when an earlier delivery can affect their inherited stage. */
 export function verifyReturns(

@@ -28,6 +28,8 @@ export {
 export { observeChange, stateFindings } from './state'
 export {
 	readVisiblePlan,
+	type ScenePlan,
+	type SceneReceipt,
 	type VisibleChange,
 	type VisibleDecision,
 	type VoiceOff,

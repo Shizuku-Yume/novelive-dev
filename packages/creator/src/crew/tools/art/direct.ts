@@ -27,6 +27,7 @@ import { eventOnlyLook, resolveInheritedBible } from '../../../domain/bible'
 import { readMusicCatalogue } from '../../../domain/music'
 import {
 	readVisiblePlan,
+	type ScenePlan,
 	type VisibleChange,
 	visibleLineKeys,
 } from '../../../domain/screening'
@@ -66,7 +67,6 @@ import type { ArtToolsContext, ExistingAssetCandidate } from './types'
 import {
 	allocateShots,
 	type ChapterShots,
-	type ScenePlan,
 	verifyFollowing,
 	verifyShots,
 } from './visible'
@@ -754,8 +754,7 @@ async function directScene(
 				const baseScene = scenes[0]
 				if (
 					ctx.direction?.automatic &&
-					!ctx.direction.revising &&
-					!ctx.direction.reopened?.has(params.sceneId) &&
+					!ctx.direction.canReplace(params.sceneId) &&
 					params.replaceScene &&
 					baseScene.lines.some((l) => l.type === 'action' && !isAudioAction(l))
 				) {
@@ -1259,7 +1258,7 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 				)
 				allocateShots(scenes, scripts)
 			}
-			const { results, batch, checkpoint } = directReceipt(
+			const { results, batch, checkpoint, record } = directReceipt(
 				ctx,
 				toolCallId,
 				chapterId,
@@ -1270,104 +1269,114 @@ export function createArtDirectTool(ctx: ArtToolsContext) {
 			const targets = new Set(
 				script.filter((s) => s.parsed.length).map((s) => s.sceneId),
 			)
-			for (const scene of scenes) {
-				const { sceneId, sound, music } = scene
-				let errorMessage: string | undefined
-				if (
-					(direction || sound !== undefined || music !== undefined) &&
-					!targets.has(sceneId)
-				)
-					errorMessage = '本章没有这个场景。'
-				else if (
-					direction &&
-					!direction.revising &&
-					!direction.remaining.has(sceneId)
-				)
-					errorMessage = '此场已交付，不重复写入。'
-				else if (
-					sound !== undefined &&
-					sound !== 'none' &&
-					!ambientSounds.includes(sound)
-				)
-					errorMessage = '请从环境声清单中选择，或填 none 停止。'
-				else if (
-					music !== undefined &&
-					music !== 'none' &&
-					!tracks?.some((track) => track.id === music)
-				)
-					errorMessage = '本作配乐清单里没有这首曲目，请核对编号或省略配乐。'
-				if (errorMessage) {
-					results.push(
-						artError<SceneDetails>(errorMessage, {
-							...none,
-							sceneId,
-							errorMessage,
-						}),
+			try {
+				for (const scene of scenes) {
+					signal?.throwIfAborted()
+					const { sceneId, sound, music } = scene
+					let errorMessage: string | undefined
+					if (
+						(direction || sound !== undefined || music !== undefined) &&
+						!targets.has(sceneId)
 					)
-					continue
-				}
-				signal?.throwIfAborted()
-				const target = scripts.get(sceneId)
-				const facts = changes.get(sceneId)
-				const preserve =
-					!scene.replaceScene &&
-					!scene.directives.length &&
-					(!!scene.voiceSources?.length ||
-						(!scene.decisions && !scene.offscreen && !automatic))
-				const verify = !!(
-					scene.decisions?.length ||
-					scene.voiceSources?.length ||
-					scene.offscreen?.length ||
-					(automatic &&
-						(facts?.length ||
-							narration.has(sceneId) ||
-							target?.parsed[0]?.lines.some(
-								(l) => l.type === 'text' && l.speaker,
-							)))
-				)
-				const result = await directScene(
-					ctx,
-					{
-						...scene,
-						chapterId,
-						changes: facts,
-						narration: narration.get(sceneId),
-						plan: automatic ? plan : undefined,
-						priorReturns: plan.aftermath,
-						verify,
-						source: target?.source,
-						...(preserve && {
-							decisions:
-								scene.decisions ??
-								plan.decisions
-									.filter((d) => d.sceneId === sceneId)
-									.map(({ sceneId: _, ...d }) => d),
-							offscreen:
-								scene.offscreen ??
-								plan.offscreen
-									.filter((v) => v.sceneId === sceneId)
-									.map(({ sceneId: _, ...v }) => v),
-						}),
-					},
-					signal,
-					checkpoint,
-				)
-				results.push(result)
-				if (result.isError) direction?.remaining.add(sceneId)
-				else if (direction) {
-					if (result.details.aftermath || plan.aftermath) {
+						errorMessage = '本章没有这个场景。'
+					else if (
+						direction &&
+						!direction.revising &&
+						!direction.remaining.has(sceneId)
+					)
+						errorMessage = '此场已交付，不重复写入。'
+					else if (
+						sound !== undefined &&
+						sound !== 'none' &&
+						!ambientSounds.includes(sound)
+					)
+						errorMessage = '请从环境声清单中选择，或填 none 停止。'
+					else if (
+						music !== undefined &&
+						music !== 'none' &&
+						!tracks?.some((track) => track.id === music)
+					)
+						errorMessage = '本作配乐清单里没有这首曲目，请核对编号或省略配乐。'
+					if (errorMessage) {
+						record(
+							artError<SceneDetails>(errorMessage, {
+								chapterId,
+								directivesApplied: 0,
+								sceneUpdated: false,
+								plannedAssetIds: [],
+								mergedExpressions: {},
+								sceneId,
+								errorMessage,
+							}),
+						)
+						continue
+					}
+					const target = scripts.get(sceneId)
+					const facts = changes.get(sceneId)
+					const preserve =
+						!scene.replaceScene &&
+						!scene.directives.length &&
+						(!!scene.voiceSources?.length ||
+							(!scene.decisions && !scene.offscreen && !automatic))
+					const verify = !!(
+						scene.decisions?.length ||
+						scene.voiceSources?.length ||
+						scene.offscreen?.length ||
+						(automatic &&
+							(facts?.length ||
+								narration.has(sceneId) ||
+								target?.parsed[0]?.lines.some(
+									(l) => l.type === 'text' && l.speaker,
+								)))
+					)
+					const result = await directScene(
+						ctx,
+						{
+							...scene,
+							chapterId,
+							changes: facts,
+							narration: narration.get(sceneId),
+							plan: automatic ? plan : undefined,
+							priorReturns: plan.aftermath,
+							verify,
+							source: target?.source,
+							...(preserve && {
+								decisions:
+									scene.decisions ??
+									plan.decisions
+										.filter((d) => d.sceneId === sceneId)
+										.map(({ sceneId: _, ...d }) => d),
+								offscreen:
+									scene.offscreen ??
+									plan.offscreen
+										.filter((v) => v.sceneId === sceneId)
+										.map(({ sceneId: _, ...v }) => v),
+							}),
+						},
+						signal,
+						checkpoint,
+					)
+					record(result)
+					if (
+						!result.isError &&
+						direction &&
+						(result.details.aftermath || plan.aftermath)
+					) {
 						plan.aftermath = [
 							...(plan.aftermath ?? []).filter((p) => p.sceneId !== sceneId),
 							...(result.details.aftermath ?? []),
 						]
 					}
-					direction.remaining.delete(sceneId)
-					direction.reopened?.delete(sceneId)
-					for (const item of result.details.reopen ?? []) {
-						direction.remaining.add(item.sceneId)
-						direction.reopened?.set(item.sceneId, item.message)
-					}
 				}
+			} finally {
+				if (
+					direction?.revising &&
+					results.length > 0 &&
+					results.length < scenes.length
+				)
+					direction.interruptRevision(
+						scenes.slice(results.length).map((s) => s.sceneId),
+					)
 			}
 			const failed = results.filter((r) => r.isError)
 			const details = batch(

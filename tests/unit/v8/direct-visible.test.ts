@@ -2,11 +2,16 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { formatVersion, projectFiles } from '@novelive/format/model'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import {
+	bindQueuedInput,
+	recoverInterruptedSession,
+} from '../../../packages/creator/src/agent-runtime'
 import { createArtDirectTool } from '../../../packages/creator/src/crew/tools/art/direct'
 import { screenDraft } from '../../../packages/creator/src/crew/tools/art/screening'
 import { DirectDelivery } from '../../../packages/creator/src/crew/workflow/plan/dispatch'
 import { directPrompt } from '../../../packages/creator/src/crew/workflow/steps/direct'
+import { ExecutionStore } from '../../../packages/creator/src/domain/execution'
 import { DomainProject } from '../../../packages/creator/src/domain/project'
 import {
 	type Narration,
@@ -117,6 +122,10 @@ async function fixture(
 	return {
 		get project() {
 			return project
+		},
+		sessionId,
+		get tool() {
+			return tool
 		},
 		get direction() {
 			return direction
@@ -652,6 +661,199 @@ it('关键姿势切回不能把已换过的持物还原；无交接的手排旧�
 	).not.toBeTruthy()
 })
 
+it('拒收章外与损坏的重开记录；失败本身不能授权改写已交场次', () => {
+	const delivery = new DirectDelivery(chapterId, [sceneId, next], true)
+	const message = (scene: unknown) => ({
+		role: 'toolResult',
+		toolName: 'art_direct',
+		details: { chapterId, plannedAssetIds: [], scenes: [scene] },
+	})
+	delivery.restore([
+		message({ sceneId }),
+		message({
+			sceneId: 'outside',
+			warning: '其他章节',
+			reopen: [{ sceneId, message: '错章' }],
+		}),
+		message({ sceneId: next, reopen: [null] }),
+	])
+	expect([...delivery.remaining]).toEqual([next])
+	expect(delivery.reopened.size).toBe(0)
+	expect(delivery.warnings.size).toBe(0)
+	delivery.restore([
+		message({ sceneId: next }),
+		{ role: 'toolResult', toolName: 'art_direct', isError: true },
+	])
+	expect(delivery.remaining.size).toBe(0)
+	expect(delivery.revising).toBe(false)
+})
+
+it.each([1, 2])(
+	'重排尝试 %i 场后中断：失败、带警告的交付与未完成场次可按原范围重排',
+	async (attempts) => {
+		const third = 'fedcba98'
+		const h = await fixture({
+			[sceneId]: '@bg hall/day\n: 门外亮着灯。 #aaaa',
+			[next]: '@bg hall/day\n: 他看向门外。 #bbbb',
+			[third]: '@bg hall/day\n: 门开了。 #cccc',
+		})
+		const { project, sessionId, direction } = h
+		const all = [sceneId, next, third].map((sceneId) => ({
+			sceneId,
+			directives: [],
+		}))
+		await h.submit(...all)
+		const steer = bindQueuedInput(
+			{ role: 'user', content: '改一下背景。', timestamp: 1 },
+			'steer',
+		)
+		const lookup = { role: 'toolResult', toolName: 'script_read_chapter' }
+		const invalid = {
+			role: 'toolResult',
+			toolName: 'art_direct',
+			isError: true,
+		}
+		const replay = h.resume()
+		direction.steer()
+		direction.afterMessage(lookup)
+		direction.afterMessage(invalid)
+		replay.restore([steer, lookup, invalid])
+		expect(replay.revising).toBe(true)
+		expect(replay).toEqual(direction)
+
+		const args = {
+			chapterId,
+			summary: '按插话重排。',
+			scenes: [
+				{ ...all[0], replaceScene: true, music: 'missing' },
+				{
+					sceneId: next,
+					replaceScene: true,
+					directives: [{ ...bg, atLineId: 'dead' }],
+				},
+				{ ...all[2], replaceScene: true },
+			],
+		}
+		const call = {
+			type: 'toolCall',
+			id: 'revise',
+			name: 'art_direct',
+			arguments: args,
+		}
+		const entry = project.store.appendSessionEntry({
+			sessionId,
+			actor: 'assistant',
+			kind: 'message',
+			content: {
+				message: { role: 'assistant', content: [call], stopReason: 'toolUse' },
+			},
+		})
+		const executions = new ExecutionStore(project)
+		executions.create({
+			executionId: 'revision',
+			taskId: 'stage',
+			workId,
+			sessionId,
+			tailEntryId: entry.entryId,
+			inputRef: { upstreamResultRefs: [] },
+		})
+		executions.start('revision')
+		const abort = new AbortController()
+		let checkpoints = 0
+		const update = project.store.updateSessionStatus.bind(project.store)
+		const stop = vi
+			.spyOn(project.store, 'updateSessionStatus')
+			.mockImplementation((...args) => {
+				const result = update(...args)
+				if (args[2]?.progress?.partialTool && ++checkpoints === attempts)
+					abort.abort()
+				return result
+			})
+		try {
+			await expect(
+				h.tool.execute(call.id, args, abort.signal),
+			).rejects.toMatchObject({ name: 'AbortError' })
+		} finally {
+			stop.mockRestore()
+		}
+		const due = attempts === 1 ? [sceneId, next, third] : [sceneId, third]
+		expect([...direction.remaining]).toEqual(due)
+		if (attempts === 2)
+			expect(direction.warnings.get(next)).toContain('行号不在本场')
+		expect(direction.revising).toBe(false)
+		await recoverInterruptedSession(project, sessionId)
+		const result = project.store
+			.listSessionEntries(sessionId)
+			.findLast((e) => e.kind === 'tool')?.content.message
+		expect(result).toMatchObject({
+			isError: attempts === 1,
+			details: { unfinished: attempts === 1 ? [next, third] : [third] },
+		})
+		if (attempts === 1)
+			expect(JSON.stringify(result)).not.toContain('中断前已交付')
+		await h.reopen()
+		expect(h.direction).toEqual(direction)
+		const repair = await h.submit(
+			...all.map(({ sceneId }) => ({
+				sceneId,
+				replaceScene: true,
+				directives: [bg, { op: 'filter' as const, atLineId: '', value: 0.6 }],
+			})),
+		)
+		expect(repair.details?.scenes.map((s) => s.sceneId)).toEqual(due)
+		for (const id of due) {
+			expect(await h.source(id)).toContain('@filter brightness value 0.6')
+			expect(h.direction.canReplace(id)).toBe(false)
+		}
+		if (attempts === 2) expect(await h.source(next)).not.toContain('@filter')
+		expect(h.direction.remaining.size).toBe(0)
+		expect(h.direction.warnings).toEqual(direction.warnings)
+		expect(h.resume()).toEqual(h.direction)
+	},
+)
+
+it('重排失败保留警告与补交任务，成功后清除；插话须待明确答复', async () => {
+	const h = await fixture({ [sceneId]: ': 门外。 #aaaa' })
+	await h.submit({ sceneId, directives: [{ ...bg, atLineId: 'dead' }] })
+	const { direction } = h
+	expect(direction.warnings.get(sceneId)).toContain('行号不在本场')
+	const steer = bindQueuedInput(
+		{ role: 'user', content: '再看看。', timestamp: 1 },
+		'again',
+	)
+	const replay = h.resume()
+	replay.reviewed = true
+	replay.restore([
+		steer,
+		{ role: 'toolResult', toolName: 'script_read_chapter' },
+	])
+	expect(replay.revising).toBe(true)
+	expect(replay.reviewed).toBe(false)
+	replay.restore([{ role: 'assistant', stopReason: 'stop' }])
+	expect(replay.revising).toBe(false)
+	replay.reviewed = true
+	replay.restore([], true)
+	expect(replay.revising).toBe(true)
+	expect(replay.reviewed).toBe(false)
+	direction.reviewed = true
+	direction.revising = true
+	const failed = await h.submit({ sceneId, music: 'missing', directives: [] })
+	direction.afterMessage({
+		role: 'toolResult',
+		toolName: 'art_direct',
+		...failed,
+	})
+	expect(direction.remaining).toEqual(new Set([sceneId]))
+	expect(direction.warnings.get(sceneId)).toContain('行号不在本场')
+	expect(direction.revising).toBe(false)
+	expect(h.resume()).toEqual(direction)
+	await h.submit({ sceneId, replaceScene: true, directives: [bg, show] })
+	expect(await h.source()).toContain('@show ada/coat/neutral')
+	expect(direction.warnings.size).toBe(0)
+	expect(direction.remaining.size).toBe(0)
+	expect(h.resume()).toEqual(direction)
+})
+
 it('前场补交改变继承的亮度，只重开失效场；热续交和中断恢复使用同一回执', async () => {
 	const third = 'fedcba98'
 	const h = await fixture(
@@ -681,12 +883,14 @@ it('前场补交改变继承的亮度，只重开失效场；热续交和中断�
 		},
 	)
 	expect(h.direction.remaining).toEqual(new Set([sceneId]))
+	expect(h.resume()).toEqual(h.direction)
 	const oldB = await h.source(next)
 	const oldC = await h.source(third)
 	const retry = await h.submit({ sceneId, directives: [bg, light(0.4)] })
 	expect(retry.content[0]).toMatchObject({
 		text: expect.stringContaining('#bbbb'),
 	})
+	expect(h.resume()).toEqual(h.direction)
 	for (const delivery of [h.direction, h.resume()]) {
 		expect(delivery.remaining).toEqual(new Set([next]))
 		expect(delivery.reminder).toContain('#bbbb')
@@ -705,6 +909,7 @@ it('前场补交改变继承的亮度，只重开失效场；热续交和中断�
 	expect(await h.source(next)).not.toContain('0.4')
 	expect(await h.source(third)).toBe(oldC)
 	expect(h.resume().remaining.size).toBe(0)
+	expect(h.resume()).toEqual(h.direction)
 	expect((await h.plan()).decisions.map((d) => d.sceneId)).toEqual([
 		next,
 		third,

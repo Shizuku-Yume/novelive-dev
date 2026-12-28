@@ -6,9 +6,9 @@ import {
 	type Aftermath,
 	checkNarration,
 	checkPresence,
-	type Landing,
 	type Narration,
 	observeChange,
+	type ScenePlan,
 	type VisibleChange,
 	type VisibleDecision,
 	type VoiceOff,
@@ -58,17 +58,6 @@ export const offscreenSchema = arr(
 			'只闻其声或有意不露脸的登场，按本场原句和剧本角色编号逐一标明；清空或压暗可能被错认的人。',
 	},
 )
-
-export interface ScenePlan {
-	aftermath?: Aftermath[]
-	landings?: (Pick<Aftermath, 'sceneId' | 'lineId' | 'asset'> & {
-		landing: Landing
-	})[]
-	decisions?: Omit<VisibleDecision, 'sceneId'>[]
-	offscreen?: Omit<VoiceOff, 'sceneId'>[]
-	lineKeys?: Record<string, string>
-	reopen?: { sceneId: string; message: string }[]
-}
 
 /** 随第一场实际使用的镜头登记素材和底图。后场失败时，前场不能替它提前下单。 */
 export function allocateShots<

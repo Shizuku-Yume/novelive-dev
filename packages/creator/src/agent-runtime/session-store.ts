@@ -659,7 +659,7 @@ export async function recoverInterruptedSession(
 							: '该工具调用因应用意外中断而未完成，请先核对当前状态，再决定重试或继续。'),
 				},
 			],
-			isError: paint?.isError ?? !partial,
+			isError: paint?.isError ?? (!partial || partial.isError === true),
 			details:
 				paint?.details ?? (partial?.details as ToolResultMessage['details']),
 			timestamp,

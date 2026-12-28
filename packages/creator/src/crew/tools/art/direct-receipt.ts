@@ -1,30 +1,26 @@
+import type { SceneReceipt } from '../../../domain/screening'
 import type { ArtToolsContext } from './types'
-import type { ScenePlan } from './visible'
 
-export interface SceneDetails extends ScenePlan {
+interface DeliverySummary {
 	chapterId: string
-	sceneId: string
 	directivesApplied: number
 	sceneUpdated: boolean
 	plannedAssetIds: string[]
 	mergedExpressions: Record<string, string>
-	errorMessage?: string
-	warning?: string
 }
 
-export interface ArtDirectDetails
-	extends Omit<SceneDetails, 'sceneId' | keyof ScenePlan> {
+export type SceneDetails = SceneReceipt & DeliverySummary
+
+export interface ArtDirectDetails extends DeliverySummary {
+	errorMessage?: string
+	warning?: string
 	summary: string
 	chapterRevision?: number
 	revising?: boolean
-	scenes: Pick<
+	reviewed?: boolean
+	scenes: Omit<
 		SceneDetails,
-		| 'sceneId'
-		| 'directivesApplied'
-		| 'sceneUpdated'
-		| 'errorMessage'
-		| 'warning'
-		| keyof ScenePlan
+		'chapterId' | 'plannedAssetIds' | 'mergedExpressions'
 	>[]
 }
 
@@ -66,6 +62,7 @@ export function directReceipt(
 		summary,
 		chapterRevision,
 		revising: direction?.revising,
+		...(direction?.reviewed && { reviewed: true }),
 		directivesApplied: done.reduce((n, d) => n + d.directivesApplied, 0),
 		sceneUpdated: done.some((d) => d.sceneUpdated),
 		plannedAssetIds: [...new Set(done.flatMap((d) => d.plannedAssetIds))],
@@ -74,57 +71,36 @@ export function directReceipt(
 			...done.map((d) => d.mergedExpressions),
 		),
 		scenes: done.map(
-			(
-				{
-					sceneId,
-					directivesApplied,
-					sceneUpdated,
-					warning,
-					errorMessage,
-					lineKeys,
-					aftermath,
-					landings,
-					reopen,
-					decisions,
-					offscreen,
-				},
-				i,
-			) => ({
-				sceneId,
-				directivesApplied,
-				sceneUpdated,
-				warning,
-				lineKeys,
-				aftermath,
-				landings,
-				reopen,
-				decisions,
-				offscreen,
-				...(results[i]?.isError
-					? { errorMessage: errorMessage ?? '这一场没有写入。' }
-					: {}),
-			}),
+			({
+				chapterId: _,
+				plannedAssetIds: _ids,
+				mergedExpressions: _merged,
+				...scene
+			}) => scene,
 		),
 	})
 	const checkpoint = entryId
-		? (scene: SceneDetails, revision?: number) => {
+		? (saved?: SceneDetails, revision?: number) => {
+				// 成功场在写入事务里留回执；失败场也要在尝试下一场之前记下。
+				const attempted = results.map((r) => r.details)
+				if (saved) attempted.push(saved)
 				const details = batch(
-					[...results.map((r) => r.details), scene],
-					revision,
+					attempted,
+					revision ??
+						ctx.project.store.getChapter(ctx.workId, chapterId)?.revision,
 				)
-				const unfinished = scenes
-					.slice(results.length + 1)
-					.map((s) => s.sceneId)
+				const delivered = details.scenes.filter((s) => !s.errorMessage)
+				const unfinished = scenes.slice(attempted.length).map((s) => s.sceneId)
 				ctx.project.store.updateSessionStatus(ctx.sessionId, 'running', {
 					progress: {
 						partialTool: {
 							entryId,
 							toolCallId,
+							...(!delivered.length && { isError: true }),
 							text: [
-								`中断前已交付：${details.scenes
-									.filter((s) => !s.errorMessage)
-									.map((s) => s.sceneId)
-									.join('、')}。`,
+								delivered.length
+									? `中断前已交付：${delivered.map((s) => s.sceneId).join('、')}。`
+									: '中断前没有场景写入。',
 								...results.filter((r) => r.isError).map(feedback),
 							].join('\n'),
 							details: { ...details, unfinished },
@@ -134,5 +110,12 @@ export function directReceipt(
 			}
 		: undefined
 
-	return { results, batch, checkpoint }
+	function record(result: SceneResult) {
+		if (result.isError) result.details.errorMessage ??= '这一场没有写入。'
+		results.push(result)
+		if (result.isError) checkpoint?.()
+		direction?.applySceneResult(result.details, !!result.isError)
+	}
+
+	return { results, batch, checkpoint, record }
 }

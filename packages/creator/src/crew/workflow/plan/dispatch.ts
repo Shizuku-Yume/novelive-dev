@@ -1,10 +1,12 @@
-import { continuationExecutionIds } from '../../../agent-runtime'
+import type { AgentMessage } from '@earendil-works/pi-agent-core'
+import { continuationExecutionIds, queuedInputId } from '../../../agent-runtime'
 import type { RoleModelBinding } from '../../../contract/settings'
 import {
 	type ChapterRecord,
 	type DomainProject,
 	DomainProjectError,
 } from '../../../domain/project'
+import type { SceneReceipt } from '../../../domain/screening'
 import { readChapterScripts } from '../../../domain/script'
 import { contracts, stepKind } from '../../../domain/settings'
 import { type EffectiveWorkflowPlan, evaluateWorkflowPlan } from '../plan'
@@ -95,44 +97,113 @@ export class DirectDelivery {
 	readonly remaining: Set<string>
 	readonly warnings = new Map<string, string>()
 	readonly reopened = new Map<string, string>()
+	private readonly corrections = new Set<string>()
 	revising = false
-	private readonly targets: readonly string[]
+	reviewed = false
+	private readonly targets: Set<string>
 
 	constructor(
 		readonly chapterId: string,
 		targets: readonly string[],
 		readonly automatic = false,
 	) {
-		this.targets = targets
-		this.remaining = new Set(targets)
+		this.targets = new Set(targets)
+		this.remaining = new Set(this.targets)
 	}
 
-	restore(messages: readonly unknown[]) {
+	steer() {
+		this.revising = true
+		this.reviewed = false
+	}
+
+	canReplace(sceneId: string) {
+		return (
+			this.revising ||
+			this.reopened.has(sceneId) ||
+			this.corrections.has(sceneId)
+		)
+	}
+
+	applySceneResult(
+		scene: SceneReceipt,
+		failed: boolean,
+		revising = this.revising,
+	) {
+		const { sceneId, reopen, warning } = scene
+		if (!this.targets.has(sceneId)) return
+		if (failed) {
+			// 普通补交可能重复列出已交场次；只有重排失败才撤回原交付。
+			if (revising) {
+				this.remaining.add(sceneId)
+				this.corrections.add(sceneId)
+			}
+			return
+		}
+		this.remaining.delete(sceneId)
+		this.corrections.delete(sceneId)
+		this.reopened.delete(sceneId)
+		for (const item of reopen ?? []) {
+			if (!this.targets.has(item.sceneId)) continue
+			this.remaining.add(item.sceneId)
+			this.reopened.set(item.sceneId, item.message)
+		}
+		if (warning !== undefined) this.warnings.set(sceneId, warning)
+		else this.warnings.delete(sceneId)
+	}
+
+	// 前场验收要读取已交后场，不能在重排开始时就把整批当作未交。
+	interruptRevision(unfinished: readonly unknown[]) {
+		for (const sceneId of unfinished)
+			if (typeof sceneId === 'string')
+				this.applySceneResult({ sceneId }, true, true)
+		this.revising = false
+	}
+
+	// 查资料不算答复插话；参数校验失败时，也不能用修改前的交付结算。
+	afterMessage(message: unknown) {
+		if (!isPlainRecord(message)) return
+		if (message.role === 'user' && queuedInputId(message as AgentMessage))
+			this.steer()
+		else if (message.role === 'assistant' && message.stopReason === 'stop')
+			this.revising = false
+		else if (
+			message.role === 'toolResult' &&
+			message.toolName === 'art_direct'
+		) {
+			const details = isPlainRecord(message.details)
+				? message.details
+				: undefined
+			if (
+				details?.chapterId !== undefined &&
+				details.chapterId !== this.chapterId
+			)
+				return
+			const failed = message.isError || details?.errorMessage
+			// 参数错误可以保留已有的重排机会，但不能凭一次失败取得重排权限。
+			if (!failed || this.remaining.size) this.revising = false
+		}
+	}
+
+	restore(messages: readonly unknown[], pending = false) {
 		for (const message of messages) {
 			const receipt = directReceipt(message, this.chapterId)
-			if (!receipt) continue
-			if (receipt.revising && Array.isArray(receipt.unfinished)) {
-				for (const id of receipt.unfinished)
-					if (this.targets.includes(id)) this.remaining.add(id)
+			if (receipt) {
+				this.reviewed = receipt.reviewed
+				for (const raw of receipt.scenes) {
+					const scene = decodeScene(raw)
+					if (scene)
+						this.applySceneResult(
+							scene,
+							receipt.failed || !!scene.errorMessage,
+							receipt.revising,
+						)
+				}
+				if (receipt.revising && Array.isArray(receipt.unfinished))
+					this.interruptRevision(receipt.unfinished)
 			}
-			for (const scene of receipt.scenes) {
-				if (!isPlainRecord(scene) || typeof scene.sceneId !== 'string') continue
-				if (!receipt.failed && !scene.errorMessage) {
-					this.remaining.delete(scene.sceneId)
-					this.reopened.delete(scene.sceneId)
-					if (Array.isArray(scene.reopen))
-						for (const item of scene.reopen) {
-							if (!this.targets.includes(item.sceneId)) continue
-							this.remaining.add(item.sceneId)
-							this.reopened.set(item.sceneId, item.message)
-						}
-					if (typeof scene.warning === 'string')
-						this.warnings.set(scene.sceneId, scene.warning)
-					else this.warnings.delete(scene.sceneId)
-				} else if (receipt.revising && this.targets.includes(scene.sceneId))
-					this.remaining.add(scene.sceneId)
-			}
+			this.afterMessage(message)
 		}
+		if (pending) this.steer()
 	}
 
 	get reminder() {
@@ -146,12 +217,31 @@ export class DirectDelivery {
 	}
 
 	verify() {
-		if (!this.targets.length || this.remaining.size)
+		if (!this.targets.size || this.remaining.size)
 			throw new DomainProjectError(
 				'invalid_document',
 				`分镜导演没有交齐本章演出和资产清单。${this.reminder}`,
 			)
 	}
+}
+
+function decodeScene(raw: unknown): SceneReceipt | undefined {
+	if (!isPlainRecord(raw) || typeof raw.sceneId !== 'string') return
+	const { sceneId, errorMessage, warning, reopen } = raw
+	if (errorMessage !== undefined && typeof errorMessage !== 'string') return
+	if (warning !== undefined && typeof warning !== 'string') return
+	if (
+		reopen !== undefined &&
+		(!Array.isArray(reopen) ||
+			!reopen.every(
+				(item) =>
+					isPlainRecord(item) &&
+					typeof item.sceneId === 'string' &&
+					typeof item.message === 'string',
+			))
+	)
+		return
+	return { sceneId, errorMessage, warning, reopen }
 }
 
 function directReceipt(message: unknown, chapterId: string) {
@@ -169,11 +259,13 @@ function directReceipt(message: unknown, chapterId: string) {
 		!Array.isArray(details.scenes)
 	)
 		return
-	if ((message.isError || details.errorMessage) && !details.revising) return
+	if ((message.isError || details.errorMessage) && details.revising !== true)
+		return
 	return {
 		chapterRevision: details.chapterRevision,
 		failed: Boolean(message.isError || details.errorMessage),
-		revising: details.revising,
+		revising: details.revising === true,
+		reviewed: details.reviewed === true,
 		unfinished: details.unfinished,
 		scenes: details.scenes as unknown[],
 	}

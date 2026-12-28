@@ -1666,179 +1666,222 @@ it.each(['补交前查剧本', '交齐后复查'] as const)(
 	},
 )
 
-it.each(['complete', 'repair', 'resume', 'warning', 'interrupted'] as const)(
-	'导演按场交付：%s，保留已写场次，不追加总结',
-	async (mode) => {
-		let turns = 0
-		await replayScenario(
-			async (h, p) => {
-				await plan(h, p, { paint: false })
-				await upload(h, 'yard/night', 'navy', 0, 'location')
-				const file = projectFiles.chapter(ref)
-				await p.write(file, {
-					...(await p.read(file)),
-					sceneIds: [sceneId, secondStage, thirdStage],
-				})
-				for (const id of [secondStage, thirdStage]) {
-					await p.writeFile(
-						projectFiles.scene(ref, id),
-						'scene 门外\nsource p0001-p0001\n\n: 雨还在下。 #bbbb\n',
-					)
-				}
-				const { steps } = await h.call('workflow.get', { workId })
-				await h.call('workflow.update', {
-					workId,
-					scopeKind: 'work',
-					steps: steps.map(({ stepId, role, enabled, gate }) => ({
-						stepId,
-						role,
-						gate,
-						enabled: stepId === 'chapter_direct' || enabled,
-					})),
-				})
-				if (mode === 'interrupted') {
-					const entered = Promise.withResolvers<void>()
-					const release = Promise.withResolvers<void>()
-					const read = DomainProject.prototype.readFile
-					const spy = vi
-						.spyOn(DomainProject.prototype, 'readFile')
-						.mockImplementation(async function (this: DomainProject, path) {
-							if (
-								this.root === p.root &&
-								path === projectFiles.scene(ref, secondStage) &&
-								p.store.getChapter(workId, chapterId)?.revision === 2
-							) {
-								entered.resolve()
-								await release.promise
-							}
-							return read.call(this, path)
-						})
-					let stop: Promise<unknown> | undefined
-					try {
-						await h.call('crew.start', { workId })
-						await entered.promise
-						stop = h.call('crew.stop', { workId })
-						await expect
-							.poll(
-								() =>
-									p.database
-										.prepare('SELECT manual_stop FROM work WHERE work_id=?')
-										.get(workId)?.manual_stop,
-							)
-							.toBe(1)
-					} finally {
-						release.resolve()
-						spy.mockRestore()
-					}
-					await stop
-					await h.idle()
-					expect(p.store.getChapter(workId, chapterId)?.revision).toBe(2)
-					await h.restart()
-					await h.call('crew.resume', { workId })
-					await h.idle()
-				} else await start(h)
-				if (mode === 'resume') {
-					expect((await h.call('crew.queue', {})).entries[0]).toMatchObject({
-						state: 'needs_attention',
-						canResume: true,
+it.each([
+	'complete',
+	'repair',
+	'resume',
+	'warning',
+	'review-resume',
+	'interrupted',
+] as const)('导演按场交付：%s，保留已写场次，不追加总结', async (mode) => {
+	const reviewResume = mode === 'review-resume'
+	let turns = 0
+	await replayScenario(
+		async (h, p) => {
+			await plan(h, p, { paint: false })
+			await upload(h, 'yard/night', 'navy', 0, 'location')
+			const file = projectFiles.chapter(ref)
+			await p.write(file, {
+				...(await p.read(file)),
+				sceneIds: [sceneId, secondStage, thirdStage],
+			})
+			for (const id of [secondStage, thirdStage]) {
+				await p.writeFile(
+					projectFiles.scene(ref, id),
+					'scene 门外\nsource p0001-p0001\n\n: 雨还在下。 #bbbb\n',
+				)
+			}
+			const { steps } = await h.call('workflow.get', { workId })
+			await h.call('workflow.update', {
+				workId,
+				scopeKind: 'work',
+				steps: steps.map(({ stepId, role, enabled, gate }) => ({
+					stepId,
+					role,
+					gate,
+					enabled: stepId === 'chapter_direct' || enabled,
+				})),
+			})
+			if (mode === 'interrupted') {
+				const entered = Promise.withResolvers<void>()
+				const release = Promise.withResolvers<void>()
+				const read = DomainProject.prototype.readFile
+				const spy = vi
+					.spyOn(DomainProject.prototype, 'readFile')
+					.mockImplementation(async function (this: DomainProject, path) {
+						if (
+							this.root === p.root &&
+							path === projectFiles.scene(ref, secondStage) &&
+							p.store.getChapter(workId, chapterId)?.revision === 2
+						) {
+							entered.resolve()
+							await release.promise
+						}
+						return read.call(this, path)
 					})
-					await h.restart()
-					await h.call('crew.resume', { workId })
-					await h.idle()
+				let stop: Promise<unknown> | undefined
+				try {
+					await h.call('crew.start', { workId })
+					await entered.promise
+					stop = h.call('crew.stop', { workId })
+					await expect
+						.poll(
+							() =>
+								p.database
+									.prepare('SELECT manual_stop FROM work WHERE work_id=?')
+									.get(workId)?.manual_stop,
+						)
+						.toBe(1)
+				} finally {
+					release.resolve()
+					spy.mockRestore()
 				}
-				const sent = h.requests
-					.filter(
-						(raw) =>
-							raw.includes('# 导演（Director）') &&
-							raw.includes(`（${chapterId}）`),
-					)
-					.map((raw) => JSON.parse(raw).messages.at(-1))
-				expect(sent).toHaveLength(
-					mode === 'complete' ? 1 : mode === 'resume' ? 3 : 2,
-				)
-				for (const message of sent.slice(1)) {
-					const content = JSON.stringify(message.content)
-					if (mode === 'warning') {
-						expect(content).toContain('黑屏')
-						expect(content).toContain('行号不在本场')
-						expect(content).toContain('略过了')
-						continue
-					}
-					expect(content).toContain(secondStage)
-					expect(content).toContain(thirdStage)
-					expect(content).not.toContain(sceneId)
-				}
-				expect(p.store.getChapter(workId, chapterId)?.revision).toBe(
-					mode === 'warning' ? 3 : 2,
-				)
-				const director = p.store
-					.listSessions(workId)
-					.find((s) => s.role === 'director' && s.anchorId === chapterId)
-				assert(director)
-				const result = await h.call('session.get', {
-					workId,
-					sessionId: director.sessionId,
+				await stop
+				await h.idle()
+				expect(p.store.getChapter(workId, chapterId)?.revision).toBe(2)
+				await h.restart()
+				await h.call('crew.resume', { workId })
+				await h.idle()
+			} else await start(h)
+			if (mode === 'resume' || reviewResume) {
+				expect((await h.call('crew.queue', {})).entries[0]).toMatchObject({
+					state: 'needs_attention',
+					canResume: true,
 				})
-				expect(result.session.status).toBe('done')
-				expect(
-					result.entries.flatMap((entry) => entry.activity?.rows ?? []),
-				).toContainEqual(
-					expect.objectContaining({
-						label: '演出重点',
-						value: directionSummary,
-					}),
+				await h.restart()
+				await h.call('crew.resume', { workId })
+				await h.idle()
+			}
+			const sent = h.requests
+				.filter(
+					(raw) =>
+						raw.includes('# 导演（Director）') &&
+						raw.includes(`（${chapterId}）`),
 				)
-			},
-			() => ({
-				offlineTurn: (n, raw) => {
-					if (!raw.includes('# 导演（Director）')) return assistant(n, raw)
-					if (!raw.includes(`（${chapterId}）`))
-						return kernelSse('art_direct', {
-							chapterId: 'ch-2',
-							summary: directionSummary,
-							scenes: [{ sceneId, directives: [] }],
-						})
-					turns++
-					if (mode === 'resume' && turns === 2)
-						return new Response(null, { status: 401 })
-					const partial =
-						(mode === 'repair' || mode === 'resume') && turns === 1
-					if (mode === 'warning' && turns === 2)
-						return kernelSse('art_direct', {
-							chapterId,
-							summary: directionSummary,
-							scenes: [
-								{ sceneId, replaceScene: true, directives: darkOpening },
-							],
-						})
+				.map((raw) => JSON.parse(raw).messages.at(-1))
+			expect(sent).toHaveLength(
+				reviewResume ? 4 : mode === 'complete' ? 1 : mode === 'resume' ? 3 : 2,
+			)
+			if (reviewResume) {
+				expect(JSON.stringify(sent[1].content)).toContain('黑屏')
+				expect(
+					(await p.readFile(projectFiles.scene(ref, thirdStage))).toString(),
+				).toContain('@filter brightness value 0.6')
+			}
+			for (const message of sent.slice(reviewResume ? 2 : 1)) {
+				const content = JSON.stringify(message.content)
+				if (mode === 'warning') {
+					expect(content).toContain('黑屏')
+					expect(content).toContain('行号不在本场')
+					expect(content).toContain('略过了')
+					continue
+				}
+				if (reviewResume) expect(content).not.toContain(secondStage)
+				else expect(content).toContain(secondStage)
+				expect(content).toContain(thirdStage)
+				expect(content).not.toContain(sceneId)
+			}
+			expect(p.store.getChapter(workId, chapterId)?.revision).toBe(
+				reviewResume ? 5 : mode === 'warning' ? 3 : 2,
+			)
+			const director = p.store
+				.listSessions(workId)
+				.find((s) => s.role === 'director' && s.anchorId === chapterId)
+			assert(director)
+			const result = await h.call('session.get', {
+				workId,
+				sessionId: director.sessionId,
+			})
+			expect(result.session.status).toBe('done')
+			expect(
+				result.entries.flatMap((entry) => entry.activity?.rows ?? []),
+			).toContainEqual(
+				expect.objectContaining({
+					label: '演出重点',
+					value: directionSummary,
+				}),
+			)
+		},
+		() => ({
+			offlineTurn: (n, raw) => {
+				if (!raw.includes('# 导演（Director）')) return assistant(n, raw)
+				if (!raw.includes(`（${chapterId}）`))
+					return kernelSse('art_direct', {
+						chapterId: 'ch-2',
+						summary: directionSummary,
+						scenes: [{ sceneId, directives: [] }],
+					})
+				turns++
+				if ((mode === 'resume' && turns === 2) || (reviewResume && turns === 3))
+					return new Response(null, { status: 401 })
+				if (reviewResume && turns > 1)
 					return kernelSse('art_direct', {
 						chapterId,
 						summary: directionSummary,
 						scenes: [
+							...(turns === 2
+								? [
+										{
+											sceneId: secondStage,
+											replaceScene: true,
+											directives: darkOpening,
+										},
+									]
+								: []),
 							{
-								sceneId,
+								sceneId: thirdStage,
 								replaceScene: true,
 								directives:
-									mode === 'warning'
-										? [
-												{ op: 'cg', asset: 'none', atLineId: 'dead' },
-												{ op: 'bg', asset: 'missing/day', atLineId: '' },
-											]
-										: darkOpening,
+									turns === 2
+										? [{ op: 'hide', atLineId: '' }]
+										: [
+												...darkOpening,
+												{ op: 'filter', atLineId: '', value: 0.6 },
+											],
 							},
-							{
-								sceneId: secondStage,
-								replaceScene: mode === 'interrupted',
-								directives: partial ? [{ op: 'hide', atLineId: '' }] : [],
-							},
-							...(partial ? [] : [{ sceneId: thirdStage, directives: [] }]),
 						],
 					})
-				},
-			}),
-		)
-	},
-)
+				const partial = (mode === 'repair' || mode === 'resume') && turns === 1
+				if (mode === 'warning' && turns === 2)
+					return kernelSse('art_direct', {
+						chapterId,
+						summary: directionSummary,
+						scenes: [{ sceneId, replaceScene: true, directives: darkOpening }],
+					})
+				return kernelSse('art_direct', {
+					chapterId,
+					summary: directionSummary,
+					scenes: [
+						{
+							sceneId,
+							replaceScene: true,
+							directives:
+								mode === 'warning' || reviewResume
+									? [
+											{ op: 'cg', asset: 'none', atLineId: 'dead' },
+											{ op: 'bg', asset: 'missing/day', atLineId: '' },
+										]
+									: darkOpening,
+						},
+						{
+							sceneId: secondStage,
+							replaceScene: mode === 'interrupted',
+							directives: partial ? [{ op: 'hide', atLineId: '' }] : [],
+						},
+						...(partial
+							? []
+							: [
+									{
+										sceneId: thirdStage,
+										directives: reviewResume ? darkOpening : [],
+									},
+								]),
+					],
+				})
+			},
+		}),
+	)
+})
 it('S36 / finish_old：演出期间连续两次正式应用，以冻结的原章完成出图，不把旧演出覆盖回新稿', async () => {
 	let entered: PromiseWithResolvers<void>, release: PromiseWithResolvers<void>
 	await replayScenario(

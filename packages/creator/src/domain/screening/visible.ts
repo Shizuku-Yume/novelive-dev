@@ -43,17 +43,21 @@ export function visibleLineKeys(nvs: string | readonly Scene[]) {
 	return keys
 }
 
-interface SceneReceipt {
+export interface ScenePlan {
 	aftermath?: Aftermath[]
 	landings?: (Pick<Aftermath, 'sceneId' | 'lineId' | 'asset'> & {
 		landing: Landing
 	})[]
-	sceneId: string
-	errorMessage?: string
-	reopen?: { sceneId: string }[]
+	reopen?: { sceneId: string; message: string }[]
 	lineKeys?: Record<string, string>
 	decisions?: Omit<VisibleDecision, 'sceneId'>[]
 	offscreen?: Omit<VoiceOff, 'sceneId'>[]
+}
+
+export interface SceneReceipt extends ScenePlan {
+	sceneId: string
+	errorMessage?: string
+	warning?: string
 }
 
 /** 审稿整章重交，分镜逐场补交。复审交接完全相同时，导演可以沿用已有分镜。 */

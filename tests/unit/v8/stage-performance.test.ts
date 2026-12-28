@@ -6,6 +6,7 @@ import { direct, emptyStage, toPlaybackBeats } from '@novelive/format/playback'
 import { compileEditorScript } from '@novelive/format/script'
 import { afterEach, expect, it } from 'vitest'
 import { createArtDirectTool } from '../../../packages/creator/src/crew/tools/art/direct'
+import { DirectDelivery } from '../../../packages/creator/src/crew/workflow/plan/dispatch'
 import {
 	assetBrief,
 	directBrief,
@@ -85,6 +86,8 @@ async function fixture(body: string, previous?: string, automatic = false) {
 	)
 	for (const entry of entries.slice(0, -1))
 		await project.writeFile(entry.path, Buffer.from(entry.id))
+	const direction = new DirectDelivery(chapterId, [sceneId], automatic)
+	direction.revising = true
 	const tool = createArtDirectTool({
 		project,
 		volumeId,
@@ -92,12 +95,7 @@ async function fixture(body: string, previous?: string, automatic = false) {
 		role: 'director',
 		sessionId: 'stage-test',
 		customMarks: ['glow'],
-		direction: {
-			chapterId,
-			remaining: new Set([sceneId]),
-			revising: true,
-			automatic,
-		},
+		direction,
 	})
 	type Input = Parameters<typeof tool.execute>[1]['scenes'][number]
 	const submit = (
