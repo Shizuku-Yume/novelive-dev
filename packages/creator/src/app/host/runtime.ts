@@ -358,11 +358,8 @@ export function createCreatorRuntime(
 	crewApp.register(registry)
 	registerHostHandlers(registry, hostCtx)
 
-	// usage.recorded is app-scoped and debounced: recording rows are the
-	// source of truth and arrive in bursts during production, so the runtime
-	// coalesces each work's burst into one event carrying the newest row
-	// timestamp after a short quiet window. Consumers refetch — the event
-	// itself carries no rows.
+	// Bound each work's coalescing window from its first row. Waiting for a
+	// quiet period can indefinitely starve the live view during production.
 	const usageFlushMs = 2_000
 	const usagePending = new Map<string, { at: number; timer: NodeJS.Timeout }>()
 	function flushUsage(workId: string) {
@@ -391,8 +388,6 @@ export function createCreatorRuntime(
 		const pending = usagePending.get(workId)
 		if (pending) {
 			pending.at = Math.max(pending.at, at)
-			clearTimeout(pending.timer)
-			pending.timer = setTimeout(() => flushUsage(workId), usageFlushMs)
 		} else {
 			usagePending.set(workId, {
 				at,

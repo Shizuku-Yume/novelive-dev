@@ -12,6 +12,13 @@ export const usageColumnsV2 = [
 export const usageSchema: SchemaFragment = {
 	id: 'usage',
 	coreTables: ['usage'],
+	// 老工程的回执不补猜步骤；新请求的归属与回执一对一，计数仍只保存在 usage。
+	auxiliaryStatements: [
+		`CREATE TABLE IF NOT EXISTS usage_step (
+			request_key TEXT PRIMARY KEY REFERENCES usage(request_key) ON DELETE CASCADE,
+			step_id TEXT NOT NULL, custom_label TEXT
+		) STRICT`,
+	],
 	statements: [
 		`CREATE TABLE usage (
 		request_key TEXT PRIMARY KEY,

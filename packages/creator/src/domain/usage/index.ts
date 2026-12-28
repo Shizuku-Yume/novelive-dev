@@ -1,6 +1,7 @@
 import type { CommandInput, CommandOutput } from '../../contract'
 import type { ProductionUsage } from '../../contract/usage'
 
+export { bookUsage, usageStep } from './book'
 export {
 	chapterPictureDemand,
 	effectivePictureIds,

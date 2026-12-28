@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import {
 	formatUnreadableProjectReason,
 	humanizeError,
@@ -38,6 +39,7 @@ import {
 	type Report,
 	report,
 } from './api'
+import { BookUsage } from './BookUsage'
 import s from './Usage.module.css'
 
 function Label() {
@@ -108,9 +110,18 @@ function Usage({ go }: { go: (path: string) => void }) {
 	const [groupBy, group] = useState<GroupBy>('work')
 	const [metric, setMetric] = useState<Metric>('requestCount')
 	const [filters, show] = useState(false)
-	const [workId, work] = useState('')
+	const [params, setParams] = useSearchParams()
+	const workId = params.get('workId') ?? ''
+	const work = (id: string) =>
+		setParams(id ? { workId: id } : {}, { replace: true })
 	const [model, pick] = useState('')
 	const [detail, setDetail] = useState<Group>()
+	const ranges = [
+		{ value: '7', label: t('近 7 天') },
+		{ value: '14', label: t('近 14 天') },
+		{ value: '30', label: t('近 30 天') },
+		{ value: 'custom', label: t('自定义') },
+	] as const
 	const custom = range === 'custom'
 	const since = midnight(custom ? start : dateKey(1 - Number(range)))
 	const until = midnight(custom ? end : dateKey(0), true)
@@ -131,6 +142,7 @@ function Usage({ go }: { go: (path: string) => void }) {
 	)
 	const { data: result } = data
 	const works = index.data?.works ?? []
+	const selected = works.find((entry) => entry.workId === workId)
 	const ids =
 		groupBy === 'chapter'
 			? Array.from(
@@ -286,16 +298,7 @@ function Usage({ go }: { go: (path: string) => void }) {
 			testId="usage"
 			actions={
 				<>
-					<SegmentedTabs
-						value={range}
-						onChange={setRange}
-						items={[
-							{ value: '7', label: t('近 7 天') },
-							{ value: '14', label: t('近 14 天') },
-							{ value: '30', label: t('近 30 天') },
-							{ value: 'custom', label: t('自定义') },
-						]}
-					/>
+					<SegmentedTabs value={range} onChange={setRange} items={ranges} />
 					<IconButton
 						icon={SlidersHorizontal}
 						label={t('筛选用量')}
@@ -357,6 +360,9 @@ function Usage({ go }: { go: (path: string) => void }) {
 						/>
 					</div>
 				)}
+				{selected && (
+					<BookUsage workId={selected.workId} title={selected.title} />
+				)}
 				{error != null ? (
 					<ErrorNotice error={{ message: humanizeError(error).message }} />
 				) : !valid ? null : !result ? (
@@ -364,6 +370,20 @@ function Usage({ go }: { go: (path: string) => void }) {
 				) : (
 					<>
 						<div className={s.controls}>
+							{selected && (
+								<div className={s.tools}>
+									<h2>
+										{custom
+											? `${start} – ${end}`
+											: ranges.find((item) => item.value === range)?.label}
+									</h2>
+									{model && (
+										<span className={`${s.note} ${s.filterLabel}`}>
+											{model}
+										</span>
+									)}
+								</div>
+							)}
 							<KpiGrid
 								testId="usage-kpis"
 								className={s.metrics}

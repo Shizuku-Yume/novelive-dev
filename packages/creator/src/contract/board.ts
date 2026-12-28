@@ -88,18 +88,37 @@ const pictureSnapshot = obj({
 	max: int({ minimum: 0 }),
 	drawn: int({ minimum: 0 }),
 })
+const forecast = obj({
+	drawn: int({ minimum: 0 }),
+	initial: pictureRangeSchema,
+	initialDrawn: opt(int({ minimum: 0 })),
+	outline: opt(pictureSnapshot),
+	direction: opt(pictureSnapshot),
+	min: int({ minimum: 0 }),
+	max: int({ minimum: 0 }),
+	overrun: bool(),
+})
+const count = int({ minimum: 0 })
 export const boardCommands = {
-	'crew.pictureForecast': {
+	'crew.pictureForecast': { input: obj({ workId }), output: forecast },
+	'crew.bookUsage': {
 		input: obj({ workId }),
 		output: obj({
-			drawn: int({ minimum: 0 }),
-			initial: pictureRangeSchema,
-			initialDrawn: opt(int({ minimum: 0 })),
-			outline: opt(pictureSnapshot),
-			direction: opt(pictureSnapshot),
-			min: int({ minimum: 0 }),
-			max: int({ minimum: 0 }),
-			overrun: bool(),
+			pictures: forecast,
+			rejected: count,
+			steps: arr(
+				obj({
+					stepId: nullable(nonEmptyId),
+					customLabel: nullable(str()),
+					other: bool(),
+					requestCount: count,
+					unreported: count,
+					missingCacheWrites: count,
+					totalInputTokens: count,
+					outputTokens: count,
+					imageCount: count,
+				}),
+			),
 		}),
 	},
 	'crew.chapters': {

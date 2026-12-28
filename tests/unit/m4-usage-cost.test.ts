@@ -475,7 +475,7 @@ test('text dispatch and settlement notify with the same request timestamp', asyn
 	})
 })
 
-test('the creator runtime publishes one debounced usage.recorded event per burst', async () => {
+test('usage.recorded coalesces bursts without waiting for continuous production to stop', async () => {
 	const { createCreatorRuntime } = await import(
 		'../../packages/creator/src/app/host'
 	)
@@ -496,24 +496,16 @@ test('the creator runtime publishes one debounced usage.recorded event per burst
 			onEvent: (frame) => frames.push(frame as never),
 		})
 		try {
+			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
 			const before = Date.now()
 			// Three rows in one burst coalesce into exactly one event whose `at`
 			// is the newest row's timestamp.
-			for (let index = 0; index < 3; index++)
+			for (let index = 0; index < 3; index++) {
 				await withUsage(project, workId, 'write', () =>
 					recordImageUsage('burst-model', 1),
 				)
-			await expect
-				.poll(
-					() =>
-						frames.filter(
-							(frame) =>
-								frame.type === 'event' &&
-								frame.envelope?.event.type === 'usage.recorded',
-						).length,
-					{ timeout: 5_000, interval: 100 },
-				)
-				.toBe(1)
+				vi.advanceTimersByTime(750)
+			}
 			const frame = frames.find(
 				(candidate) =>
 					candidate.type === 'event' &&
@@ -525,9 +517,8 @@ test('the creator runtime publishes one debounced usage.recorded event per burst
 				at: number
 			}
 			expect(payload.workId).toBe(workId)
-			expect(payload.at).toBeGreaterThanOrEqual(before)
-			// The quiet window passed; no second event arrives for the burst.
-			await new Promise((resolve) => setTimeout(resolve, 2_400))
+			expect(payload.at).toBe(before + 1500)
+			vi.advanceTimersByTime(2400)
 			expect(
 				frames.filter(
 					(candidate) =>
@@ -536,6 +527,7 @@ test('the creator runtime publishes one debounced usage.recorded event per burst
 				),
 			).toHaveLength(1)
 		} finally {
+			vi.useRealTimers()
 			await runtime.shutdown()
 		}
 	})

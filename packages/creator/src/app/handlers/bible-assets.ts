@@ -584,16 +584,17 @@ export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContex
 			registry.register('bibleAssets.abandonCandidate', async (input) =>
 				ctx.runWrapped(async () => {
 					const project = await ctx.openProjectForWork(input.workId)
-					return groupDto(
-						ctx,
+					const group = await abandonAssetCandidateTarget(
 						project,
-						await abandonAssetCandidateTarget(
-							project,
-							input.workId,
-							input.groupId,
-							input.assetId,
-						),
+						input.workId,
+						input.groupId,
+						input.assetId,
 					)
+					ctx.publishWorkEvent(input.workId, {
+						type: 'bible.changed',
+						payload: { workId: input.workId, reason: 'asset' },
+					})
+					return groupDto(ctx, project, group)
 				}),
 			)
 
@@ -606,6 +607,10 @@ export const bibleAssetsHandlerModule: CapabilityHandlerModule<CrewHandlerContex
 						input.assetId,
 						() => rejectCandidateByUser(project, input),
 					)
+					ctx.publishWorkEvent(input.workId, {
+						type: 'bible.changed',
+						payload: { workId: input.workId, reason: 'asset' },
+					})
 					continueMovedPictures(ctx, project, input.workId)
 					return candidateDto(
 						ctx,

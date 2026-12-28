@@ -8,6 +8,7 @@ import {
 	type RecordUsageInput,
 	UsageStore,
 } from '../domain/project'
+import { usageStep } from '../domain/usage'
 
 import {
 	type UsagePhase,
@@ -46,19 +47,34 @@ export function beginCrewUsage(
 	input: RecordUsageInput,
 ) {
 	const owner = project.database
-		.prepare(`SELECT owner.execution_id AS production_id, coalesce(owner.task_id,e.task_id) AS task_id,
+		.prepare(`SELECT owner.execution_id AS production_id, owner.task_kind, coalesce(owner.task_id,e.task_id) AS task_id,
 		coalesce(json_extract(e.input_ref,'$.chapterId'),json_extract(owner.input_ref,'$.chapterId')) AS chapter_id
 		FROM model_request r JOIN task_execution e ON e.execution_id=r.execution_id
 		${productionOwnerJoin} WHERE r.request_key=? AND e.work_id=?`)
 		.get(input.requestKey, input.workId)
 	if (!owner) throw new Error('模型请求未关联到当前作品的执行。')
-	return begin(project.store, {
+	const identity: RecordUsageInput = {
 		...input,
 		origin: owner.production_id
 			? 'production'
 			: (usageContext.getStore()?.origin ?? 'chat'),
 		taskId: String(owner.task_id),
 		chapterId: owner.chapter_id === null ? null : String(owner.chapter_id),
+	}
+	const step =
+		owner.production_id &&
+		(usageStep.getStore() ??
+			(owner.task_kind === 'asset' || owner.task_kind === 'batch'
+				? { stepId: owner.task_kind, customLabel: null }
+				: undefined))
+	if (!step) return begin(project.store, identity)
+	return project.store.runInTransaction(() => {
+		const receipt = begin(project.store, identity)
+		project.database
+			.prepare(`INSERT INTO usage_step(request_key,step_id,custom_label)
+			VALUES (?,?,?) ON CONFLICT(request_key) DO NOTHING`)
+			.run(input.requestKey, step.stepId, step.customLabel)
+		return receipt
 	})
 }
 

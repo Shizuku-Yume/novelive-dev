@@ -932,6 +932,15 @@ function BoardPage({
 							<div className={s.title}>
 								<h2>{t('章节看板')}</h2>
 								<PictureCount pictures={data.pictures} />
+								<Button
+									size="sm"
+									variant="ghost"
+									onClick={() =>
+										go(`/usage?${new URLSearchParams({ workId })}`)
+									}
+								>
+									{t('全书用量', { ns: 'usage' })}
+								</Button>
 								{showAssets && (
 									<Button
 										icon={Brush}

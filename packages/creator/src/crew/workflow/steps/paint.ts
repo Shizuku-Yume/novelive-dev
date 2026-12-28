@@ -26,7 +26,7 @@ import {
 	referencedChapters,
 } from '../../../domain/publication'
 import { defaultSessionTitle } from '../../../domain/session-title'
-import { resumablePicture } from '../../../domain/usage'
+import { resumablePicture, usageStep } from '../../../domain/usage'
 import type {
 	AssetPoolBatchResult,
 	AssetPoolInspectInput,
@@ -412,7 +412,13 @@ export async function executeAssetBatch(
 		maxRetries: input.maxRetries,
 		signal: input.signal,
 		paintAsset,
-		inspectAsset,
+		// 逐张验收与绘制并发，不能等到整章绘制结束才切换用量归属。
+		inspectAsset:
+			inspectAsset &&
+			((request) =>
+				usageStep.run({ stepId: 'chapter_inspect', customLabel: null }, () =>
+					inspectAsset(request),
+				)),
 	})
 }
 
