@@ -183,7 +183,7 @@ export function createWorkflowDispatchTool(
 					})
 					freezeLegacy(ctx.project, proposal)
 					if (params.asked && ctx.controlHooks?.onAnswer) {
-						await ctx.controlHooks.onAnswer(ctx.workId, {
+						const receipt = await ctx.controlHooks.onAnswer(ctx.workId, {
 							proposalId,
 							action: 'approve',
 							asked: true,
@@ -192,17 +192,15 @@ export function createWorkflowDispatchTool(
 							content: [
 								{
 									type: 'text',
-									text: plan?.repaintIds
-										? `已开工，画师在后台重画 ${plan.repaintIds.length} 张图；画好一章换一章，之前的版本照常可玩。`
-										: '已开工，在后台做；做好后自动替换，之前的版本照常可玩。',
+									text: `${actionLabel}已确认，${receipt.summary}。`,
 								},
 							],
 							details: {
-								mode: 'executed',
+								mode: receipt.status,
 								actionKind: params.actionKind,
 								targetId: params.targetId,
 								proposalId: proposal.proposalId,
-								title: `${actionLabel}已开工`,
+								title: `${actionLabel}：${receipt.summary}`,
 								summary,
 								fields,
 							},
@@ -291,7 +289,12 @@ export function createWorkflowDispatchTool(
 				return {
 					cardId: details.proposalId,
 					kind: 'proposal',
-					status: 'success',
+					status:
+						details.mode === 'executed'
+							? 'success'
+							: details.mode === 'unknown'
+								? 'warning'
+								: 'approved',
 					title: sanitizeCardText(details.title),
 					summary: sanitizeCardText(details.summary),
 					fields: details.fields.map((field) => ({
