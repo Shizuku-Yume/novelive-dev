@@ -226,6 +226,7 @@ export async function writeAuditedFiles<T>(
 	files: Iterable<readonly [string, string | Uint8Array | null]>,
 	record: (intents: readonly FileWriteIntent[]) => T,
 	ownerOnly = false,
+	precondition?: () => void,
 ): Promise<T> {
 	if (ownerOnly) await reconcilePendingIntents(project, undefined, true)
 	const db = project.database
@@ -246,6 +247,8 @@ export async function writeAuditedFiles<T>(
 				return row ? [row] : []
 			})
 			if (pending.length) return { status: 'pending' as const, pending }
+			// 重放旧意图后，在同一写事务内核对范围，不能先让新内容进入设定索引。
+			precondition?.()
 			for (const { id, path, content } of intents) {
 				insert.run(id, path, content, Date.now(), Number(ownerOnly))
 				indexBibleDocument(db, path, content)
