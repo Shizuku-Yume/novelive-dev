@@ -7,6 +7,8 @@
 **Files:** apps/desktop/package.json
 **Read first:** .workflow/specs/release-040.md，.workflow/standards.md
 **Check:** `pnpm test tests/unit/m5-package-contract.test.ts` → 定向检查通过 (on base: passes)
+**Base commit:** c38a5ef31eaf0514d37bd534bb8705cc47c22b8c
+**Status:** active
 
 - [ ] 定稿双语文档与版本，注明打开旧工程后 0.3.8 不能再打开，校验 notes；同提交 dev CI、原生三平台。干净安装能启动，公开 0.3.8 更新后能启动；最终包真实模型样片至工作台、导出与离线末页，限 10 张。
 - [ ] 真实入口与异常路径均保留收据。
@@ -14,3 +16,4 @@
 ## Progress
 
 - Check before: 本地快照 `b9d10c846`，定向检查通过；`.workflow/evidence/continuity-next/log/pre-040.log`。
+- 候选 `889df78cb4ba1fc50ed7ed5f00db373feda56bcc`：`node tools/release/notes.mjs 0.4.0` 通过，双语安装说明、升级提示、README 已核对；`pnpm test tests/unit/m5-package-contract.test.ts` 与更新、发行说明共 41 项通过，类型、lint、边界通过。开发仓库 [CI](https://github.com/Shizuku-Yume/novelive-dev/actions/runs/52240778149) 和 [Native packages](https://github.com/Shizuku-Yume/novelive-dev/actions/runs/52240794544) 同一提交全部通过。收据 `.workflow/evidence/continuity-next/log/release25-*.log`，`.workflow/evidence/v040/notes.md`、`v040/gates/889df78cb4ba1fc50ed7ed5f00db373feda56bcc/package-result.json`。
