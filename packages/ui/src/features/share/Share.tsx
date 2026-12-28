@@ -31,6 +31,7 @@ import {
 	write,
 } from './api'
 import { Manifest } from './Manifest'
+import { Nameplates } from './Nameplates'
 import s from './Share.module.css'
 
 type Props = {
@@ -64,6 +65,7 @@ function Export({
 	const [generation, reload] = useState(0)
 	const [destination, path] = useState('')
 	const [busy, start] = useState('')
+	const [unifying, setUnifying] = useState(false)
 	const [progress, update] = useState<ShareProgress>()
 	const [failure, fail] = useState<string>()
 	const [cancelled, setCancelled] = useState(false)
@@ -181,11 +183,21 @@ function Export({
 				<div className={s.split}>
 					<ScrollArea viewportTestId="manifest-scroll">
 						{preview ? (
-							<Manifest
-								preview={preview}
-								visit={visit}
-								chapterCount={chapters}
-							/>
+							<div className={s.package}>
+								{scope === 'work' && !result && (
+									<Nameplates
+										workId={workId}
+										busy={!!busy || unifying}
+										setBusy={setUnifying}
+										onDone={refresh}
+									/>
+								)}
+								<Manifest
+									preview={preview}
+									visit={visit}
+									chapterCount={chapters}
+								/>
+							</div>
 						) : failure ? (
 							<Button icon={RefreshCw} onClick={refresh}>
 								{t('刷新清单')}
@@ -249,15 +261,24 @@ function Export({
 											value={scope}
 											onChange={changeScope}
 											items={[
-												{ value: 'work', label: t('本作') },
-												{ value: 'volume', label: t('本卷') },
-												{ value: 'series', label: t('全系列') },
+												{ value: 'work', label: t('本作'), disabled: unifying },
+												{
+													value: 'volume',
+													label: t('本卷'),
+													disabled: unifying,
+												},
+												{
+													value: 'series',
+													label: t('全系列'),
+													disabled: unifying,
+												},
 											]}
 										/>
 									</div>
 									<Checkbox
 										checked={includeSource}
 										onChange={include}
+										disabled={unifying}
 										label={t('附带原文')}
 									/>
 									{includeSource && (
@@ -295,7 +316,7 @@ function Export({
 									<Button
 										variant="primary"
 										icon={Download}
-										disabled={!preview}
+										disabled={!preview || unifying}
 										onClick={run}
 									>
 										{failure ? t('重试导出') : t('导出作品包')}

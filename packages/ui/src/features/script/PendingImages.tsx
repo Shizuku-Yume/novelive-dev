@@ -12,6 +12,7 @@ import {
 	Skeleton,
 	WorkbenchPage,
 } from '../../kit'
+import { Nameplates } from '../share'
 import { call, type Position } from '../source'
 import {
 	assetUrl,
@@ -297,6 +298,13 @@ export function PendingView({
 						{(error || localError) && (
 							<ErrorNotice error={{ message: error ?? localError ?? '' }} />
 						)}
+						<Nameplates
+							key={workId}
+							workId={workId}
+							busy={allBusy}
+							setBusy={setLocalBusy}
+							onDone={onDone}
+						/>
 						{empty && (
 							<p className={s.muted}>
 								{t('暂无待选结果。从场次标题旁开始改写。')}

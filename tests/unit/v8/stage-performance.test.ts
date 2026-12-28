@@ -191,6 +191,66 @@ it('交接只认切换前后真正入画的人和图，切出插画不恢复旧�
 	expect(await brief(reaction, 'ch-2')).not.toContain('从微笑转为惊愕')
 })
 
+it('插画暂时切开视线，切回的持物交接只沿用确实露过面且一直在场的本人', async () => {
+	const pose = 'ada/dress/lift'
+	const keep = '左手仍拿着信，右手举起灯。'
+	const submitCut = async (before: string, during: string) => {
+		const { submit, project } = await fixture(
+			`@bg hall/day\n${before}\n: 她捏着信。 #b001\n@cg cg-hall\n: 外面闪过车灯。 #b002\n${during}\n: 一阵响声。 #b003\n@cg none\n: 她举起灯。 #b004`,
+		)
+		await project.write(
+			projectFiles.character({ level: 'work', volumeId, workId }, 'ada'),
+			{
+				formatVersion,
+				entries: [
+					{
+						id: 'ada',
+						name: '阿达',
+						aliases: [],
+						major: true,
+						status: 'confirmed',
+						costumes: [{ id: 'dress', description: '长裙' }],
+					},
+				],
+			},
+		)
+		const result = await submit(undefined, {
+			directives: [{ op: 'face', asset: pose, atLineId: 'b004' }],
+			newAssets: [
+				{
+					id: pose,
+					kind: 'expression',
+					pose: true,
+					base: neutral,
+					name: '举灯',
+					description: '右手举灯',
+					continuity: {
+						atLineId: 'b004',
+						actors: [{ characterId: 'ada', keep }],
+					},
+				},
+			],
+		})
+		return { result, project }
+	}
+	const show = `@show ${neutral} left`
+	for (const [before, during] of [
+		['', show],
+		[show, `@hide ada\n${show}`],
+		[show, '@face ada/dress/smile'],
+		[show, '@bg road/day'],
+		[show, '@fg cg-hall'],
+	]) {
+		const { result } = await submitCut(before, during)
+		expect(JSON.stringify(result.content), during).toContain('交接现场状态')
+	}
+	const { project, result } = await submitCut(show, '')
+	expect(result.isError, JSON.stringify(result.content)).not.toBeTruthy()
+	expect(
+		project.store.getAsset(workId, pose)?.metadata.continuity,
+	).toMatchObject({ actors: [{ characterId: 'ada', from: neutral, keep }] })
+})
+
 it.each(['@fg cg-hall', '@zoom 2 right', '@shadow ada on'])(
 	'rejects a planned handoff from a concealed portrait: %s',
 	async (cue) => {

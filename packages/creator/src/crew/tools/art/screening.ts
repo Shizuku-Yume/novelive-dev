@@ -231,7 +231,7 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 		plan.aftermath ?? [],
 		depicted,
 		isPose,
-		{ image: depicted.image },
+		{ image: depicted.image, changes: plan.changes },
 	)) {
 		const returnBasis = contentRevision([
 			event,

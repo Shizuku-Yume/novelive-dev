@@ -29,14 +29,17 @@ import {
 import { resolveInheritedBible } from '../bible'
 import { readMusicCatalogue, readPublishedMusic, workMusicPath } from '../music'
 import {
+	type ChapterStatus,
 	chapterResourceLockKey,
 	commitDomainWrite,
 	type DomainProject,
 	DomainProjectError,
 	withResourceLock,
 } from '../project'
+import { nameplateRules, normalizeNameplates } from './nameplates'
 import { replaceSceneRefs, sceneRefs, type Use } from './refs'
 
+export { nameplateRules, normalizeNameplates } from './nameplates'
 export { referencedChapters, replaceSceneRefs, sceneRefs } from './refs'
 
 export type FrozenChapter = {
@@ -50,6 +53,11 @@ export type FrozenChapter = {
 type FrozenAsset = AssetRegistry['entries'][number] & {
 	contentId: string
 	revision: number
+}
+export type ChapterSnapshot = {
+	publication: Publication
+	scene: FrozenChapter
+	assets: FrozenAsset[]
 }
 export function snapshot(db: DatabaseSync, workId: string, chapterId: string) {
 	const row = db
@@ -209,6 +217,38 @@ async function placeholderBytes(type: FrozenAsset['type']) {
 }
 
 export type PublishedChapter = Publication & { publicationId: string }
+
+export function recordPublication(
+	db: DatabaseSync,
+	{ workId, chapterId }: ChapterRef,
+	publication: PublishedChapter,
+	scene: FrozenChapter,
+	assets: FrozenAsset[],
+	status?: ChapterStatus,
+) {
+	db.prepare(
+		`INSERT INTO chapter_publication(publication_id,work_id,chapter_id,chapter_revision,scene_refs,asset_refs,placeholder_ids,created_at) VALUES(?,?,?,?,?,?,?,?)`,
+	).run(
+		publication.publicationId,
+		workId,
+		chapterId,
+		publication.chapterRevision,
+		JSON.stringify(scene),
+		JSON.stringify(assets),
+		JSON.stringify(publication.placeholderIds),
+		Date.now(),
+	)
+	db.prepare(
+		'UPDATE chapter SET publication_id=?,published=1,status=coalesce(?,status),updated_at=? WHERE work_id=? AND chapter_id=?',
+	).run(
+		publication.publicationId,
+		status ?? null,
+		Date.now(),
+		workId,
+		chapterId,
+	)
+}
+
 type PublishResult =
 	| { changed: false; publication: Publication; problem?: string }
 	| { changed: true; publication: PublishedChapter }
@@ -270,7 +310,8 @@ export async function publishChapter(
 					),
 				),
 			)
-			const parsed = parseScript(sources.join('\n\n'), { customMarks: marks })
+			const source = sources.join('\n\n')
+			const parsed = parseScript(source, { customMarks: marks })
 			if (
 				parsed.diagnostics.some((d) => d.code.startsWith('E_')) ||
 				parsed.scenes.length !== chapter.sceneIds.length
@@ -321,10 +362,16 @@ export async function publishChapter(
 					return false
 				}),
 			}))
-			const script =
-				skipped.size || held.length
-					? formatScript(scenes)
-					: sources.join('\n\n')
+			const filtered =
+				skipped.size || held.length ? formatScript(scenes) : source
+			const script = normalizeNameplates(
+				filtered,
+				filtered === source
+					? scenes
+					: parseScript(filtered, { customMarks: marks }).scenes,
+				nameplateRules(bible, project.store.listChapters(workId)),
+				row.seq,
+			)
 			let textOnly = false
 			if (policy === 'text' || policy === 'draft') {
 				if (!current) return unchanged()
@@ -543,23 +590,12 @@ export async function publishChapter(
 							'conflict',
 							'章节已更新，保留当前可玩发布。',
 						)
-					db.prepare(
-						`INSERT INTO chapter_publication(publication_id,work_id,chapter_id,chapter_revision,scene_refs,asset_refs,placeholder_ids,created_at) VALUES(?,?,?,?,?,?,?,?)`,
-					).run(
-						publicationId,
-						workId,
-						chapterId,
-						revision,
-						JSON.stringify(scene),
-						JSON.stringify(assets),
-						JSON.stringify(placeholderIds),
-						Date.now(),
-					)
-					projection(project, ref, revision, [...uses, ...held])
-					db.prepare(
-						'UPDATE chapter SET publication_id=?,published=1,status=?,updated_at=? WHERE work_id=? AND chapter_id=?',
-					).run(
-						publicationId,
+					recordPublication(
+						db,
+						ref,
+						publication,
+						scene,
+						assets,
 						placeholderIds.length ||
 							db
 								.prepare(
@@ -568,10 +604,8 @@ export async function publishChapter(
 								.get(workId, chapterId)
 							? 'needs_attention'
 							: 'published',
-						Date.now(),
-						workId,
-						chapterId,
 					)
+					projection(project, ref, revision, [...uses, ...held])
 					return { changed: true, publication }
 				},
 			})

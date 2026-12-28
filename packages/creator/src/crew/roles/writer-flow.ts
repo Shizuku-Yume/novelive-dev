@@ -8,6 +8,7 @@ import type { WriterBlock, WriterPreset } from '../../contract/writer'
 import { type ResolvedBible, resolveInheritedBible } from '../../domain/bible'
 import { adaptationChapters } from '../../domain/outline'
 import type { DomainProject } from '../../domain/project'
+import { nameplateRules, normalizeNameplates } from '../../domain/publication'
 import {
 	DomainScriptError,
 	type ReadChapterScriptsResult,
@@ -21,7 +22,7 @@ import { SourceIndex } from '../../domain/source'
 import { sampleWorkId } from '../../domain/usage'
 import { alike, letterPairs, lettersOf } from '../alike'
 import { replaceDraft as applyDraftReplacements } from '../writer'
-import { earlierExtras, earlierStory } from './extras'
+import { earlierExtras, earlierStory, unnamedCharacters } from './extras'
 
 const SCENE_ID_RE = /^[0-9a-f]{8}$/
 const SCENE_HEADER_RE = /^scene(?:\s|$)/
@@ -753,62 +754,6 @@ function textParagraphs(body: string, ids: readonly string[]) {
 	}))
 }
 
-/**
- * 人物表按全书整理，名字常比原文揭晓得早。拿原文核对名字第一次出现的位置，
- * 告诉编剧本章哪些人还不能用真名。译本里查不到的名字不作判断。
- */
-function unnamedCharacters(
-	project: DomainProject,
-	workId: string,
-	chapterId: string,
-	bible: ResolvedBible,
-	chapterSeqMap: ReadonlyMap<string, number>,
-	source: string,
-): Map<string, string> {
-	const names = new Map(
-		bible.character
-			// 前几卷就登场的人，名字早已揭晓。
-			.filter(
-				(c) => !c.firstSeenChapter || chapterSeqMap.has(c.firstSeenChapter),
-			)
-			.map((c) => [
-				c.id,
-				[
-					c.name,
-					c.originalName ?? '',
-					...bible.glossary
-						.filter((g) => g.written === c.name)
-						.map((g) => g.original),
-				].flatMap((name) =>
-					name.split(/[\s·・=＝]+/).filter((part) => part.length > 1),
-				),
-			]),
-	)
-	const here = chapterSeqMap.get(chapterId) ?? 0
-	const notes = new Map<string, string>()
-	for (const [id, at] of new SourceIndex(project.database).firstMentions(
-		workId,
-		names,
-		here,
-	)) {
-		const { name, aliases = [] } = bible.character.find((c) => c.id === id) ?? {
-			name: id,
-		}
-		const used = aliases.filter((alias) => source.includes(alias))
-		const how = used.length
-			? `不要写「${name}」，照原文叫「${used.join('」「')}」：对白写成「${id} as ${used[0]}: 」，旁白也这样称呼`
-			: `对白写成「${id} as 原文当时的叫法: 」，旁白和别人的台词也不提真名`
-		if (at.chapterId === chapterId)
-			notes.set(
-				id,
-				`原文到 ${at.paragraphId} 才出现这个名字，在那之前${how}（故事跟随的主角自己除外）`,
-			)
-		else if ((chapterSeqMap.get(at.chapterId) ?? 0) > here)
-			notes.set(id, `本章原文还没出现「${name}」这个名字，${how}`)
-	}
-	return notes
-}
-
 export async function buildWriterDraftContext(
 	project: DomainProject,
 	options: BuildWriterDraftContextOptions,
@@ -1284,12 +1229,37 @@ export function createWriterChapterDraftHook(
 					scene.sceneId === options.sceneId ? (scenes[0] ?? '') : scene.source,
 				)
 			}
+			const { workId, volumeId, chapterId } = options.ref
+			const chapters = options.project.store.listChapters(workId)
+			const seq = chapters.find((c) => c.chapterId === chapterId)?.seq ?? 0
+			const names =
+				options.onPreview || options.rebuilding?.()
+					? undefined
+					: nameplateRules(
+							await resolveInheritedBible(options.project, {
+								level: 'work',
+								workId,
+								volumeId,
+							}),
+							chapters,
+						)
 			let covered = 0
 			for (const [sceneIndex, sceneText] of scenes.entries()) {
 				const sceneLabel = `第 ${sceneIndex + 1} 场`
-				const validation = validateSceneScript(sceneText, {
-					customMarks: options.customMarks,
-				})
+				const optionsForScene = { customMarks: options.customMarks }
+				let validation = validateSceneScript(sceneText, optionsForScene)
+				if (names?.size && validation.ok) {
+					const normalized = normalizeNameplates(
+						sceneText,
+						validation.scenes,
+						names,
+						seq,
+					)
+					if (normalized !== sceneText) {
+						scenes[sceneIndex] = normalized
+						validation = validateSceneScript(normalized, optionsForScene)
+					}
+				}
 
 				if (aligned && locate && validation.scenes.length === 1)
 					anchors.push(locate(validation.scenes[0].lines))

@@ -405,6 +405,88 @@ it('跨场接续从实际指令取落点，重开后按草稿的第二拍、图�
 	expect(check(substitute)).toMatchObject([{ sceneId: next, from: 'dddd' }])
 })
 
+it.each([false, true])('近景停留多句后按当句批准回场：%s', async (returns) => {
+	const entry = { sceneId, lineId: 'eeee', change: '她回来', entrants: ['ada'] }
+	const h = await fixture(
+		{
+			[sceneId]: `: 她手里有信。 #aaaa\n: 她放下信和同伴离开。 #bbbb\n: 门响了。 #cccc\n: 又一声。 #dddd\n: ${returns ? '她独自空手回来了' : '屋里只剩客人'}。 #eeee`,
+		},
+		returns ? [entry] : [],
+	)
+	const old = { ...departing, id: 'cg-letter', description: '她拿着信' }
+	const exit = { ...departing, characters: ['ada', 'ben'] }
+	const cut = {
+		...departing,
+		id: 'cg-lock',
+		characters: [],
+		description: '门锁',
+	}
+	const room = { ...departing, id: 'cg-room', description: '房中人' }
+	const shot = (asset: string, characters: string[]) =>
+		h.submit({
+			sceneId,
+			directives: [
+				bg,
+				{ ...open, atLineId: 'aaaa', asset: old.id },
+				open,
+				{ ...open, atLineId: 'cccc', asset: cut.id },
+				{ ...open, atLineId: 'eeee', asset },
+			],
+			newAssets: [old, exit, cut, { ...room, characters }],
+			decisions: returns ? [{ lineId: entry.lineId, mode: 'cg' }] : [],
+			aftermath: [
+				{ lineId: 'aaaa', mode: 'event', unchanged: true },
+				{ ...leave, absent: exit.characters, mode: 'event', retired: [old.id] },
+				{ lineId: 'cccc', mode: 'event', unchanged: true },
+				{ lineId: 'eeee', mode: 'end' },
+			],
+		})
+	expect((await shot(old.id, [])).content[0]).toMatchObject({
+		text: expect.stringMatching(/#eeee.*cg-letter/),
+	})
+	expect((await shot(room.id, ['ada', 'ben'])).content[0]).toMatchObject({
+		text: expect.stringMatching(returns ? /#eeee.*ben/ : /#eeee.*ada/),
+	})
+	const characters = [returns ? 'ada' : 'eve']
+	const ok = await shot(room.id, characters)
+	expect(ok.isError, JSON.stringify(ok.content)).not.toBeTruthy()
+	if (!returns) return
+	const project = await h.reopen()
+	const registry = await drawnRegistry(project)
+	for (const asset of [old, cut, { ...room, characters }])
+		registry.entries.push({
+			id: asset.id,
+			type: 'cg',
+			status: 'drawn',
+			aliases: [],
+			path: `media/${asset.id}.png`,
+			depicts: { characters: asset.characters },
+		})
+	const check = (nvs: string) =>
+		screenDraft(
+			{
+				workId,
+				chapterId,
+				paragraphIds: ['p0001'],
+				speakerNames: {},
+				customMarks: [],
+				registry,
+				scenes: [{ sceneId, nvs }],
+			},
+			project,
+		).findings.filter((f) => f.kind === 'state')
+	const original = await h.source()
+	expect(check(original)).toEqual([])
+	const changed = original.replace('她独自空手回来了', '屋里仍然没人')
+	expect(check(changed)).toMatchObject([{ from: 'eeee' }])
+	await project.writeFile(projectFiles.scene(ref, sceneId), changed)
+	h.direction.revising = true
+	const stale = await h.submit({ sceneId, directives: [] })
+	expect(stale.content[0]).toMatchObject({
+		text: expect.stringMatching(/#eeee.*ada/),
+	})
+})
+
 it('后续插画遮住两拍，跨场揭开时仍不能露出已退场的旧立绘；明确再入场除外', async () => {
 	const h = await fixture({
 		[sceneId]:
@@ -1171,6 +1253,32 @@ it('切回旧人时不强拆一拍', async () => {
 	})
 })
 
+it('旁白写新人到场和听者反应时可同框，不能让无关的人替听者留下', async () => {
+	const h = await fixture(
+		{ [sceneId]: ': 两人正在交谈。 #aaaa\n: 来客进门，阿达松了口气。 #bbbb' },
+		[{ sceneId, lineId: 'bbbb', change: '来客进门', entrants: ['eve'] }],
+		[{ sceneId, lineId: 'bbbb', subjects: ['eve', 'ada'] }],
+	)
+	const enter = (slot: 'left' | 'right') =>
+		h.submit({
+			sceneId,
+			directives: [
+				bg,
+				show,
+				{ ...show, asset: ben, slot: 'right' },
+				{ ...show, asset: eve, atLineId: 'bbbb', slot },
+			],
+			decisions: [{ lineId: 'bbbb', mode: 'enter', target: 'eve' }],
+			newAssets: [guest],
+		})
+	expect((await enter('left')).content[0]).toMatchObject({
+		text: expect.stringContaining('独占'),
+	})
+	const result = await enter('right')
+	expect(result.details?.plannedAssetIds).toEqual([eve])
+	expect(await h.source()).toContain('@show eve/coat/neutral right')
+})
+
 it('换人让新来者用原句独占一拍，再恢复对手，不添加停顿', async () => {
 	const h = await fixture({
 		[sceneId]: 'ada: 谁？ #aaaa\neve: 是我。 #bbbb\nben: 进来。 #cccc',
@@ -1199,6 +1307,39 @@ it('换人让新来者用原句独占一拍，再恢复对手，不添加停顿'
 	expect(result.isError, JSON.stringify(result.content)).not.toBeTruthy()
 	expect(result.details?.plannedAssetIds).toEqual([eve])
 	expect(await h.source()).not.toContain('@wait')
+})
+
+it('同场一次指出跨场提前入画、未说明的事件去向和缺项，不写入试排', async () => {
+	const h = await fixture(
+		{
+			[sceneId]: ': 他在门口。 #aaaa',
+			[next]: ': 他进屋。 #bbbb\n: 他转身。 #cccc\n: 他离开。 #dddd',
+		},
+		[{ sceneId: next, lineId: 'bbbb', change: '他进屋', entrants: ['ada'] }],
+	)
+	const before = await h.source(next)
+	const result = await h.submit(
+		{ sceneId, directives: [bg, show] },
+		{
+			sceneId: next,
+			directives: [
+				{ ...show, atLineId: 'bbbb' },
+				{ ...open, atLineId: 'cccc' },
+				{ ...open, atLineId: 'dddd', asset: 'cg-out' },
+			],
+			newAssets: [departing, { ...departing, id: 'cg-out' }],
+			decisions: [{ lineId: 'bbbb', mode: 'enter', target: 'ada' }],
+			aftermath: [{ lineId: 'cccc', mode: 'event' }],
+		},
+	)
+	expect(result.content[0]).toMatchObject({
+		text: expect.stringMatching(
+			/#bbbb.*ada.*#aaaa.*#cccc.*unchanged.*#dddd.*缺少 aftermath/,
+		),
+	})
+	expect(await h.source(next)).toBe(before)
+	expect(h.direction.remaining).toEqual(new Set([next]))
+	expect(h.project.store.getAsset(workId, departing.id)).toBeFalsy()
 })
 
 it('没有真实变化时不接受空泛的演出指令或空理由，保留手动镜头和有意留白', async () => {

@@ -39,7 +39,10 @@ export const decisionsSchema = arr(
 		),
 		reason: opt(str({ description: '保留文字时必填，说明画面为何可以不变。' })),
 	}),
-	{ description: '按本场审稿交接逐句选择实际演出；一项一次，不加 #。' },
+	{
+		description:
+			'逐项回应本场审稿交接，不加 #。pose 只能证明实际画出的表情或站姿变化，不能用换脸交代身体动作。站姿演不出的动作选 cg，或让动作在画外并用 text 说明。',
+	},
 )
 export const offscreenSchema = arr(
 	obj({
@@ -128,8 +131,6 @@ export interface ChapterShots {
 	offscreen: VoiceOff[]
 }
 
-class ShotError extends Error {}
-
 /** 补交前场会改变已经验收的后场。只编译一次新舞台，按各场原交付逐项复核，不改后场文件。 */
 export function verifyFollowing(
 	ctx: ArtToolsContext,
@@ -182,28 +183,27 @@ export function verifyFollowing(
 	const { frames } = selection
 	for (const [sceneId, lines] of Map.groupBy(frames, (f) => f.sceneId)) {
 		if (!affected.has(sceneId)) continue
-		try {
-			verifyShots(
-				sceneId,
-				{ frames, lines },
-				changes.get(sceneId) ?? [],
-				{
-					decisions: decisions.get(sceneId),
-					offscreen: offscreen.get(sceneId),
-				},
-				depicted,
-				narration.get(sceneId),
-			)
-		} catch (error) {
-			if (!(error instanceof ShotError)) throw error
-			reopen.push({ sceneId, message: error.message })
-		}
+		const errors = new Set<string>()
+		verifyShots(
+			errors,
+			sceneId,
+			{ frames, lines },
+			changes.get(sceneId) ?? [],
+			{
+				decisions: decisions.get(sceneId),
+				offscreen: offscreen.get(sceneId),
+			},
+			depicted,
+			narration.get(sceneId),
+		)
+		if (errors.size) reopen.push({ sceneId, message: [...errors].join(' ') })
 	}
 	return reopen.length ? reopen : undefined
 }
 
 /** 只在本场验收，前场仅提供继承舞台。校验通过后才允许保存和登记待绘图。 */
 export function verifyShots(
+	errors: Set<string>,
 	sceneId: string,
 	selection: Pick<SceneSelection, 'frames' | 'lines'> | undefined,
 	changes: readonly VisibleChange[],
@@ -231,7 +231,6 @@ export function verifyShots(
 			evidence.sceneId === sceneId ? [[evidence.lineId, index] as const] : [],
 		),
 	)
-	const errors = new Set<string>()
 	const advice: string[] = []
 	const facts = new Map(changes.map((change) => [change.lineId, change]))
 	const answers = new Map(
@@ -307,11 +306,15 @@ export function verifyShots(
 			errors.add(
 				`#${lineId}「${change}」画面未体现 ${decision.mode}，请核对生效句、人物 target 和插画遮挡，或选 text 并说明理由。`,
 			)
-		for (const entrant of early)
-			if (!voiced(entrant))
-				errors.add(
-					`#${lineId} 请让 ${entrant} 在登场当句首次入画，或明确标为 offscreen。`,
-				)
+		for (const entrant of early) {
+			if (voiced(entrant)) continue
+			const prior = rows[index - 1].evidence
+			const where =
+				prior.sceneId === sceneId ? '上一句' : `前场 ${prior.sceneId} 末句`
+			errors.add(
+				`#${lineId} ${entrant} 在${where} #${prior.lineId} 已入画或仍在底层，同句先 hide 再 show 不算登场。请让本人当句首次入画；若本句只在画外，移出画面并标 offscreen，decisions 不选其 enter。`,
+			)
+		}
 	}
 	for (const { lineId, reason, subjects, visible } of checkNarration(
 		rows,
@@ -334,7 +337,9 @@ export function verifyShots(
 		if (item.sceneId !== sceneId) continue
 		const { lineId, characterId } = item
 		if (item.kind === 'unfocused') {
-			const message = `#${lineId} 不易看出 ${characterId} 在哪里开口。优先切回已有近景或立绘，压暗听者；保留群像或反应镜头时，在 voiceSources 填 lineId 和有正文或画面依据的方位 source，不猜左右、不揭身份、不为路人新画立绘。`
+			const message = `#${lineId} 不易看出 ${characterId} 在哪里开口。`
+			const remedy =
+				'优先切回已有近景或立绘，压暗听者；保留群像或反应镜头时，在 voiceSources 填 lineId 和有正文或画面依据的方位 source，不猜左右、不揭身份、不为路人新画立绘。'
 			if (
 				voices.some((v) => v.lineId === lineId && v.characterId === characterId)
 			) {
@@ -346,14 +351,32 @@ export function verifyShots(
 						(other.state.foreground ?? other.state.cg) ===
 							(row.state.foreground ?? row.state.cg),
 				)
-				if (item.visibleNames.length > 1 || held)
-					errors.add(
-						`${message} 确需隐去来处时在 offscreen 的 reaction 说明理由。`,
-					)
-				else advice.push(message)
+				if (item.visibleNames.length <= 1 && !held) {
+					advice.push(message + remedy)
+					continue
+				}
+				errors.add(
+					`${message} 确需隐去来处时在 offscreen 的 reaction 说明理由。`,
+				)
 			} else errors.add(message)
+			errors.add(remedy)
 		} else if (item.kind === 'solo') {
 			if ((facts.get(lineId)?.entrants?.length ?? 0) > 1) continue
+			// 同句旁白同时写新人和原来在场的对手，拆成独照反而会丢掉反应。
+			if (item.entrant && !rows[item.index].line.speaker) {
+				const focus = narration.find(
+					(n) => n.sceneId === sceneId && n.lineId === lineId,
+				)
+				if (focus?.subjects.includes(characterId)) {
+					const prior = visibleCast(rows[item.index - 1].state, depicted)
+					if (
+						focus.subjects.some(
+							(id) => prior.includes(id) && item.visibleNames.includes(id),
+						)
+					)
+						continue
+				}
+			}
 			// 切回先前露过面的人，不等于新人物第一次登场。
 			if (!firstSeen.size)
 				for (const frame of selection.frames) {
@@ -373,11 +396,12 @@ export function verifyShots(
 				advice.push(
 					`#${lineId} 换到 ${characterId}，若不易分清是谁，可让他独占原句一拍再恢复多人站位。`,
 				)
-		} else
+		} else {
+			errors.add(`#${lineId} 的 ${characterId} 不在画面里。`)
 			errors.add(
-				`#${lineId} 的 ${characterId} 不在画面里。请让本人上台、出现在该拍插画或群像，或填 offscreen 并清场或压暗其他人。`,
+				'请让本人上台、出现在该拍插画或群像，或填 offscreen 并清场或压暗其他人。',
 			)
+		}
 	}
-	if (errors.size) throw new ShotError([...errors].join(' '))
 	return advice
 }

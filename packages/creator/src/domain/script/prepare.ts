@@ -14,7 +14,12 @@ import {
 import { resolveInheritedBible } from '../bible'
 import { adaptationChapters } from '../outline'
 import { type DomainProject, validateDomainDocument } from '../project'
-import { replaceSceneRefs, sceneRefs } from '../publication'
+import {
+	nameplateRules,
+	normalizeNameplates,
+	replaceSceneRefs,
+	sceneRefs,
+} from '../publication'
 import { digest, invalid } from '../rework'
 import { remapChapters } from '../source'
 import { editChapterScripts, scriptChange } from './editor'
@@ -45,7 +50,7 @@ export async function prepareScript(
 		speakers: Object.keys(
 			withExtraSpeakers(
 				Object.fromEntries(bible.character.map((c) => [c.id, c.name])),
-				scenes.flatMap((s) => parseScript(s.source, { customMarks }).scenes),
+				scenes.flatMap((s) => s.parsed),
 				(id) => plannedAssetName(p, workId, id),
 			),
 		),
@@ -57,7 +62,7 @@ export async function prepareScript(
 	const rewrite = content.rewrite
 		? await pickedRewrite(p, workId, chapterId, before, content.rewrite)
 		: undefined
-	const after =
+	const proposed =
 		rewrite?.rows ??
 		content.scenes ??
 		editChapterScripts(
@@ -72,8 +77,22 @@ export async function prepareScript(
 			},
 			String(revision),
 		)
-	if (new Set(after.map((s) => s.sceneId)).size !== after.length)
+	if (new Set(proposed.map((s) => s.sceneId)).size !== proposed.length)
 		invalid('场身份不能重复。')
+	const names = nameplateRules(bible, p.store.listChapters(workId))
+	const after = names.size
+		? proposed.map((scene, index) => {
+				const nvs = normalizeNameplates(
+					scene.nvs,
+					scenes[index]?.source === scene.nvs
+						? scenes[index].parsed
+						: parseScript(scene.nvs, { customMarks }).scenes,
+					names,
+					chapterRecord.seq,
+				)
+				return nvs === scene.nvs ? scene : { ...scene, nvs }
+			})
+		: proposed
 	const compiled = compileEditorScript(after, options)
 	const files = new Map<string, string | null>()
 	const sourceIds = compiled.map(({ scene: { source } }, index) => {

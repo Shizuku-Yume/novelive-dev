@@ -84,7 +84,11 @@ const plannedAssetItemSchema = obj({
 		minLength: 1,
 		description: '给创作者看的中文短名。',
 	}),
-	description: str({ minLength: 1 }),
+	description: str({
+		minLength: 1,
+		description:
+			'只写画面可见的状态。共用背景要明确哪些变化区域在取景框外，别把只在某一拍成立的空置状态画死。',
+	}),
 	reason: opt(str()),
 	base: opt(str({ minLength: 1 })),
 	pose: opt(
@@ -114,7 +118,8 @@ const sceneSchema = obj({
 					}),
 				),
 				mode: oneOf(['return', 'event', 'transition', 'end'] as const, {
-					description: '撤下后切回舞台、直接接下一事件、转场，或保持到章末。',
+					description:
+						'撤下当句切入另一张事件插画或新的关键姿势选 event；仅回到普通舞台选 return；换场或换景选 transition；留到章末选 end。',
 				}),
 				unchanged: opt(
 					bool({ description: '切回时没有失效画面或退场人物才填 true。' }),
@@ -122,7 +127,7 @@ const sceneSchema = obj({
 				retired: opt(
 					arr(str({ minLength: 1 }), {
 						description:
-							'结果已改变，不能再露出的旧图编号，包括被插画盖住的立绘。',
+							'只列切入前一拍或事件期间仍在舞台、结果改变后不能再露出的图（含被盖住的立绘），不列更早已撤的图。',
 					}),
 				),
 				absent: opt(
@@ -137,7 +142,7 @@ const sceneSchema = obj({
 			}),
 			{
 				description:
-					'每次切入事件 CG 或关键姿势交一项。除章末外，列出失效图或退场者；都没有填 unchanged。切回点由实际指令确定。',
+					'每次切入事件 CG 或关键姿势各交一项，包括连续切图、再次切回同图。除 end 外，event、transition、return 都要列失效图或退场者；都没有填 unchanged: true。',
 			},
 		),
 	),
@@ -185,7 +190,8 @@ export const artDirectSchema = obj({
 	}),
 	scenes: arr(sceneSchema, {
 		minItems: 1,
-		description: '按剧情顺序列出本次要交的场次，sceneId 用剧本场景编号。',
+		description:
+			'按剧情顺序提交场景对象数组，不要转成字符串。sceneId 用剧本场景编号。',
 	}),
 })
 

@@ -70,11 +70,13 @@ export function* returnFindings(
 	{
 		image = (id: string) => id,
 		complete = true,
+		changes,
 		declared,
 		bind,
 	}: {
 		image?: (id: string) => string | undefined
 		complete?: boolean
+		changes?: readonly (Cue & { entrants?: readonly string[] })[]
 		declared?: ReadonlySet<Aftermath>
 		bind?: (plan: Aftermath, landing: Landing) => void
 	} = {},
@@ -213,8 +215,9 @@ export function* returnFindings(
 		}
 		const invalid = new Set(retired.map(image).filter(Boolean))
 		let valid = true
-		// 后续插画可能一直盖着旧舞台。两拍之后只追踪仍被遮住的失效层，
-		// 不把之后重新入场的人、重新切入的插画当成旧底图漏出。
+		// 同一张过渡插画停留多句，仍要核对它接出的第一张合景。
+		// 旧舞台则只追踪仍被遮住的失效层，明确再入场不算漏出。
+		let held = overlay(state, depicted)
 		let hidden: Set<string> | undefined
 		const staleLayer = (id: string) => {
 			const [actor, , face] = id.split('/')
@@ -223,9 +226,16 @@ export function* returnFindings(
 		}
 		for (let i = end; i < rows.length; i++) {
 			const row = rows[i]
-			if (i > end + 1 && !hidden?.size) break
+			if (i > end + 1 && !hidden?.size && !held) break
 			if (i === end + 1 && mayResume) break
 			const covered = overlay(row.state, depicted)
+			if (
+				row.evidence.sceneId !== evidence.sceneId ||
+				row.state.background?.assetId !== state.background?.assetId
+			)
+				held = undefined
+			const nextPicture = held && covered && covered !== held
+			if (covered !== held) held = undefined
 			const exposed = layers(row.state, depicted)
 			if (i > end + 1 && hidden) {
 				for (const action of row.actions) {
@@ -236,13 +246,24 @@ export function* returnFindings(
 						if (id.startsWith(`${actor}/`)) hidden.delete(id)
 				}
 			}
+			// 紧接的下一句仍须 resumeLineId；延后的合景只认当前原句确认的登场者。
+			const entrants =
+				i > end + 1 && nextPicture && absent.length
+					? changes?.find(
+							(c) =>
+								c.sceneId === row.evidence.sceneId &&
+								c.lineId === row.evidence.lineId,
+						)?.entrants
+					: undefined
 			const restored =
-				i > end + 1
+				i > end + 1 && !nextPicture
 					? exposed.map(staleLayer).find((id) => id && hidden?.has(id))
 					: (exposed.find(
 							(id) => retired.includes(id) || invalid.has(image(id)),
 						) ??
-						visibleCast(row.state, depicted).find((id) => absent.includes(id)))
+						visibleCast(row.state, depicted).find(
+							(id) => absent.includes(id) && !entrants?.includes(id),
+						))
 			if (restored) {
 				valid = false
 				yield issue(

@@ -1,6 +1,7 @@
 import { arr, obj, opt, type Static, str } from '@earendil-works/pi-schema'
 import type { Character } from '@novelive/format/model'
 import { type StageState, stageView } from '@novelive/format/playback'
+import type { StageAction } from '@novelive/format/script'
 import { pictureCast } from '../../../domain/screening'
 
 export const continuitySchema = obj({
@@ -25,7 +26,7 @@ export const continuitySchema = obj({
 		{
 			minItems: 1,
 			description:
-				'只列切换前后都入画、确有细节要核对的角色。每人填 keep、change 或两者。',
+				'只列换图前后都入画的本人。同场若仅被插画暂时遮住，切回的新姿势可从原位未动的立绘交接。每人填 keep、change 或两者。',
 		},
 	),
 })
@@ -41,6 +42,7 @@ export type Cut = {
 export function sceneContinuity(
 	lines: readonly {
 		lineId: string
+		actions: readonly StageAction[]
 		inherited: StageState
 		stage: StageState
 	}[],
@@ -53,6 +55,38 @@ export function sceneContinuity(
 		return sprites.find((s) => !s.shadow && s.assetId.split('/')[0] === actor)
 			?.assetId
 	}
+	// 同场插画只是切走视线时，从原先实际露过面的立绘交接，不能从底层猜。
+	function source(line: (typeof lines)[number], actor: string) {
+		const from = image(line.inherited, actor)
+		if (from || !line.inherited.cg || line.stage.cg || line.stage.foreground)
+			return from
+		const background = line.stage.background?.assetId
+		const sprite = Object.values(line.inherited.sprites).find((s) =>
+			s.assetId.startsWith(`${actor}/`),
+		)
+		if (!sprite || !background) return
+		for (let i = lines.indexOf(line); i > 0; i--) {
+			const { inherited, actions } = lines[i]
+			const prior = lines[i - 1].stage
+			const retained = prior.sprites[sprite.position]
+			if (
+				prior !== inherited ||
+				prior.background?.assetId !== background ||
+				prior.foreground ||
+				retained?.assetId !== sprite.assetId ||
+				retained.shadow ||
+				actions.some(
+					({ name, args }) =>
+						name === 'hide' &&
+						(args.target === actor || args.target === sprite.position),
+				)
+			)
+				return
+			if (!prior.cg) return image(prior, actor)
+			if (stageView(prior).cover !== prior.cg) return
+			if (pictureCast(prior.cg, cast).includes(actor)) return prior.cg
+		}
+	}
 	return {
 		// 没有重交委托时，只有切换点和两张图都没变，旧状态才仍有依据。
 		unchanged(cut: Cut) {
@@ -61,7 +95,7 @@ export function sceneContinuity(
 				line &&
 				cut.actors.every(
 					({ characterId, from }) =>
-						image(line.inherited, characterId) === from &&
+						source(line, characterId) === from &&
 						image(line.stage, characterId) === cut.assetId,
 				)
 			)
@@ -72,14 +106,14 @@ export function sceneContinuity(
 			if (!line) throw new Error(`请核对「${assetId}」切入的正文句编号。`)
 			const seen = new Set<string>()
 			const actors = plan.actors.map(({ characterId, keep, change }) => {
-				const from = image(line.inherited, characterId)
+				const from = source(line, characterId)
 				if (
 					!from ||
 					from === assetId ||
 					image(line.stage, characterId) !== assetId
 				)
 					throw new Error(
-						`请核对 #${atLineId}：只有从另一张图切入「${assetId}」且前后都入画的「${characterId}」才能交接现场状态。`,
+						`请核对 #${atLineId}：「${characterId}」交接现场状态须从另一张本人入画的图切入「${assetId}」。人物不在场时不要填写其 continuity。`,
 					)
 				if (seen.has(characterId) || !(keep?.trim() || change?.trim()))
 					throw new Error(

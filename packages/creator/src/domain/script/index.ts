@@ -31,6 +31,7 @@ export {
 	syncMarkProposalAfterResolve,
 	writeMarkSuggestions,
 } from './marks'
+export { checkNameplates } from './nameplates'
 export { prepareScript } from './prepare'
 export {
 	DomainScriptError,

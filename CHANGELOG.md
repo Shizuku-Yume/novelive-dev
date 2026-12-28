@@ -29,6 +29,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 - Play chapters while artwork is unfinished or drawing is turned off. Placeholders are replaced when you adopt the artwork.
 - The studio shows images drawn against the current estimate and lets you compare the estimates made at import, after outline approval and after storyboarding. It tells you once, without stopping, if production runs well over the first estimate.
+- The first image estimate now allows for more reactions when dialogue and narration share a paragraph. Existing projects keep their original estimates.
+- Paste a phrase into the source search and you can select a result while the search box is still opening. Clearing the search cancels a pending jump.
 - Image requests that may have gone through without returning a picture are no longer resent on their own. You decide for each one whether to redraw it, and other images carry on meanwhile.
 - Works that share an image model and account draw up to four images at once, fewer when the provider's queue is full.
 - When setting up your first sample, you can enter the endpoint, API key and text model ID together, or type a model ID yourself if the provider can't list models. Settings suggest a correction for a likely typo. You can choose a book and review the import before setting up any model.
@@ -78,6 +80,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 - 配图还没画完或关闭绘制时，也可以试玩章节；采用正式图后会替换占位图。
 - 制作台显示已画张数和当前预计总量，可对照导入时、确认目录后和分镜完成时的三次预估。明显超出首次预估时提醒一次，不中断制作。
+- 估算出图张数时，会为同一段里对白之后的人物反应多留一些余量。旧工程保留原来的预估。
+- 在原文搜索框粘贴词句后，不必等动画结束就能点选结果。清空搜索会取消尚未完成的跳转。
 - 已经发出、却没有拿到图片的绘图请求不会自动重发。可以逐张决定是否重画，其他图片继续制作。
 - 使用同一账号和图片模型的作品，最多同时画四张图；服务商队列拥堵时会减少。
 - 首次试写时，可以一次填好接口地址、密钥和文字模型 ID；服务商无法列出模型时可手动填写。模型名疑似拼错时，设置会给出建议。配置模型之前，也可以先选书并查看导入结果。
