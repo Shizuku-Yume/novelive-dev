@@ -4,7 +4,6 @@ import {
 	cp,
 	mkdir,
 	mkdtemp,
-	readdir,
 	readFile,
 	rename,
 	rm,
@@ -520,52 +519,6 @@ test('listLibrary exposes mainVisual cache path and version, updating when redra
 	)
 	expect(second.works[0]?.mainVisual?.src).not.toBe(firstMainVisual.src)
 })
-
-test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-	'opening a mixed folder stages bindings until every legacy backup succeeds',
-	async () => {
-		const { directory, root } = await seedLibrary()
-		await removeLibraryBinding(directory, playerWorkId)
-		const parent = join(directory, 'books')
-		await mkdir(parent)
-		await rename(root, join(parent, 'one'))
-		const otherId = 'cccccccc-0000-0000-0000-000000000002'
-		await seedPlayerProject(
-			join(parent, 'two'),
-			Buffer.from('background'),
-			Buffer.from('portrait'),
-			otherId,
-		)
-		// Directory iteration order is filesystem-dependent. Fail the second open.
-		const folders = await readdir(parent, { withFileTypes: true })
-		const last = join(parent, folders[1].name)
-		using legacy = new DatabaseSync(join(last, projectFiles.database))
-		legacy.exec(`ALTER TABLE usage DROP COLUMN cache_write_tokens;
-			ALTER TABLE usage DROP COLUMN origin;
-			ALTER TABLE usage DROP COLUMN elapsed_ms;
-			PRAGMA user_version = 1;`)
-		const { runtime, events, signal } = libraryHost(directory)
-		const open = () =>
-			runtime.registry.run('library.open', { directory: parent }, signal)
-		try {
-			await chmod(last, 0o555)
-			try {
-				await expect(open()).rejects.toMatchObject({
-					code: 'backup_permission',
-				})
-				expect(await readdir(join(directory, 'projects'))).toEqual([])
-				expect(events).toEqual([])
-			} finally {
-				await chmod(last, 0o755)
-			}
-			await expect(open()).resolves.toEqual({ added: 2, found: 2 })
-			expect(events.sort()).toEqual([playerWorkId, otherId].sort())
-			expect((await listLibrary(directory)).works).toHaveLength(2)
-		} finally {
-			await runtime.shutdown()
-		}
-	},
-)
 
 test('书库记录丢了，选工程或它的上级文件夹都能放回来', async () => {
 	const { directory, root } = await seedLibrary()

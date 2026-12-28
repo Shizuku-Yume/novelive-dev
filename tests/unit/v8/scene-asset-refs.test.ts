@@ -145,7 +145,7 @@ it('批量替换、单场改台词和暂不能发布的手动编辑都保留编�
 		check(4)
 	}))
 
-it('旧稿的简写和完整表情别名都跟随登记图更新', () =>
+it('首次发布前单场保存的简写和完整表情别名都跟随登记图更新', () =>
 	replayScenario(async (h, p) => {
 		const pose = 'ada/coat/raised'
 		await upload(h, 'ada/coat/neutral', 'white', 0, 'character')
@@ -162,7 +162,6 @@ it('旧稿的简写和完整表情别名都跟随登记图更新', () =>
 			[chapterId, 'ada/smile'],
 			['ch-2', smile],
 		]) {
-			await publishChapter(p, { ...ref, chapterId: id }, 'production')
 			await saveSceneScript(p, {
 				ref: { ...ref, chapterId: id },
 				sceneId,
@@ -233,7 +232,7 @@ it('前场换装后，后场退场再登台的旧精确引用不再命中，改�
 		).toBe(next.currentContent.contentId)
 	}))
 
-it('旧稿残留同名表情时只刷新现稿服装匹配的章节，不用旧发布猜测', () =>
+it('单场换装后两个章节都用同名表情简写时，只刷新当前人物和服装匹配的章节', () =>
 	replayScenario(async (h, p) => {
 		const original = await portraits(h, 'ada/coat')
 		await portraits(h, 'ada/dress')

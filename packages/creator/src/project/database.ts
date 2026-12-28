@@ -1,14 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite'
 import {
-	createDomainDatabase,
 	DomainProjectError,
+	openDomainDatabase,
 	type WorkStatus,
 } from '../domain/project'
 import { ProjectError } from './error'
 
-export function createProjectDatabase(path: string) {
+export function openProjectDatabase(path: string, create: boolean) {
 	try {
-		return createDomainDatabase(path)
+		return openDomainDatabase(path, create)
 	} catch (error) {
 		if (error instanceof DomainProjectError) {
 			throw new ProjectError(

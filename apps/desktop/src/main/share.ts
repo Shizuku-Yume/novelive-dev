@@ -1,5 +1,4 @@
 import {
-	backupErrorCodes,
 	type ShareProgress,
 	type ShareRequest,
 	type ShareResponse,
@@ -317,26 +316,6 @@ export async function installShareIpc(
 		})
 		return result
 	})
-	// Keep both reads serialized with uninstall. Electron drops error.code on
-	// rejected invokes, so return actionable backup errors as plain data.
-	function readInstalled<T>(read: () => Promise<T>) {
-		const result = pending.then(async () => {
-			try {
-				return { ok: true, result: await read() }
-			} catch (cause) {
-				if (cause instanceof Error && 'code' in cause) {
-					const code = backupErrorCodes.find((value) => value === cause.code)
-					if (code)
-						return { ok: false, error: { code, message: cause.message } }
-				}
-				throw cause
-			}
-		})
-		pending = result.catch((error: unknown) => {
-			console.error('Novelive share operation failed', error)
-		})
-		return result
-	}
 	ipcMain.handle('novelive:installed-list', (event) => {
 		if (!allowed(event)) throw new Error('Invalid work package request')
 		return library.list()
@@ -350,7 +329,7 @@ export async function installShareIpc(
 				typeof version !== 'number'
 			)
 				throw new Error('Invalid work package request')
-			return readInstalled(() => library.outline(workId, version))
+			return pending.then(() => library.outline(workId, version))
 		},
 	)
 	ipcMain.handle(
@@ -363,7 +342,16 @@ export async function installShareIpc(
 				(chapterId !== undefined && typeof chapterId !== 'string')
 			)
 				throw new Error('Invalid work package request')
-			return readInstalled(() => library.chapter(workId, version, chapterId))
+			// 章节读取排进同一条串行链：卸载（installed-remove）会拆掉安装
+			// 目录，读到一半的章节撞上被挪走的文件就是播放器里的裸 ENOENT。
+			// 读取很短，串行代价可忽略；失败留在自己的 result 上，不断链。
+			const result = pending.then(() =>
+				library.chapter(workId, version, chapterId),
+			)
+			pending = result.catch((error: unknown) => {
+				console.error('Novelive share operation failed', error)
+			})
+			return result
 		},
 	)
 	ipcMain.handle(

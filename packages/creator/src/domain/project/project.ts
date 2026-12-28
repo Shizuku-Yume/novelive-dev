@@ -10,7 +10,7 @@ import {
 } from '@novelive/format/model'
 import { invalidateChapterScenes } from './chapter-scenes'
 import { assertProjectPathContained } from './containment'
-import { createDomainDatabase } from './database'
+import { openDomainDatabase } from './database'
 import { DomainProjectError, isFsError } from './errors'
 import { writeProjectFileAtomic } from './files'
 import { KeyedSerialLock } from './locks'
@@ -39,7 +39,10 @@ export class DomainProject {
 		validateDomainDocument(projectFiles.series, series)
 		await mkdir(root)
 		try {
-			const database = createDomainDatabase(join(root, projectFiles.database))
+			const database = openDomainDatabase(
+				join(root, projectFiles.database),
+				true,
+			)
 			const project = new DomainProject(root, database)
 			try {
 				await project.write(projectFiles.series, series)

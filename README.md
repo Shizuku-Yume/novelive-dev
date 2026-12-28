@@ -56,7 +56,7 @@ Double-click a `.novelive` file or choose **Library → Import package**. Select
 4. Playtest published chapters while the crew works on the rest: open **Script**, choose **Live preview**, then go full screen. While playtesting, use **Ask the crew** to discuss a line or request a change. **Review playback** in Studio points you to lines where the staging may be off.
 5. In **Studio**, select **Export & share** to create a `.novelive` package.
 
-Before upgrading, back up your project folders. Opening a project upgrades its usage records, and Novelive 0.3.8 can no longer open it afterwards. Novelive doesn't migrate projects from older formats, so keep the previous app if you need to continue editing those projects or play older packages. See the [changelog](./CHANGELOG.md) for details.
+Once you open an existing project in Novelive 0.4.0, you can no longer open it in 0.3.8. See the [changelog](./CHANGELOG.md) for details.
 
 ## Features
 

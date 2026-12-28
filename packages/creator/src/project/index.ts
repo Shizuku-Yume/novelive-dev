@@ -1,6 +1,6 @@
 export { isProjectRelativePath } from '../containment'
 export { type Binding, formatBinding, parseBinding } from './binding'
-export { createProjectDatabase, hasWorkStartedProduction } from './database'
+export { hasWorkStartedProduction, openProjectDatabase } from './database'
 export { Project } from './document'
 export { ProjectError } from './error'
 export {

@@ -668,9 +668,7 @@ function Library({
 												? t('原位置已不是有效的工程。')
 												: item.reason === 'work-not-found'
 													? t('工程仍在，但找不到这部作品。')
-													: item.reason === 'unreadable'
-														? t('工程无法读取，请检查文件或从备份恢复。')
-														: humanizeError(item.reason).message}
+													: t('工程无法读取，请检查文件或从备份恢复。')}
 									</p>
 									<Button
 										onClick={async () => {

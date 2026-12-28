@@ -9,11 +9,11 @@
 **Check:** `pnpm test tests/unit/v8/k6-publication.test.ts` → 定向检查通过 (on base: passes)
 **Base commit:** e4ba3d8671309952c3a5355f59a2425f92e9b1b1
 
-- [x] 在 0.3.8 创建的副本上查明是否已有简写引用。统一名牌后改表情图仍能更新用它的章节；若旧版也有问题，一并识别旧工程简写，不串人和造型。
+- [x] 统一名牌与改台词时保留编译后的完整引用。当前剧本的简写按实际造型解析，不为旧版数据另设分支。
 - [x] 真实入口与异常路径均保留收据。
 
 ## Progress
 
 - Check before: 本地快照 `b9d10c846`，定向检查通过；`.workflow/evidence/continuity-next/log/final23-check.log`。
 - Review: pass (base e4ba3d8671, reviewer oracle)
-- Check after: `pnpm test tests/unit/v8/k6-publication.test.ts` 等 15 文件 215 项通过。真实 0.3.8 创建的工程副本改台词后，发布成功时引用仍完整；故意缺少现用图导致重发延期时，保存版本 2 的引用变为 `ada/smile` 而游玩仍是版本 1。文字修改只更新引用修订；旧版替换时按跨场造型和别名解析实际引用，真实替换只更新第一章，不动另一套衣服的第二章。记录在 `.workflow/evidence/v040/refs/{normal,deferred,legacy-final,wardrobe}.log`。
+- Check after: `pnpm test tests/unit/v8/k6-publication.test.ts` 等 15 文件 215 项通过。改台词后若重新发布延期，原先会把完整引用写成简写。文字修改现在只更新引用修订。名牌修改及导出核对见 continuity-next/02；12-28 决定取消对旧数据的补救。

@@ -141,18 +141,6 @@ ipcRenderer.on('novelive:host-event', (_event, envelope: EventEnvelope) => {
 	emit('event', envelope)
 })
 
-async function readInstalled<T>(
-	channel: 'novelive:installed-outline' | 'novelive:installed-chapter',
-	workId: string,
-	version: number,
-	chapterId?: string,
-): Promise<T> {
-	const response: { ok: true; result: T } | { ok: false; error: CommandError } =
-		await ipcRenderer.invoke(channel, workId, version, chapterId)
-	if (!response.ok) throw response.error
-	return response.result
-}
-
 const api: Novelive = {
 	call(command, payload) {
 		const requestId = ++nextRequest
@@ -275,9 +263,14 @@ const api: Novelive = {
 		installed: {
 			list: () => ipcRenderer.invoke('novelive:installed-list'),
 			outline: (workId, version) =>
-				readInstalled('novelive:installed-outline', workId, version),
+				ipcRenderer.invoke('novelive:installed-outline', workId, version),
 			chapter: (workId, version, chapterId) =>
-				readInstalled('novelive:installed-chapter', workId, version, chapterId),
+				ipcRenderer.invoke(
+					'novelive:installed-chapter',
+					workId,
+					version,
+					chapterId,
+				),
 			remove: (workId, version) =>
 				ipcRenderer.invoke('novelive:installed-remove', workId, version),
 			takeOpenFile: () => ipcRenderer.invoke('novelive:take-open-package'),

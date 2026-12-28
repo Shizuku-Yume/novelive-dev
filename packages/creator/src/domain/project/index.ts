@@ -10,9 +10,9 @@ export {
 export { chapterSceneCount, invalidateChapterScenes } from './chapter-scenes'
 export { isProjectRelativePath } from './containment'
 export {
-	createDomainDatabase,
 	DOMAIN_CORE_TABLES,
 	DOMAIN_DB_VERSION,
+	openDomainDatabase,
 } from './database'
 export {
 	dispatchExecutions,
@@ -23,7 +23,6 @@ export {
 	DomainProjectError,
 	type DomainProjectErrorCode,
 	isFsError,
-	ProjectBackupError,
 } from './errors'
 export {
 	type AuditedFileProject,

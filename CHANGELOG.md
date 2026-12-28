@@ -8,9 +8,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 ### English
 
-**Upgrading from 0.3.8:** Before upgrading a project, Novelive saves its database as `backup-v1-<timestamp>-<suffix>/project-v1.db` inside the project folder. If the backup fails, the upgrade stops. This backup covers the database, not later edits to scripts and artwork. To keep an exact copy of everything, duplicate the whole folder before upgrading.
-
-**Going back to 0.3.8:** Quit Novelive and work on a copy of the project. Move `project.db` and any `project.db-wal`, `project.db-shm` and `project.db-journal` out of the copy together. Copy the latest completed `project-v1.db` into the copy’s root as `project.db`, then open that copy in 0.3.8. Packages using music, ambience, hidden faces or the new letter, signature and intertitle styles require a newer reader.
+**Upgrading from 0.3.8:** Once you open a project in Novelive 0.4.0, you can no longer open it in 0.3.8.
 
 #### Added
 
@@ -62,9 +60,7 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 ### 简体中文
 
-**从 0.3.8 升级：** 打开旧工程前，Novelive 会在工程目录的 `backup-v1-时间戳-后缀/project-v1.db` 自动备份数据库。备份失败就停止升级。数据库备份不能撤销后来对剧本和图片的修改；要保留完整旧版，请在升级前另存整个工程目录。
-
-**退回 0.3.8：** 退出所有 Novelive 窗口，复制整个工程目录。在副本中，把根目录的 `project.db` 和同名的 `project.db-wal`、`project.db-shm`、`project.db-journal`（如有）一并移出。把最近一次备份成功的 `project-v1.db` 复制到副本根目录并改名为 `project.db`，再用 0.3.8 打开副本。使用配乐、环境声、遮面演出或书信、署名、报幕新样式的作品包，读者也需要升级才能打开。
+**从 0.3.8 升级：** 用 Novelive 0.4.0 打开旧工程后，0.3.8 将无法再打开它。
 
 #### 新增
 

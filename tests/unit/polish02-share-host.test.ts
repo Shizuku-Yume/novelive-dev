@@ -1,18 +1,9 @@
-import {
-	chmod,
-	mkdir,
-	mkdtemp,
-	readFile,
-	rm,
-	stat,
-	writeFile,
-} from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import type { BrowserWindow } from 'electron'
 import { afterEach, expect, test, vi } from 'vitest'
-import { Project, readInstallations } from '../../packages/creator/src/project'
+import { Project } from '../../packages/creator/src/project'
 import {
 	importProject,
 	initializeExtractedProject,
@@ -91,16 +82,6 @@ async function setup() {
 	const event = { sender: webContents, senderFrame: webContents.mainFrame }
 	return {
 		invoke: (input: unknown) => handle(event, input),
-		readInstalled: (
-			operation: 'outline' | 'chapter',
-			id: string,
-			version: number,
-		) => {
-			const read = state.handle.mock.calls.find(
-				([channel]) => channel === `novelive:installed-${operation}`,
-			)?.[1]
-			return read(event, id, version)
-		},
 		sent,
 		hostEvents,
 		root,
@@ -527,60 +508,6 @@ test('W6: import drops dangling character and location references pointing at om
 		},
 	])
 })
-
-test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-	'installed outline and chapter return serializable backup errors and can retry',
-	async () => {
-		const { root, invoke, readInstalled } = await setup()
-		const project = join(root, 'project')
-		await writeProject(project)
-		await rm(join(project, 'project.db'))
-		initializeExtractedProject(project)
-		const packagePath = join(root, 'legacy.novelive')
-		await exportProject({
-			projectRoot: project,
-			destination: packagePath,
-			scope: fixtureScope,
-		})
-		const inspection = await invoke({ operation: 'inspectImport', packagePath })
-		const installed = await invoke({
-			operation: 'import',
-			packagePath,
-			packageId: inspection.result.packageId,
-			approvedUpdates: [],
-		})
-		expect(installed.ok).toBe(true)
-		const [work] = await readInstallations(state.userData)
-		const folder = join(state.userData, 'installed-works', work.installation)
-		using legacy = new DatabaseSync(join(folder, 'project.db'))
-		legacy.exec(`ALTER TABLE usage DROP COLUMN cache_write_tokens;
-			ALTER TABLE usage DROP COLUMN origin;
-			ALTER TABLE usage DROP COLUMN elapsed_ms;
-			PRAGMA user_version = 1;`)
-		await chmod(folder, 0o555)
-		try {
-			for (const operation of ['outline', 'chapter'] as const) {
-				const response = await readInstalled(
-					operation,
-					work.workId,
-					work.version,
-				)
-				expect(structuredClone(response)).toMatchObject({
-					ok: false,
-					error: { code: 'backup_permission' },
-				})
-			}
-			expect(legacy.prepare('PRAGMA user_version').get()).toEqual({
-				user_version: 1,
-			})
-		} finally {
-			await chmod(folder, 0o755)
-		}
-		await expect(
-			readInstalled('outline', work.workId, work.version),
-		).resolves.toMatchObject({ ok: true, result: { workId: work.workId } })
-	},
-)
 
 test('import broadcasts library.changed for every installed or updated work', async () => {
 	const { invoke, hostEvents, root } = await setup()

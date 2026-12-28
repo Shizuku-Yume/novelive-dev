@@ -252,8 +252,7 @@ export async function effectivePictureIds(
 	return { used, recovered }
 }
 
-/** 旧稿可能只登记了表情简写或别名。前场换装后，后场已展开的 face / show
- * 也可能仍是旧衣服。只复核这个人物的候选章，按全章现稿决定是否刷新。 */
+/** 已发布的修订直接按编译结果查找。单场保存后，简写、别名和跨场换装要按全章现稿解析。 */
 export async function chaptersUsingPicture(
 	project: DomainProject,
 	workId: string,
@@ -266,11 +265,10 @@ export async function chaptersUsingPicture(
 	const candidates = db
 		.prepare(`SELECT DISTINCT r.chapter_id FROM chapter_asset_ref r
 			JOIN chapter c USING(work_id,chapter_id)
-			LEFT JOIN chapter_publication p ON p.publication_id=c.publication_id AND p.chapter_revision=c.revision
 			WHERE r.work_id=? AND r.asset_id GLOB ? AND r.usage IN ('face','show')
-			AND (p.publication_id IS NULL OR (r.usage='face' AND r.asset_id NOT GLOB ?)
-				OR NOT EXISTS (SELECT 1 FROM asset a WHERE a.work_id=r.work_id AND a.asset_id=r.asset_id))`)
-		.all(workId, `${actor}/*`, `${actor}/*/*`)
+			AND r.chapter_revision=c.revision AND NOT EXISTS (SELECT 1 FROM chapter_publication p
+				WHERE p.publication_id=c.publication_id AND p.chapter_revision=c.revision)`)
+		.all(workId, `${actor}/*`)
 	if (!candidates.length) return chapters
 	const { groups } = await besideChain(() =>
 		chapterPictures(

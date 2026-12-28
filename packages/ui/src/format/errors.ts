@@ -10,7 +10,6 @@ import type {
 	UnreadableProjectReason,
 } from '@novelive/creator/contract'
 import {
-	backupErrorCodes,
 	commandError,
 	parseInvalidConfigMessage,
 	stateErrorCodes,
@@ -122,21 +121,6 @@ const table: Record<AnyCode, Entry> = {
 		hint: msg('在制作状态页挑选一张候选图后继续。'),
 	},
 	// 工程错误（projectErrorCodes）
-	backup_space: {
-		message: msg(
-			'磁盘空间不足，无法在工程内创建 backup-v1-*/project-v1.db。工程未升级，请腾出空间后重试。',
-		),
-	},
-	backup_permission: {
-		message: msg(
-			'没有权限在工程内创建 backup-v1-*/project-v1.db。工程未升级，请检查文件夹的写入权限。',
-		),
-	},
-	backup_io: {
-		message: msg(
-			'读写失败，无法在工程内创建 backup-v1-*/project-v1.db。工程未升级，请检查磁盘和工程文件后重试。',
-		),
-	},
 	invalid_document: {
 		message: msg('无法读取这个工程，内容不完整或已损坏。'),
 	},
@@ -399,10 +383,7 @@ function render(entry: Entry, detail?: string, count?: number): HumanizedError {
  */
 export function localizedMessage(input: unknown): string | undefined {
 	if (!input || typeof input !== 'object') return undefined
-	const record = input as { code?: unknown; message?: unknown }
-	// 工程路径可能含有中文，不能把技术详情误当作已翻译的文案。
-	if (backupErrorCodes.some((code) => code === record.code))
-		return humanizeError(input).message
+	const record = input as { message?: unknown }
 	if (typeof record.message !== 'string' || record.message.trim() === '')
 		return undefined
 	return 'localized' in record || /[㐀-鿿]/.test(record.message)

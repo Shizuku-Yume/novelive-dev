@@ -15,9 +15,9 @@ import {
 import { musicCatalogueFile } from '../domain/music'
 import { isFsError } from '../fs-error'
 import {
-	createProjectDatabase,
 	formatBinding,
 	isProjectRelativePath,
+	openProjectDatabase,
 	optionalFile,
 	Project,
 	scopeLevels,
@@ -105,7 +105,7 @@ async function scrubDanglingBibleReferences(
 }
 
 export function initializeExtractedProject(root: string) {
-	createProjectDatabase(join(root, projectFiles.database)).close()
+	openProjectDatabase(join(root, projectFiles.database), true).close()
 }
 
 export async function importProject(

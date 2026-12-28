@@ -30,7 +30,7 @@ import {
 	type WorkStatus,
 } from '../domain/project'
 import { whenFree } from '../fs-error'
-import { createProjectDatabase, registerProjectWork } from './database'
+import { openProjectDatabase, registerProjectWork } from './database'
 import { ProjectError } from './error'
 
 function projectPath(root: string, relative: string) {
@@ -161,7 +161,7 @@ export class Project {
 		try {
 			const project = new Project(
 				root,
-				createProjectDatabase(join(root, projectFiles.database)),
+				openProjectDatabase(join(root, projectFiles.database), true),
 			)
 			try {
 				await project.write(projectFiles.series, series)

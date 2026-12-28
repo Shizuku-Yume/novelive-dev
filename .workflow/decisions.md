@@ -1233,3 +1233,11 @@ User waivers of a `Check` or a review finding are recorded in the task file
 - **Effort:** task-control
 - **Instead of:** 把所有引用当成编辑授权；把普通继续当成确认再次计费。
 - **Decided by:** agent
+
+## 2026-12-28 - 格式与接口直接切换
+
+- **Decided:** 改格式或接口时同步更新调用方，不为其他版本保留旧分支、别名或过渡层。只清理本次触及的兼容代码。已有的用量表加列仍用于打开在做的工程，保留原样。
+- **Instead of:** 为 0.4.0 增设自动备份、未来包识别和旧工程引用修复。发版只验安装启动、公开版更新后启动及当前版本的制作和游玩，不验旧存档、旧工程或回退。
+- **Because:** 现阶段用户量小，优先保证后续维护只需面对一套行为。
+- **Effort:** release-040
+- **Decided by:** user
