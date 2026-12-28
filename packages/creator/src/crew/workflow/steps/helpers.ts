@@ -1,15 +1,8 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import type { TextContent } from '@earendil-works/pi-ai'
-import { type Character, projectFiles } from '@novelive/format/model'
-import { compileEditorScript } from '@novelive/format/script'
-import { resolveInheritedAssetRegistry } from '../../../domain/assets'
-import {
-	biblePage,
-	eventOnlyLook,
-	resolveInheritedBible,
-} from '../../../domain/bible'
+import { projectFiles } from '@novelive/format/model'
+import { resolveInheritedBible } from '../../../domain/bible'
 import { unverifiedImageRequests } from '../../../domain/execution'
-import { outfitOwner } from '../../../domain/gates'
 import { outlineRevision } from '../../../domain/outline'
 import type {
 	AnchorKind,
@@ -21,13 +14,19 @@ import type {
 	SessionRecord,
 } from '../../../domain/project'
 import { readVisiblePlan } from '../../../domain/screening'
-import { DomainScriptError, readChapterScripts } from '../../../domain/script'
+import { readChapterScripts } from '../../../domain/script'
 import {
 	effectiveWork,
 	preferences,
 	rolePreference,
 } from '../../../domain/settings'
 import { SourceIndex, sourceImportId } from '../../../domain/source'
+import {
+	chapterPictureDemand,
+	effectivePictureIds,
+	needsPainting,
+	picturePrompt,
+} from '../../../domain/usage'
 import { renderRolePrompt } from '../../roles'
 import type { AssetPoolTask } from '../asset-pool'
 import {
@@ -148,12 +147,7 @@ export function assetRecordToPoolTask(
 	const meta = asset.metadata
 	const metaChapterId =
 		typeof meta.chapterId === 'string' ? meta.chapterId : fallbackChapterId
-	const promptSummary =
-		typeof meta.promptSummary === 'string'
-			? meta.promptSummary
-			: typeof meta.description === 'string'
-				? meta.description
-				: undefined
+	const promptSummary = picturePrompt(asset)
 	const characterId =
 		typeof meta.characterId === 'string'
 			? meta.characterId
@@ -198,9 +192,8 @@ function drawableAssets(project: DomainProject, workId: string) {
 			.map((row) => String(row.target_id)),
 	)
 	return (asset: AssetRecord) =>
-		asset.status === 'pending' ||
-		asset.status === 'stale' ||
-		(asset.status === 'needs_attention' && !awaitingRevision.has(asset.assetId))
+		needsPainting(asset) &&
+		(asset.status !== 'needs_attention' || !awaitingRevision.has(asset.assetId))
 }
 
 export function collectPendingInitialVisualTasks(
@@ -219,122 +212,6 @@ export function collectPendingInitialVisualTasks(
 	)
 }
 
-/** 已确认的重画按冻结清单执行，采用过新图的要求不再生效。 */
-function repaintRequests(
-	project: DomainProject,
-	workId: string,
-	chapterId: string,
-	assets: Map<string, AssetRecord>,
-) {
-	const rows = project.database
-		.prepare(
-			`SELECT r.value asset_id,t.target_id,json_extract(b.preview,'$.reason') reason,
-				json_type(f.value,'$.repaintIds') scoped
-			FROM rework_batch b JOIN json_each(b.preview,'$.frozenTargets') f
-			JOIN rework_target t ON t.batch_id=b.batch_id AND t.target_id=json_extract(f.value,'$.targetId')
-			JOIN json_each(coalesce(json_extract(f.value,'$.repaintIds'),json_extract(b.preview,'$.repaintIds'))) r
-			WHERE b.work_id=? AND b.kind='repaint' AND t.status IN ('queued','running','success') AND NOT EXISTS (
-				SELECT 1 FROM asset_candidate c WHERE c.work_id=b.work_id AND c.asset_id=r.value
-				AND c.state='adopted' AND c.created_at>b.created_at
-			) ORDER BY b.created_at`,
-		)
-		.all(workId)
-	const requested = new Set<string>()
-	const reasons = new Map<string, string>()
-	for (const row of rows) {
-		const id = String(row.asset_id)
-		// 共享图在别章先画也要遵守要求，但只有目标章能凭委托额外派单。
-		reasons.set(id, String(row.reason))
-		if (
-			row.target_id === chapterId &&
-			(row.scoped || assets.get(id)?.metadata.chapterId === chapterId)
-		)
-			requested.add(id)
-	}
-	return { requested, reasons }
-}
-
-async function chapterPictures(
-	project: DomainProject,
-	{ workId, volumeId, chapterId }: ChapterRecord,
-	assets: Map<string, AssetRecord>,
-) {
-	const refs = project.database
-		.prepare(
-			`SELECT DISTINCT asset_id,usage FROM chapter_asset_ref JOIN chapter USING(work_id,chapter_id)
-			WHERE work_id=? AND chapter_id=? AND chapter_revision=revision`,
-		)
-		.all(workId, chapterId)
-	const used = new Set<string>()
-	let resolve = !refs.length
-	let hasPortrait = false
-	for (const row of refs) {
-		const id = String(row.asset_id)
-		used.add(id)
-		// 编辑时可能还存着 @costume 人物/造型、@face 人物/表情或别名。
-		resolve ||= !assets.has(id)
-		hasPortrait ||= row.usage === 'face' || row.usage === 'show'
-	}
-	const ref = { workId, volumeId, chapterId }
-	// 退场后用 @face 重登，发布会把简写展开成 @show。前场单改后不能沿用后场的旧造型。
-	if (!resolve) {
-		if (!hasPortrait) return used
-		const chapter = await project.readOptional(projectFiles.chapter(ref))
-		if (!chapter || chapter.sceneIds.length < 2) return used
-	}
-	const scripts = await readChapterScripts(project, ref).catch((error) => {
-		if (
-			!used.size &&
-			error instanceof DomainScriptError &&
-			(error.code === 'chapter_not_found' || error.code === 'scene_not_found')
-		)
-			return undefined
-		throw error
-	})
-	if (!scripts?.scenes.length) return used
-	const [{ registry }, work] = await Promise.all([
-		resolveInheritedAssetRegistry(project, { level: 'work', volumeId, workId }),
-		project.read(projectFiles.work(volumeId, workId)),
-	])
-	const entries = new Map(registry.entries.map((entry) => [entry.id, entry]))
-	for (const [id, asset] of assets) {
-		if (
-			entries.has(id) ||
-			asset.kind === 'style' ||
-			asset.kind === 'illustration'
-		)
-			continue
-		entries.set(id, {
-			id,
-			type: asset.kind,
-			path: asset.filePath,
-			status: 'pending',
-			aliases: [],
-		})
-	}
-	const speakers = new Set<string>()
-	for (const { parsed } of scripts.scenes)
-		for (const scene of parsed)
-			for (const line of scene.lines)
-				if (line.type === 'text' && line.speaker) speakers.add(line.speaker)
-	const compiled = compileEditorScript(
-		scripts.scenes.map(({ sceneId, source }) => ({ sceneId, nvs: source })),
-		{
-			assets: Array.from(entries.values()),
-			speakers,
-			customMarks: Object.keys(work.settings.customMarks),
-			paragraphIds: scripts.chapter.paragraphIds,
-			playback: true,
-		},
-	)
-	used.clear()
-	for (const scene of compiled)
-		for (const beat of scene.beats)
-			for (const action of beat.actions)
-				for (const asset of action.assets) used.add(asset.id)
-	return used
-}
-
 export async function collectPendingChapterAssets(
 	project: DomainProject,
 	workId: string,
@@ -345,56 +222,22 @@ export async function collectPendingChapterAssets(
 	const drawable = drawableAssets(project, workId)
 	if (!assets.some(drawable)) return []
 	const byId = new Map(assets.map((asset) => [asset.assetId, asset]))
-	const used = await chapterPictures(project, chapter, byId)
-	const { requested, reasons } = repaintRequests(
+	const chapters = [chapter.chapterId]
+	const { used } = await effectivePictureIds(
 		project,
 		workId,
-		chapter.chapterId,
+		chapters,
 		byId,
+		true,
 	)
-	const selected = new Map<string, AssetRecord>()
-
-	const people = new Map<string, Character | undefined>()
-	const includeWithBase = (asset: AssetRecord) => {
-		if (selected.has(asset.assetId)) return
-		// 首章定调后修订了设定，旧的待绘立绘不能在章节绘制时被重新派发。
-		if (asset.kind === 'character' || asset.kind === 'expression') {
-			const { characterId, outfitId } = outfitOwner(asset)
-			if (!people.has(characterId)) {
-				const { resolved } = biblePage(project, {
-					workId,
-					domain: 'character',
-					objectId: characterId,
-				})
-				people.set(characterId, resolved.character[0])
-			}
-			const person = people.get(characterId)
-			if (person && eventOnlyLook(person, outfitId)) return
-		}
-		selected.set(asset.assetId, asset)
-		if (asset.baseAssetId) {
-			const base = byId.get(asset.baseAssetId)
-			if (base && drawable(base)) {
-				includeWithBase(base)
-			}
-		}
-	}
-
-	// 导演登记的章节只是来源；当前镜头、依赖或明确委托才是绘制依据。
-	for (const asset of assets) {
-		if (!drawable(asset)) continue
-		const metaChapterId = asset.metadata.chapterId
-		if (
-			used.has(asset.assetId) ||
-			requested.has(asset.assetId) ||
-			// 自动登记的定调图由首章门禁派发；设定改过后不能靠旧登记重新派单。
-			(!asset.metadata.planned &&
-				!asset.metadata.initialVisual &&
-				(metaChapterId === chapter.chapterId || metaChapterId === undefined))
-		) {
-			includeWithBase(asset)
-		}
-	}
+	const { selected, reasons } = chapterPictureDemand(
+		project,
+		workId,
+		new Set(chapters),
+		byId,
+		used,
+		drawable,
+	)
 
 	return availableImageTasks(
 		project,
@@ -408,17 +251,8 @@ export async function collectPendingChapterAssets(
 			// 尝试记录应冻结本次使用的章节版本，不改变最初登记的归属。
 			task.chapterId = chapter.chapterId
 			const request = reasons.get(asset.assetId)
-			return request
-				? {
-						...task,
-						promptSummary: [
-							task.promptSummary,
-							`创作者这次重画的要求（和前面冲突时以此为准）：${request}`,
-						]
-							.filter(Boolean)
-							.join('\n'),
-					}
-				: task
+			if (request) task.promptSummary = picturePrompt(asset, request)
+			return task
 		}),
 	)
 }

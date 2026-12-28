@@ -1,6 +1,13 @@
 import type { CommandInput, CommandOutput } from '../../contract'
 import type { ProductionUsage } from '../../contract/usage'
 
+export {
+	chapterPictureDemand,
+	effectivePictureIds,
+	needsPainting,
+	picturePrompt,
+	resumablePicture,
+} from './picture-demand'
 export { pictureForecast, savePictureForecast } from './picture-forecast'
 export { inspectPictureRange, originalPictureRange } from './picture-range'
 

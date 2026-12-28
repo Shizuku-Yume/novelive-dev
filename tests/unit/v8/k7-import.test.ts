@@ -58,11 +58,24 @@ function setup(root: string) {
 
 import { fileURLToPath } from 'node:url'
 import { formatVersion, projectFiles } from '@novelive/format/model'
-import { replaceAssetWithLocalUpload } from '../../../packages/creator/src/domain/assets'
+import { collectPendingChapterAssets } from '../../../packages/creator/src/crew/workflow/steps/helpers'
+import {
+	createAssetCandidateGroup,
+	createAttempt,
+	failAttempt,
+	generatePlaceholderWebp,
+	insertAssetCandidate,
+	replaceAssetWithLocalUpload,
+	writeAssetPlaceholder,
+} from '../../../packages/creator/src/domain/assets'
 import { resolveInheritedBible } from '../../../packages/creator/src/domain/bible'
 import { initialOutfits } from '../../../packages/creator/src/domain/gates'
 import { DomainProject } from '../../../packages/creator/src/domain/project'
-import { replaceSceneRefs } from '../../../packages/creator/src/domain/publication'
+import {
+	publishChapter,
+	replaceSceneRefs,
+} from '../../../packages/creator/src/domain/publication'
+import { saveSceneScript } from '../../../packages/creator/src/domain/script'
 import {
 	carryEarlierVolumes,
 	earlierDigests,
@@ -211,7 +224,7 @@ it('图量：相同原文的动作场面、明确为零和未知分别估算；�
 				],
 			})
 			const decision = await setupGate(projectDir, workId, 'outline')
-			const before = pictureForecast(project, workId)
+			const before = await pictureForecast(project, workId)
 			expect(before.initialDrawn).toBe(0)
 			expect(before.outline).toBeUndefined()
 			const { items } = await call('bibleAssets.sourcePage', {
@@ -235,7 +248,7 @@ it('图量：相同原文的动作场面、明确为零和未知分别估算；�
 					],
 				},
 			})
-			const after = pictureForecast(project, workId)
+			const after = await pictureForecast(project, workId)
 			expect(after.initial).toEqual(before.initial)
 			expect(after.outline?.drawn).toBe(0)
 			expect(after.direction).toBeUndefined()
@@ -243,7 +256,9 @@ it('图量：相同原文的动作场面、明确为零和未知分别估算；�
 			expect(after.outline.max).toBeLessThanOrEqual(2 * after.outline.min)
 			expect(after).toMatchObject(after.outline)
 			using reopened = await DomainProject.open(projectDir)
-			expect(pictureForecast(reopened, workId)).toMatchObject(after.outline)
+			expect(await pictureForecast(reopened, workId)).toMatchObject(
+				after.outline,
+			)
 			return after
 		}
 		const quiet = await make('静景', 0)
@@ -421,8 +436,8 @@ it('图量：分镜齐备才冻结，跨场复用与底图只计一次；重排�
 				replaceSceneRefs(project.database, chapter, chapter.revision, 'gate', [
 					{ sceneId: 'gate', assetId: 'dusk', usage: 'bg', required: true },
 				])
-			savePictureForecast(project, workId, 'direction', a.chapterId)
-			expect(pictureForecast(project, workId).direction).toBeUndefined()
+			await savePictureForecast(project, workId, 'direction', a.chapterId)
+			expect((await pictureForecast(project, workId)).direction).toBeUndefined()
 			project.store.recordUsage({
 				...input,
 				requestKey: 'before',
@@ -441,7 +456,7 @@ it('图量：分镜齐备才冻结，跨场复用与底图只计一次；重排�
 					'UPDATE chapter SET published=1 WHERE work_id=? AND chapter_id=?',
 				)
 				.run(workId, a.chapterId)
-			savePictureForecast(project, workId, 'direction', b.chapterId)
+			await savePictureForecast(project, workId, 'direction', b.chapterId)
 		}
 		const frozen = await call('crew.pictureForecast', { workId })
 		expect(frozen.direction).toMatchObject({ drawn: 3, min: 5 })
@@ -455,10 +470,10 @@ it('图量：分镜齐备才冻结，跨场复用与底图只计一次；重排�
 				imageCount: initial.max + 10,
 			})
 			savePictureForecast(project, workId, 'outline')
-			savePictureForecast(project, workId, 'direction', b.chapterId)
+			await savePictureForecast(project, workId, 'direction', b.chapterId)
 		}
 		using reopened = await DomainProject.open(projectDir)
-		expect(pictureForecast(reopened, workId)).toMatchObject({
+		expect(await pictureForecast(reopened, workId)).toMatchObject({
 			initial,
 			initialDrawn: 0,
 			outline: frozen.outline,
@@ -466,6 +481,301 @@ it('图量：分镜齐备才冻结，跨场复用与底图只计一次；重排�
 			overrun: true,
 			drawn: initial.max + 13,
 		})
+	}))
+
+it('实时图量与派单共用前场衣着、表情别名和底图；候选必须能接续，撤下演出不改历史', () =>
+	hostTest(async ({ create, call }) => {
+		const { projectDir, workId } = await create()
+		using project = await DomainProject.open(projectDir)
+		const [chapter, other] = project.store.listChapters(workId)
+		const { volumeId, chapterId } = chapter
+		const scope = { level: 'work' as const, workId, volumeId }
+		await call('workflow.update', {
+			workId,
+			scopeKind: 'work',
+			steps: [
+				{
+					stepId: 'first_chapter_visual',
+					role: 'painter',
+					gate: 'auto',
+					enabled: false,
+				},
+			],
+		})
+		project.database
+			.prepare(
+				'UPDATE chapter SET published=1 WHERE work_id=? AND chapter_id=?',
+			)
+			.run(workId, other.chapterId)
+		savePictureForecast(project, workId, 'outline')
+		await project.write(projectFiles.chapter(chapter), {
+			formatVersion,
+			chapterId,
+			title: chapter.title,
+			sceneIds: [],
+			cg: [],
+			paragraphIds: ['p0001', 'p0002'],
+		})
+		const coat = 'ada/coat/neutral'
+		const plain = 'ada/plain/neutral'
+		const smile = 'ada/coat/happy'
+		const pose = 'ada/coat/raised'
+		for (const [assetId, baseAssetId, drawn] of [
+			[plain, null, true],
+			['ada/plain/smile', plain, true],
+			[coat, null, false],
+			[smile, coat, false],
+			[pose, smile, false],
+		] as const) {
+			const path = `assets/${assetId}.webp`
+			project.store.upsertAsset({
+				workId,
+				assetId,
+				baseAssetId,
+				kind: baseAssetId ? 'expression' : 'character',
+				scopeId: workId,
+				scopeLevel: 'work',
+				filePath: path,
+				metadata: {
+					planned: true,
+					chapterId: other.chapterId,
+					description: '抬手',
+				},
+				...(drawn
+					? {
+							status: 'drawn',
+							currentContent: { contentId: 'a'.repeat(64), path },
+						}
+					: {}),
+			})
+		}
+		await project.write(projectFiles.assetRegistry(scope), {
+			formatVersion,
+			entries: [
+				{
+					id: plain,
+					type: 'character',
+					status: 'drawn',
+					path: `assets/${plain}.webp`,
+					aliases: [],
+				},
+				{
+					id: 'ada/plain/smile',
+					type: 'expression',
+					status: 'drawn',
+					path: 'assets/ada/plain/smile.webp',
+					aliases: [],
+				},
+				{
+					id: pose,
+					type: 'expression',
+					status: 'pending',
+					path: `assets/${pose}.webp`,
+					aliases: ['ada/coat/smile'],
+				},
+			],
+		})
+		const dress = (id: string) =>
+			saveSceneScript(project, {
+				ref: chapter,
+				sceneId: '12345678',
+				actor: 'creator',
+				source: `scene 门口\nsource p0001-p0001\n\n@show ${id} left\n: 天亮了。 #0001\n@hide ada`,
+			})
+		const face = (cue: string) =>
+			saveSceneScript(project, {
+				ref: chapter,
+				sceneId: '12345679',
+				actor: 'creator',
+				source: `scene 回廊\nsource p0002-p0002\n\n${cue}: 她回来了。 #0002`,
+			})
+		const compare = async (ids: string[], requests = ids.length) => {
+			const tasks = await collectPendingChapterAssets(
+				project,
+				workId,
+				chapter,
+				true,
+			)
+			expect(tasks.map((t) => t.assetId).sort()).toEqual(ids.sort())
+			const live = await call('crew.pictureForecast', { workId })
+			expect(live).toMatchObject({
+				drawn: 0,
+				min: requests,
+				max: Math.ceil(requests * 1.25),
+			})
+			return live
+		}
+		await dress(plain)
+		await face('@face ada/smile\n')
+		await compare([])
+		// 登记了常服，但图片文件已丢失。首次发布失败也会把后场简写展开为常服。
+		const failed = await publishChapter(project, chapter, 'production')
+		expect(failed.changed).toBe(false)
+		expect(failed.publication.missingRefs).toContain('ada/plain/smile')
+		await dress(coat)
+		await savePictureForecast(project, workId, 'direction', chapterId)
+		const ids = [coat, smile, pose]
+		const frozen = await compare(ids)
+		expect(frozen.direction?.min).toBe(3)
+		expect(
+			project.database
+				.prepare('SELECT count(*) n FROM asset_attempt WHERE work_id=?')
+				.get(workId)?.n,
+		).toBe(0)
+		const event = (eventOnly: boolean) =>
+			project.write(projectFiles.character(scope, 'ada'), {
+				formatVersion,
+				entries: [
+					{
+						id: 'ada',
+						name: '阿达',
+						aliases: [],
+						major: false,
+						status: 'confirmed',
+						costumes: [{ id: 'coat', description: '大衣', eventOnly }],
+					},
+				],
+			})
+		await event(true)
+		await compare([])
+		await event(false)
+		const base = (contentId: string) =>
+			project.store.upsertAsset({
+				workId,
+				assetId: smile,
+				kind: 'expression',
+				scopeId: workId,
+				scopeLevel: 'work',
+				filePath: `assets/${smile}.webp`,
+				status: 'drawn',
+				currentContent: { contentId, path: `assets/${smile}.webp` },
+			})
+		const baseRef = base('b'.repeat(64)).currentContent
+		const groupId = createAssetCandidateGroup(project, workId, [pose])
+		const candidateId = 'pose-version'
+		insertAssetCandidate(project, {
+			workId,
+			groupId,
+			candidateId,
+			assetId: pose,
+			filePath: 'candidate.webp',
+			targetRevision: 1,
+			baseAssetId: smile,
+			baseRef,
+			styleRef: null,
+			sessionId: null,
+			promptSummary: '抬手',
+			inspectionSummary: null,
+			state: 'pending',
+			createdAt: Date.now(),
+		})
+		// 对话生成的同名候选不算；只有同一要求的制作回执才允许接续。
+		await compare([coat, pose])
+		createAttempt(project, {
+			workId,
+			assetId: pose,
+			groupId,
+			candidateId,
+			input: {
+				description: '抬手',
+				assetId: pose,
+				usage: 'face',
+				planRevision: '1',
+				upstreamResultRefs: [],
+			},
+		})
+		await compare([coat, pose], 1)
+		// 旧底图还留在磁盘，但绘制队列会先替换它，不能用旧候选抵扣。
+		project.store.updateAssetStatus(workId, smile, 'stale')
+		await compare(ids)
+		base('c'.repeat(64))
+		await compare([coat, pose])
+		await face('')
+		await compare([coat])
+		await dress(plain)
+		await compare([])
+		using reopened = await DomainProject.open(projectDir)
+		expect(await pictureForecast(reopened, workId)).toMatchObject({
+			initial: frozen.initial,
+			outline: frozen.outline,
+			direction: frozen.direction,
+			min: 0,
+		})
+	}))
+
+it('占位 CG 只为仍在用的本作失败事项预留一次补画，不会自动派单', () =>
+	hostTest(async ({ create, call }) => {
+		const { workId, projectDir } = await create()
+		using project = await DomainProject.open(projectDir)
+		const [chapter, second] = project.store.listChapters(workId)
+		const { chapterId, volumeId } = chapter
+		const assetId = 'cg-dawn'
+		project.database
+			.prepare('UPDATE chapter SET published=1 WHERE work_id=?')
+			.run(workId)
+		const ref = (c: typeof chapter, present: boolean) =>
+			replaceSceneRefs(
+				project.database,
+				c,
+				c.revision,
+				'12345678',
+				present
+					? [{ sceneId: '12345678', assetId, usage: 'cg', required: false }]
+					: [],
+			)
+		ref(chapter, true)
+		ref(second, true)
+		await writeAssetPlaceholder(project, {
+			workId,
+			volumeId,
+			assetId,
+			kind: 'cg',
+			bytes: await generatePlaceholderWebp('cg'),
+			metadata: { planned: true, chapterId },
+		})
+		const forecast = () => call('crew.pictureForecast', { workId })
+		const before = await forecast()
+		const failure = (workId: string) =>
+			failAttempt(
+				project,
+				createAttempt(project, {
+					workId,
+					assetId,
+					input: {
+						chapterId,
+						assetId,
+						assetRevision: 0,
+						usage: 'cg',
+						description: '破晓',
+						planRevision: '1',
+						upstreamResultRefs: [],
+					},
+				}),
+				'出图失败',
+			)
+		const other = '00000000-0000-4000-8000-000000000021'
+		project.store.upsertWork({ workId: other, volumeId, title: '另一卷' })
+		project.store.upsertChapter({ ...chapter, workId: other })
+		await writeAssetPlaceholder(project, {
+			workId: other,
+			volumeId,
+			assetId,
+			kind: 'cg',
+			bytes: await generatePlaceholderWebp('cg'),
+			metadata: { planned: true, chapterId },
+		})
+		failure(other)
+		expect(await forecast()).toEqual(before)
+		failure(workId)
+		const pending = await forecast()
+		expect(pending.min).toBe(before.min + 1)
+		expect(
+			await collectPendingChapterAssets(project, workId, chapter, true),
+		).toEqual([])
+		ref(second, false)
+		expect(await forecast()).toEqual(pending)
+		ref(chapter, false)
+		expect(await forecast()).toEqual(before)
 	}))
 
 it('图量：不出图的工作流各阶段为零；旧工程读数不假造历史', () =>
@@ -487,13 +797,22 @@ it('图量：不出图的工作流各阶段为零；旧工程读数不假造历�
 				`UPDATE work SET metadata_json=json_remove(metadata_json,'$.initialDrawn','$.initialPictures') WHERE work_id=?`,
 			)
 			.run(workId)
-		const old = pictureForecast(project, workId)
+		// 即使存在不限定章节的委托，关闭绘制也不应预留请求。
+		project.store.upsertAsset({
+			workId,
+			assetId: 'river',
+			kind: 'location',
+			scopeId: workId,
+			scopeLevel: 'work',
+			filePath: 'assets/river.webp',
+		})
+		const old = await pictureForecast(project, workId)
 		expect(old.initialDrawn).toBeUndefined()
 		expect(old.outline).toBeUndefined()
 		expect(old.direction).toBeUndefined()
 		expect(old).toMatchObject({ min: 0, max: 0, drawn: 0 })
 		savePictureForecast(project, workId, 'outline')
-		expect(pictureForecast(project, workId).outline).toEqual({
+		expect((await pictureForecast(project, workId)).outline).toEqual({
 			drawn: 0,
 			min: 0,
 			max: 0,
@@ -674,6 +993,17 @@ it('图量按分镜的新素材和造型调整，跨场复用、现成图片不�
 		scene('return', 'garden')
 		expect(await forecast()).toEqual(before)
 		scene('bridge', 'river')
+		// 撤销登记或未登记的编号没有可派发的任务。
+		expect(await forecast()).toEqual(before)
+		project.store.upsertAsset({
+			workId,
+			assetId: 'river',
+			kind: 'location',
+			scopeLevel: 'work',
+			scopeId: workId,
+			filePath: 'assets/river.webp',
+			metadata: { planned: true },
+		})
 		const added = await forecast()
 		expect(added.min).toBe(before.min + 1)
 		project.store.upsertAsset({

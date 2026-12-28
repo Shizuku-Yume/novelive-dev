@@ -7,6 +7,7 @@ export {
 	type SavedAttachment,
 	saveAttachment,
 } from './attachments'
+export { chapterSceneCount, invalidateChapterScenes } from './chapter-scenes'
 export { isProjectRelativePath } from './containment'
 export {
 	DOMAIN_CORE_TABLES,

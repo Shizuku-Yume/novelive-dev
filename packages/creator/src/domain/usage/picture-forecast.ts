@@ -1,16 +1,25 @@
 import type { VolumeSkeleton } from '@novelive/format/model'
 import type { CommandOutput } from '../../contract'
 import { setupPictures } from '../../contract/import'
-import { primaryStyle } from '../assets'
+import { listAssetCandidates, primaryStyle } from '../assets'
 import { biblePage } from '../bible'
 import { initialOutfits } from '../gates'
 import { outlineRevision } from '../outline'
 import {
+	type AssetRecord,
 	type DomainProject,
 	DomainProjectError,
 	privateSample,
 } from '../project'
 import { evaluateWorkflowPlan } from '../settings'
+import {
+	chapterPictureDemand,
+	effectivePictureIds,
+	indexedPictures,
+	needsPainting,
+	picturePrompt,
+	resumablePicture,
+} from './picture-demand'
 import {
 	chapterEstimate,
 	originalPictureRange,
@@ -40,6 +49,7 @@ interface ChapterPlans {
 	unplanned: string[]
 	directed: boolean
 	setup: boolean
+	inspect: boolean
 }
 
 function chapterPlans(
@@ -87,6 +97,7 @@ function chapterPlans(
 		unplanned,
 		directed,
 		setup: rows.length > 0 && stepMap.first_chapter_visual.enabled,
+		inspect: stepMap.chapter_inspect.enabled,
 	}
 }
 
@@ -135,7 +146,9 @@ function outlineBasis(
 function currentTotal(
 	project: DomainProject,
 	workId: string,
-	{ enabled, unplanned, setup }: ChapterPlans,
+	{ enabled, unplanned, setup, inspect }: ChapterPlans,
+	assets: Map<string, AssetRecord>,
+	used: Set<string>,
 	stage?: 'outline' | 'direction',
 	basis?: OutlineBasis,
 ) {
@@ -147,64 +160,106 @@ function currentTotal(
 		WHERE work_id=? AND kind='image' AND settled=1`)
 			.get(workId)?.n,
 	)
-	// 样片回执不等于正式定调。只认正式主视觉、首章造型和可供采用的正式候选。
-	const style = setup
-		? primaryStyle(
+	// 同一素材可能既是首章造型，也是另一章的底图。先合并任务，再估算新增请求。
+	const all = [...assets.values()]
+	const primary = primaryStyle(project, workId, all)
+	const style = setup ? primary : undefined
+	const looks = setup
+		? initialOutfits(
 				project,
 				workId,
-				project.store.listAssets(workId, { kind: 'style' }),
+				all.filter((a) => a.kind === 'character'),
 			)
 		: undefined
-	const looks = setup ? initialOutfits(project, workId) : undefined
-	const visualIds = looks?.outfits.map((a) => a.assetId) ?? []
-	if (style) visualIds.push(style.assetId)
 	const unknownSetup =
-		!stage && setup && !visualIds.length && !looks?.missing.length
-	for (const look of looks?.missing ?? [])
-		visualIds.push(`${look.characterId}/${look.outfitId}/neutral`)
-	// 人物的预留量是表情，不是已单列的首批造型。已有或已排入清单的表情、地点不再预留。
+		!stage &&
+		setup &&
+		!style &&
+		!looks?.outfits.length &&
+		!looks?.missing.length
+	// 占位让成片先播，不会自动重派。只有当前分镜仍需、失败事项仍可处理的图才预留补画。
+	const chapters = new Set(enabled)
+	const repairs = new Set<string>()
+	if (used.size) {
+		const failures = db.prepare(`SELECT a.asset_id,i.chapter_id FROM crew_item i
+			JOIN asset_attempt a ON a.work_id=i.work_id AND a.attempt_id=i.failed_attempt_id AND a.item_id=i.item_id
+			JOIN asset s ON s.work_id=a.work_id AND s.asset_id=a.asset_id
+			WHERE i.work_id=? AND i.source_kind='asset_failure' AND i.status='open'
+			AND s.status='placeholder' AND s.revision=json_extract(i.target_ref,'$.revision')
+			AND NOT EXISTS(SELECT 1 FROM asset_resolution r WHERE r.failed_attempt_id=a.attempt_id)`)
+		for (const row of failures.iterate(workId)) {
+			const id = String(row.asset_id)
+			if (chapters.has(String(row.chapter_id)) && used.has(id)) repairs.add(id)
+		}
+	}
+	const { selected, reasons } = chapterPictureDemand(
+		project,
+		workId,
+		chapters,
+		assets,
+		used,
+		(asset) => needsPainting(asset) || repairs.has(asset.assetId),
+	)
+	const outfits = new Set<string>()
+	for (const asset of looks?.outfits ?? []) {
+		outfits.add(asset.assetId)
+		if (needsPainting(asset)) selected.set(asset.assetId, asset)
+	}
+	if (style && needsPainting(style)) selected.set(style.assetId, style)
+	let pending =
+		(looks?.missing.length ?? 0) + Number(setup && !style && !unknownSetup)
+	// 不逐图加载历史版本。只有当前修订有正式待选图的素材，才需要核对具体绘制要求。
+	const candidates = new Set(
+		db
+			.prepare(`SELECT DISTINCT k.asset_id FROM asset_candidate k
+		JOIN asset a USING(work_id,asset_id) WHERE k.work_id=? AND k.target_revision=a.revision
+		AND k.state='pending' AND NOT ${privateSample}`)
+			.all(workId)
+			.map((r) => String(r.asset_id)),
+	)
+	for (const asset of selected.values()) {
+		const { assetId, baseAssetId, metadata } = asset
+		// 素材池先画底图。旧底图的候选到真正派单时已不能接续。
+		if (
+			!repairs.has(assetId) &&
+			!(baseAssetId && selected.has(baseAssetId)) &&
+			candidates.has(assetId)
+		) {
+			const versions = listAssetCandidates(project, workId, assetId)
+			// 定调门禁可直接采用已验收的候选，章节绘制则只能恢复同一要求下未验收的图。
+			if (asset === style || outfits.has(assetId)) {
+				if (
+					versions.some(
+						(v) =>
+							v.state === 'pending' &&
+							v.targetRevision === asset.revision &&
+							(asset !== style || !inspect || v.inspectionSummary) &&
+							(asset === style ||
+								v.styleRef?.contentId === primary?.currentContent?.contentId),
+					)
+				)
+					continue
+			} else if (
+				resumablePicture(
+					project,
+					asset,
+					versions,
+					primary?.currentContent?.contentId,
+					baseAssetId
+						? assets.get(baseAssetId)?.currentContent?.contentId
+						: undefined,
+					{
+						metadata,
+						promptSummary: picturePrompt(asset, reasons.get(assetId)),
+					},
+				)
+			)
+				continue
+		}
+		pending++
+	}
 	const remaining =
 		unplanned.length && stage !== 'direction' ? basis : undefined
-	// 以有效分镜为准，跨章共享按图去重。已禁用章节登记的图仍可能被启用章引用。
-	const [plan] = db
-		.prepare(`WITH RECURSIVE
-		painting(id) AS (SELECT value FROM json_each(:chapters)),
-		targets(id) AS (
-			SELECT value FROM json_each(:visuals)
-			UNION SELECT r.asset_id FROM chapter_asset_ref r JOIN chapter c USING(work_id,chapter_id)
-				WHERE r.work_id=:work AND r.chapter_revision=c.revision AND r.chapter_id IN painting
-			UNION SELECT asset_id FROM asset WHERE work_id=:work AND kind NOT IN ('style','illustration')
-				AND NOT coalesce(json_extract(metadata_json,'$.planned'),0) AND EXISTS(SELECT 1 FROM painting)
-				AND NOT coalesce(json_extract(metadata_json,'$.initialVisual'),0)
-				AND (json_extract(metadata_json,'$.chapterId') IS NULL OR json_extract(metadata_json,'$.chapterId') IN painting)
-			UNION SELECT a.asset_id FROM crew_item i JOIN asset_attempt a ON a.attempt_id=i.failed_attempt_id
-				WHERE i.work_id=:work AND i.source_kind='asset_failure' AND i.status='open' AND i.chapter_id IN painting
-			UNION SELECT a.base_asset_id FROM asset a JOIN targets t ON a.asset_id=t.id
-				WHERE a.work_id=:work AND a.base_asset_id IS NOT NULL AND (a.status<>'drawn' OR a.current_content_json IS NULL)
-				AND NOT EXISTS (SELECT 1 FROM asset_candidate k WHERE k.work_id=a.work_id
-					AND k.asset_id=a.asset_id AND k.target_revision=a.revision AND k.state='pending' AND NOT ${privateSample})
-		), covered(kind,owner) AS (
-			SELECT kind, coalesce(json_extract(metadata_json, CASE kind WHEN 'expression' THEN '$.characterId' ELSE '$.locationId' END),
-				substr(asset_id,1,instr(asset_id||'/','/')-1))
-			FROM asset WHERE :characters IS NOT NULL AND work_id=:work AND kind IN ('expression','location')
-			AND ((status='drawn' AND current_content_json IS NOT NULL) OR asset_id IN targets)
-		)
-		SELECT count(*) pending,
-			(SELECT count(*) FROM json_each(:characters) WHERE value NOT IN (SELECT owner FROM covered WHERE kind='expression')) characters,
-			(SELECT count(*) FROM json_each(:locations) WHERE value NOT IN (SELECT owner FROM covered WHERE kind='location')) locations
-		FROM targets t LEFT JOIN asset a ON a.work_id=:work AND a.asset_id=t.id
-		WHERE (a.asset_id IS NULL OR (a.kind<>'illustration' AND (a.status<>'drawn' OR a.current_content_json IS NULL)))
-		AND NOT EXISTS (SELECT 1 FROM asset_candidate k WHERE k.work_id=a.work_id
-			AND k.asset_id=a.asset_id AND k.target_revision=a.revision AND k.state='pending' AND NOT ${privateSample})`)
-		.all({
-			work: workId,
-			chapters: JSON.stringify(enabled),
-			visuals: JSON.stringify(visualIds),
-			characters: remaining ? JSON.stringify(remaining.characters) : null,
-			locations: remaining ? JSON.stringify(remaining.locations) : null,
-		})
-	const pending =
-		Number(plan.pending) + Number(setup && !style && !unknownSetup)
 	let estimated = unknownSetup ? setupPictures.min : 0
 	if (unplanned.length && stage !== 'direction') {
 		const { source, motion } = chapterEstimate(
@@ -214,10 +269,27 @@ function currentTotal(
 			remaining,
 		)
 		if (remaining) {
+			const people = new Set(remaining.characters)
+			const places = new Set(remaining.locations)
+			for (const asset of all) {
+				if (
+					!selected.has(asset.assetId) &&
+					!(asset.status === 'drawn' && asset.currentContent)
+				)
+					continue
+				if (asset.kind === 'expression')
+					people.delete(
+						String(asset.metadata.characterId ?? asset.assetId.split('/')[0]),
+					)
+				if (asset.kind === 'location')
+					places.delete(
+						String(asset.metadata.locationId ?? asset.assetId.split('/')[0]),
+					)
+			}
 			estimated += source.outline(
 				unplanned.length,
-				Number(plan.characters),
-				Number(plan.locations),
+				people.size,
+				places.size,
 				motion,
 			)
 		} else {
@@ -234,6 +306,7 @@ export function savePictureForecast(
 	workId: string,
 	stage: 'outline' | 'direction',
 	delivery?: VolumeSkeleton | string,
+	signal?: AbortSignal,
 ) {
 	const work = project.store.getWork(workId)
 	if (!work) throw new DomainProjectError('not_found', '找不到作品。')
@@ -254,22 +327,53 @@ export function savePictureForecast(
 					typeof delivery === 'object' ? delivery : undefined,
 				)
 			: undefined
-	const snapshot = currentTotal(project, workId, plans, stage, basis)
-	project.database
-		.prepare(
-			'UPDATE work SET metadata_json=json_patch(metadata_json,?) WHERE work_id=? AND json_type(metadata_json,?) IS NULL',
-		)
-		.run(
-			JSON.stringify({ [key]: snapshot, outlinePictureBasis: basis }),
+	const assets = pictureAssets(project, workId)
+	function record(used: Set<string>) {
+		const snapshot = currentTotal(
+			project,
 			workId,
-			`$.${key}`,
+			plans,
+			assets,
+			used,
+			stage,
+			basis,
 		)
+		project.database
+			.prepare(
+				'UPDATE work SET metadata_json=json_patch(metadata_json,?) WHERE work_id=? AND json_type(metadata_json,?) IS NULL',
+			)
+			.run(
+				JSON.stringify({ [key]: snapshot, outlinePictureBasis: basis }),
+				workId,
+				`$.${key}`,
+			)
+	}
+	if (stage === 'direction')
+		return effectivePictureIds(project, workId, plans.enabled, assets).then(
+			({ used }) => {
+				signal?.throwIfAborted()
+				record(used)
+			},
+		)
+	record(
+		new Set(
+			indexedPictures(project, workId, plans.enabled).map((row) =>
+				String(row.asset_id),
+			),
+		),
+	)
 }
 
-export function pictureForecast(
+function pictureAssets(project: DomainProject, workId: string) {
+	return new Map(
+		project.store.listAssets(workId).map((asset) => [asset.assetId, asset]),
+	)
+}
+
+export async function pictureForecast(
 	project: DomainProject,
 	workId: string,
-): Forecast {
+): Promise<Forecast> {
 	const work = project.store.getWork(workId)
 	if (!work) throw new DomainProjectError('not_found', '找不到作品。')
 	const { initialPictures, initialDrawn, outlinePictures, directionPictures } =
@@ -277,10 +381,22 @@ export function pictureForecast(
 	const initial =
 		(initialPictures as Forecast['initial'] | undefined) ??
 		legacyRange(project, workId)
+	const plans = chapterPlans(project, workId, work.volumeId)
+	const assets = pictureAssets(project, workId)
+	const { used, recovered } = await effectivePictureIds(
+		project,
+		workId,
+		plans.enabled,
+		assets,
+	)
+	if (recovered.size)
+		plans.unplanned = plans.unplanned.filter((id) => !recovered.has(id))
 	const current = currentTotal(
 		project,
 		workId,
-		chapterPlans(project, workId, work.volumeId),
+		plans,
+		assets,
+		used,
 		outlinePictures ? 'outline' : undefined,
 		work.metadata.outlinePictureBasis as OutlineBasis | undefined,
 	)

@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import type { AssetRegistry } from '@novelive/format/model'
 import { whenFree } from '../../fs-error'
+import { invalidateChapterScenes } from './chapter-scenes'
 import { assertProjectPathContained } from './containment'
 import { isFsError } from './errors'
 import { indexBibleDocument } from './stores/bible-index'
@@ -78,6 +79,7 @@ export async function writeProjectFileAtomic(
 		) {
 			await rm(temporary, { force: true })
 		}
+		invalidateChapterScenes(root, relative)
 	} catch (error) {
 		await rm(temporary, { force: true })
 		throw error
@@ -148,6 +150,7 @@ async function materializeIntent(
 	if (content === null) {
 		const target = await assertProjectPathContained(project.root, path, 'write')
 		await whenFree(() => install(() => rmSync(target, { force: true })))
+		invalidateChapterScenes(project.root, path)
 	} else {
 		await writeProjectFileAtomic(project.root, path, content, { install })
 	}

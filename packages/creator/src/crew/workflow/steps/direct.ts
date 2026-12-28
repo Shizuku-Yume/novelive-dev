@@ -3,6 +3,7 @@ import { anchorDisplayLabel, chapterHeading } from '../../../domain/assets'
 import type { ChapterRecord, DomainProject } from '../../../domain/project'
 import { defaultSessionTitle } from '../../../domain/session-title'
 import { effectiveWork, preferences } from '../../../domain/settings'
+import { savePictureForecast } from '../../../domain/usage'
 import { evaluateChapterPlan, isStepEnabled } from '../plan'
 import { canReusePipelineStep } from '../recovery'
 import { directBrief } from './brief'
@@ -173,6 +174,14 @@ export const directStepExecutor: StepExecutor = {
 		})
 		signal?.throwIfAborted()
 
+		await savePictureForecast(
+			ctx.project,
+			workId,
+			'direction',
+			chapter.chapterId,
+			signal,
+		)
+		signal?.throwIfAborted()
 		emitStepResult(
 			ctx,
 			workId,

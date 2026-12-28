@@ -24,6 +24,7 @@ import { packageReaderVersion } from '@novelive/format/package'
 import { assertRealpathContained, isProjectRelativePath } from '../containment'
 import {
 	DomainProjectError,
+	invalidateChapterScenes,
 	type OpenedProjectCore,
 	openProjectCore,
 	type WorkStatus,
@@ -228,6 +229,10 @@ export class Project {
 			force: true,
 			recursive: options?.recursive ?? false,
 		})
+		invalidateChapterScenes(
+			this.root,
+			options?.recursive ? undefined : relative,
+		)
 	}
 
 	async statFile(relative: string): Promise<BigIntStats> {
@@ -251,6 +256,7 @@ export class Project {
 				!(await whenFree(() => install(() => renameSync(temporary, path))))
 			)
 				await rm(temporary, { force: true })
+			invalidateChapterScenes(this.root, relative)
 		} catch (error) {
 			// Cleanup path: the install/rename failure itself propagates via the
 			// rethrow below; this only removes the leftover temporary file.

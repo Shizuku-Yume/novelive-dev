@@ -65,6 +65,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### Fixed
 
+- If the image service may have charged you but no picture arrived, you can choose whether to redraw that picture. Other pictures can continue without waiting for your decision.
+- The studio now counts the pictures needed for the current outfits and expressions, without counting a shorthand name as another drawing.
 - Changing a line that brought someone back no longer silently reuses the old cue. Screening also catches a character who appears too early even when the background changes on time.
 - If a volume outline is missing its summary, the archivist now sees what to fill in instead of being told the outline is complete.
 - Fixed an issue where a rejected sample request showed only a generic error. You can now see the service’s explanation when available and open model settings without losing your selection.
@@ -147,6 +149,8 @@ Each new release lists changes in English first, then in Simplified Chinese. Ent
 
 #### 修复
 
+- 画图请求可能已计费却没收到图片时，你可以单独决定是否重画这一张。其他图片不用停下来等。
+- 制作台按实际造型和表情估算还需画的图，不再把简写当成另一张图。
 - 改写人物回场的句子后，原来的回场安排不再自动生效。换景和登场写在同一句时，成片检查也能发现提前出现的人物。
 - 大纲缺少分卷摘要时，资料员会看到具体缺项，不再把部分保存误当成整理完成。
 - 修复模型服务拒绝试写样片时只显示笼统错误的问题。现在可查看服务返回的原因，并保留选段前往模型设置。

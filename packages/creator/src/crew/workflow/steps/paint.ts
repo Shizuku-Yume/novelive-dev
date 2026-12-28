@@ -26,6 +26,7 @@ import {
 	referencedChapters,
 } from '../../../domain/publication'
 import { defaultSessionTitle } from '../../../domain/session-title'
+import { resumablePicture } from '../../../domain/usage'
 import type {
 	AssetPoolBatchResult,
 	AssetPoolInspectInput,
@@ -130,20 +131,16 @@ export async function defaultPaintAsset(
 			: undefined
 		const base = baseAsset?.currentContent
 		// 只认流程为同一画面要求画的那张；对话里另画的由创作者定，点了重试的就真的重画。
-		const asked = project.database.prepare(
-			"SELECT 1 FROM asset_attempt WHERE work_id=? AND candidate_id=? AND json_extract(input_ref,'$.description')=?",
-		)
-		const candidate = versions.find(
-			(c) =>
-				c.state === 'pending' &&
-				(input.task.metadata?.initialVisual === true ||
-					(!input.task.requestedAttemptId &&
-						asked.get(workId, c.candidateId, input.task.promptSummary ?? '') &&
-						(!base || c.baseRef?.contentId === base.contentId))) &&
-				c.targetRevision === asset?.revision &&
-				c.styleRef?.contentId === style?.contentId &&
-				!c.inspectionSummary,
-		)
+		const candidate =
+			asset &&
+			resumablePicture(
+				project,
+				asset,
+				versions,
+				style?.contentId,
+				base?.contentId,
+				input.task,
+			)
 		if (candidate)
 			return {
 				ok: true,
