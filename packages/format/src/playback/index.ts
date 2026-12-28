@@ -9,7 +9,15 @@ import type {
 
 import { nameplate } from '../script/speakers'
 
-export { direct, emptyStage, slotX } from './stage'
+export {
+	cameraProjection,
+	direct,
+	emptyStage,
+	type StageView,
+	slotX,
+	stageCover,
+	stageView,
+} from './stage'
 
 export interface SentenceRef {
 	chapterId: string

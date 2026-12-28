@@ -1,8 +1,8 @@
-import type { StageState } from '@novelive/format/playback'
+import { type StageState, stageView } from '@novelive/format/playback'
 import { overlay, visibleCast } from './presence'
 import type { VisibleChange, VisibleDecision } from './visible'
 
-type Depicted = (id: string) => readonly string[] | undefined
+type Depicted = Parameters<typeof visibleCast>[1]
 type Image = (id: string) => string | undefined
 type Decision = Pick<VisibleDecision, 'mode' | 'reason' | 'target'>
 
@@ -14,11 +14,14 @@ function grade({ filter }: StageState) {
 }
 
 function lit(state: StageState, depicted: Depicted, image: Image) {
-	const cover = overlay(state, depicted)
+	// 熄灯也是有效变化，先看校色前的镜头内有没有实图。
+	const { cover, background, sprites } = stageView(
+		{ ...state, filter: null },
+		depicted.rendered,
+	)
 	if (cover) return Boolean(image(cover))
 	return Boolean(
-		(state.background && image(state.background.assetId)) ||
-			Object.values(state.sprites).some((s) => image(s.assetId)),
+		(background && image(background)) || sprites.some((s) => image(s.assetId)),
 	)
 }
 

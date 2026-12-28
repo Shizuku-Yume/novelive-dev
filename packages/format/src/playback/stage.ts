@@ -1,7 +1,54 @@
 import type { CompiledAction } from '../script'
-import type { StageSlot, StageState } from './index'
+import type { SpriteState, StageSlot, StageState } from './index'
 
 export const slotX = { left: 240, center: 480, right: 720 } as const
+
+export function cameraProjection({ motion, zoom }: StageState['camera']) {
+	return {
+		focus: zoom.target === 'stage' ? slotX.center : slotX[zoom.target],
+		scale:
+			zoom.scale * (motion === 'push-in' ? 1.12 : motion === 'sway' ? 1.03 : 1),
+	}
+}
+
+type Rendered = (id: string) => boolean
+
+export function stageCover(state: StageState, rendered?: Rendered) {
+	const { foreground, cg } = state
+	if (foreground && rendered?.(foreground) !== false) return foreground
+	if (cg && rendered?.(cg) !== false) return cg
+}
+
+export interface StageView {
+	cover?: string
+	background?: string
+	sprites: SpriteState[]
+}
+
+/** Settled layers only. A loaded placeholder can occlude another portrait
+ * even if it cannot establish the occupant's identity or expression. */
+export function stageView(state: StageState, rendered?: Rendered): StageView {
+	if (state.filter?.effect === 'brightness' && state.filter.value === 0)
+		return { sprites: [] }
+	const cover = stageCover(state, rendered)
+	if (cover) return { cover, sprites: [] }
+	const { focus, scale } = cameraProjection(state.camera)
+	const sprites: SpriteState[] = []
+	for (const sprite of Object.values(state.sprites)) {
+		const x = focus + (sprite.transform.x - focus) * scale
+		if (x < 0 || x > slotX.center * 2 || rendered?.(sprite.assetId) === false)
+			continue
+		const index = sprites.findIndex((s) => s.transform.x === sprite.transform.x)
+		if (index < 0) sprites.push(sprite)
+		else if (sprites[index].layer <= sprite.layer) sprites[index] = sprite
+	}
+	const background = state.background?.assetId
+	return {
+		background:
+			background && rendered?.(background) !== false ? background : undefined,
+		sprites,
+	}
+}
 
 export function emptyStage(): StageState {
 	return {

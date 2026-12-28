@@ -1,4 +1,5 @@
 import { obj, oneOf, opt, type Static, str } from '@earendil-works/pi-schema'
+import { stageView } from '@novelive/format/playback'
 import type { Scene } from '@novelive/format/script'
 import { ScriptEditError } from '@novelive/format/script'
 import type { AssetRegistryEntry } from '../../../domain/assets'
@@ -136,23 +137,17 @@ export async function performScene(
 					return '该句已有停顿'
 				return
 			}
-			if (stage.filter?.effect === 'brightness' && stage.filter.value === 0)
-				return '画面不可见'
 			if (op.op === 'impact') {
-				const visible = stage.cg
-					? [stage.cg]
-					: [
-							stage.background?.assetId,
-							stage.foreground,
-							...Object.values(stage.sprites).map((s) => s.assetId),
-						]
-				for (const id of visible) if (id && (await drawn(id))) return
+				const { cover, background, sprites } = stageView(stage)
+				const picture = cover ?? background
+				if (picture && (await drawn(picture))) return
+				for (const sprite of sprites) if (await drawn(sprite.assetId)) return
 				return '没有能显示冲击的画面'
 			}
 			const end = anchors.get(op.untilLineId ?? '')
 			if (!op.target || end === undefined || end <= at)
 				return '聚焦需要人物和同场更晚的恢复句'
-			const position = spriteAt(stage, op.target)?.position
+			const position = spriteAt(stage, op.target, 'visible')?.position
 			if (
 				stage.camera.zoom.scale === 1.18 &&
 				stage.camera.zoom.target === position
@@ -166,14 +161,11 @@ export async function performScene(
 				)
 					return `#${frame.lineId} 已有运镜或动作`
 				if (i === end) break
-				const sprite = spriteAt(frame.stage, op.target)
+				const sprite = spriteAt(frame.stage, op.target, 'visible')
 				if (
 					!position ||
 					!sprite ||
 					sprite.position !== position ||
-					frame.stage.cg ||
-					(frame.stage.filter?.effect === 'brightness' &&
-						frame.stage.filter.value === 0) ||
 					!(await drawn(sprite.asset))
 				)
 					return `#${frame.lineId} 焦点人物不在原位、被遮挡或立绘不可用`

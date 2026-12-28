@@ -1,6 +1,7 @@
 import { arr, obj, opt, type Static, str } from '@earendil-works/pi-schema'
 import type { Character } from '@novelive/format/model'
-import type { StageState } from '@novelive/format/playback'
+import { type StageState, stageView } from '@novelive/format/playback'
+import { pictureCast } from '../../../domain/screening'
 
 export const continuitySchema = obj({
 	atLineId: str({ description: '本场切到这张新图的正文句编号，不加 #。' }),
@@ -36,7 +37,7 @@ export type Cut = {
 	actors: (Plan['actors'][number] & { from: string })[]
 }
 
-/** CG 盖住整座舞台。取正文前后真正露出的图，不把同一句里藏在 CG 下的换脸当成上一张。 */
+/** 待绘也算计划中的画面，但遮脸的轮廓不能交接表情等细节。 */
 export function sceneContinuity(
 	lines: readonly {
 		lineId: string
@@ -46,10 +47,11 @@ export function sceneContinuity(
 	cast: (cg: string) => readonly string[] | undefined,
 ) {
 	const image = (stage: StageState, actor: string) => {
-		if (stage.cg) return cast(stage.cg)?.includes(actor) ? stage.cg : undefined
-		return Object.values(stage.sprites).find(
-			(s) => !s.shadow && s.assetId.split('/')[0] === actor,
-		)?.assetId
+		const { cover, sprites } = stageView(stage)
+		if (cover)
+			return pictureCast(cover, cast).includes(actor) ? cover : undefined
+		return sprites.find((s) => !s.shadow && s.assetId.split('/')[0] === actor)
+			?.assetId
 	}
 	return {
 		// 没有重交委托时，只有切换点和两张图都没变，旧状态才仍有依据。

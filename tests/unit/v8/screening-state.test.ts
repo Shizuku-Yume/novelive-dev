@@ -156,6 +156,30 @@ it('用真实前拍核对同号选段，不把推镜、重设、遮挡或无关�
 		expect(h.requests).toEqual([])
 	}))
 
+it('只给取景内的实图调光，亮度降为零也算熄灯', () =>
+	replayScenario(async (_h, project) => {
+		const input = draft(`@show ada/coat/neutral right
+@zoom 2 left
+: 她在等。 #0001
+@filter brightness value 0.5
+: 灯暗了。 #0002`)
+		const cue = { sceneId, lineId: '0002' }
+		record(
+			project,
+			input,
+			[{ ...cue, change: '灯暗' }],
+			[{ ...cue, mode: 'light' }],
+		)
+		const states = () =>
+			screenDraft(input, project).findings.filter((f) => f.kind === 'state')
+		expect(states()).toMatchObject([{ from: '0002' }])
+		const scene = input.scenes[0]
+		scene.nvs = scene.nvs.replace('value 0.5', 'value 0')
+		expect(states()).toMatchObject([{ from: '0002' }])
+		scene.nvs = scene.nvs.replace('2 left', '2 right')
+		expect(states()).toEqual([])
+	}))
+
 it('只认对应的姿势、校色、插画、离场和有理由的留白，不误报安静句', () =>
 	replayScenario(async (_h, project) => {
 		const input = draft(`@bg hall/day none

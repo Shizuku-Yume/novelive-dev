@@ -1,4 +1,4 @@
-import { slotX } from '@novelive/format/playback'
+import { cameraProjection, type slotX } from '@novelive/format/playback'
 import type { CompiledAction } from '@novelive/format/script'
 import {
 	Application,
@@ -372,15 +372,7 @@ export class PixiStage {
 		if (JSON.stringify(previous?.particle) !== JSON.stringify(state.particle))
 			this.setParticles(state)
 		this.drawMask()
-		const zoom = state.camera.zoom
-		const focus = zoom.target === 'stage' ? 480 : slotX[zoom.target]
-		const scale =
-			zoom.scale *
-			(state.camera.motion === 'push-in'
-				? 1.12
-				: state.camera.motion === 'sway'
-					? 1.03
-					: 1)
+		const { focus, scale } = cameraProjection(state.camera)
 		const from = this.world.scale.x
 		const camera = actions.find(
 			(action) => action.name === 'zoom' || action.name === 'camera',

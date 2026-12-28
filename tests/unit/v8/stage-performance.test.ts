@@ -193,6 +193,38 @@ it('交接只认切换前后真正入画的人和图，切出插画不恢复旧�
 	expect(await brief(reaction, 'ch-2')).not.toContain('从微笑转为惊愕')
 })
 
+it.each(['@fg cg-hall', '@zoom 2 right', '@shadow ada on'])(
+	'rejects a planned handoff from a concealed portrait: %s',
+	async (cue) => {
+		const { submit, source, project } = await fixture(
+			lines,
+			`@bg hall/day\n@show ${neutral} left\n${cue}\n: 等着。 #a001`,
+		)
+		const original = await source()
+		const id = 'cg-close'
+		const result = await submit(undefined, {
+			directives: [{ op: 'cg', asset: id, atLineId: 'b001' }],
+			newAssets: [
+				{
+					id,
+					kind: 'cg',
+					characters: ['ada'],
+					name: '近景',
+					description: '侧身',
+					continuity: {
+						atLineId: 'b001',
+						actors: [{ characterId: 'ada', keep: '铜扣' }],
+					},
+				},
+			],
+		})
+		expect(result.isError).toBe(true)
+		expect(JSON.stringify(result.content)).toContain('交接现场状态')
+		expect(await source()).toEqual(original)
+		expect(project.store.getAsset(workId, id)).toBeFalsy()
+	},
+)
+
 it('重排待绘图时重新核对前图和切入句，撤掉切换后不保留旧委托', async () => {
 	const { project, submit, source } = await fixture(lines)
 	const id = 'cg-hand'
@@ -640,6 +672,18 @@ it('leaves a manual shot and wait intact, rejects malformed boundaries and corre
 	)
 })
 
+it('does not use a drawn CG behind an unavailable foreground as evidence for an impact', async () => {
+	const { submit, source } = await fixture(
+		`@bg hall/day\n@cg cg-hall\n@fg ada/dress/smile\n${lines.replace(': 对', '@fg none\n: 对')}`,
+	)
+	const original = await source()
+	const result = await submit([impact, { ...impact, atLineId: 'b005' }])
+	expect(result.details?.scenes[0].warning).toContain('#b004')
+	expect(await source()).toBe(
+		original.replace(': 对', '@shake strength 0.35 duration 0.25\n: 对'),
+	)
+})
+
 it('checks inherited cast and synthetic exits against playback without serializing compiler actions', async () => {
 	const { submit, source, play } = await fixture(
 		lines,
@@ -660,6 +704,7 @@ it.each([
 	'@face ada/dress/smile',
 	'@hide ada',
 	'@cg cg-hall',
+	'@fg cg-hall',
 	'@move left right',
 ])(
 	'skips focus when the target becomes unavailable before restoration: %s',

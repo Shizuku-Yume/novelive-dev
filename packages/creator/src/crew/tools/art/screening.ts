@@ -23,7 +23,11 @@ import { revertedOutfits, stagingDoubts } from './staging'
 type Kind = ScreeningFinding['kind']
 
 export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
-	const { timeline, compiled, endCast, present } = screeningTimeline(input)
+	const depicted = screeningDepicted(project, input)
+	const { timeline, compiled, endCast, present } = screeningTimeline(
+		input,
+		depicted,
+	)
 	const { range } = input
 	const indexOf = (id: string) =>
 		timeline.findIndex(
@@ -100,7 +104,6 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 				narration: [],
 				aftermath: undefined,
 			}
-	const depicted = screeningDepicted(project, input)
 	for (const {
 		index,
 		kind,
@@ -180,15 +183,11 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 		const indexesHere = indexes.get(sceneId) ?? []
 		indexesHere.push(i)
 		indexes.set(sceneId, indexesHere)
-		if (covered) add(i, 'covered', covered)
+		if (covered && row.view.cover === covered) add(i, 'covered', covered)
 		if (row.dark) add(i, 'dark')
 		if (row.paused) add(i, 'pause')
 		for (const asset of used)
-			if (
-				asset.status !== 'drawn' ||
-				asset.path.startsWith('editor/unavailable/')
-			)
-				add(i, 'placeholder', asset.id)
+			if (!depicted.drawn(asset.id)) add(i, 'placeholder', asset.id)
 		const changed = new Set<string>()
 		for (const [index, action] of actions.entries()) {
 			if (row.waits.some((w) => w.afterActions === index && w.seconds !== 0))
@@ -269,7 +268,11 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 			)
 			if (i !== undefined) add(i, 'reverted', id)
 		}
-		for (const { anchor, end, person, slot } of silentTails(timeline, rows)) {
+		for (const { anchor, end, person, slot } of silentTails(
+			timeline,
+			rows,
+			depicted,
+		)) {
 			groups.push({
 				kind: 'lingering',
 				subject: person,
@@ -282,7 +285,8 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 		for (const i of rows) {
 			if (i === rows[rows.length - 1]) break
 			const comparison =
-				inScope(i + 1) && compareCut(timeline[i], timeline[i + 1], isPose)
+				inScope(i + 1) &&
+				compareCut(timeline[i], timeline[i + 1], isPose, depicted)
 			if (comparison) {
 				groups.push({
 					kind: 'continuity',
@@ -292,7 +296,7 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 				})
 				hit.add(i + 1)
 			}
-			const face = reactionAsset(timeline[i], timeline[i + 1])
+			const face = reactionAsset(timeline[i], timeline[i + 1], depicted)
 			// 姿势也用 face 上台，不能建议把有剧情时点的手势提前到旁白。
 			if (face && !isPose(face)) {
 				groups.push({ kind: 'reaction', subject: face, lines: [i, i + 1] })
@@ -300,7 +304,7 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 			} else if (
 				i !== rows[0] &&
 				inScope(i) &&
-				(event === undefined || timeline[i + 1].state.cg) &&
+				(event === undefined || timeline[i + 1].view.cover) &&
 				actionCut(timeline[i], timeline[i + 1])
 			)
 				event = i
@@ -310,13 +314,12 @@ export function screenDraft(input: ScreeningDraft, project?: DomainProject) {
 			inScope(rows[0]) &&
 			openingRow.line.kind === 'narration' &&
 			!openingRow.dark &&
-			!openingRow.state.cg &&
 			openingRow.actions.some((a) => a.name === 'bg') &&
-			openingRow.state.background
+			openingRow.view.background
 		if (setting) {
 			groups.push({
 				kind: 'sample',
-				subject: setting.assetId,
+				subject: setting,
 				lines: [rows[0]],
 				probe: 'setting',
 			})

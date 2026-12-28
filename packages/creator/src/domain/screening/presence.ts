@@ -1,7 +1,7 @@
 import {
-	type SpriteState,
 	type StageState,
-	slotX,
+	stageCover,
+	stageView,
 } from '@novelive/format/playback'
 import type { TextLine } from '@novelive/format/script'
 import type { DomainProject } from '../project'
@@ -14,11 +14,19 @@ type Depicted = {
 	rendered?: (assetId: string) => boolean
 }
 
+export interface ScreeningImages {
+	(id: string): readonly string[] | undefined
+	rendered(id: string): boolean
+	available(id: string): boolean
+	drawn(id: string): boolean
+	image(id: string): string | undefined
+}
+
 /** 以草稿里那一版图为准。旧登记表没带名单时，也不能用重画后的阵容替代。 */
 export function screeningDepicted(
 	project: DomainProject | undefined,
 	input: ScreeningDraft,
-) {
+): ScreeningImages {
 	const entries = new Map(
 		input.registry.entries.map((entry) => [entry.id, entry]),
 	)
@@ -73,47 +81,31 @@ export function screeningDepicted(
 	return Object.assign(depicted, {
 		rendered,
 		available,
+		drawn: (id: string) => entries.get(id)?.status === 'drawn' && rendered(id),
 		image: (id: string) => (available(id) ? entries.get(id)?.path : undefined),
 	})
 }
 
 export function overlay(state: StageState, depicted: Depicted) {
-	for (const id of [state.foreground, state.cg]) {
-		if (id && depicted.rendered?.(id) !== false) return id
-	}
+	return stageCover(state, depicted.rendered)
 }
 
-/** 取定格时的画面，不看指令里曾出现过谁。遮脸保留了人物轮廓，不等于离场。 */
+/** 前景能直接使用角色图；插画只认明确登记的阵容，不从图名或底层立绘猜。 */
+export function pictureCast(id: string, depicted: Depicted) {
+	const parts = id.split('/')
+	if (parts.length === 3) return [parts[0]]
+	return [...new Set(depicted(id)?.map((actor) => actor.split('/')[0]))]
+}
+
+/** 遮脸保留了人物轮廓，不等于离场。 */
 export function visibleCast(state: StageState, depicted: Depicted): string[] {
-	if (state.filter?.effect === 'brightness' && state.filter.value === 0)
-		return []
-	const cover = overlay(state, depicted)
-	if (cover) {
-		if (depicted.available?.(cover) === false) return []
-		// 前景也允许直接使用一张角色图。插画则只认明确登记的人物，不从描述猜。
-		const parts = cover.split('/')
-		if (parts.length === 3) return [parts[0]]
-		return [...new Set(depicted(cover)?.map((id) => id.split('/')[0]))]
-	}
-	// 与播放器的世界坐标变换一致：人物中心已出画，或同位置被上层人像盖住时，
-	// 不把它当作读者能认出的脸。
-	const { motion, zoom } = state.camera
-	const focus = zoom.target === 'stage' ? slotX.center : slotX[zoom.target]
-	const scale =
-		zoom.scale * (motion === 'push-in' ? 1.12 : motion === 'sway' ? 1.03 : 1)
-	const front = new Map<number, SpriteState>()
-	for (const sprite of Object.values(state.sprites)) {
-		const x = focus + (sprite.transform.x - focus) * scale
-		if (
-			x < 0 ||
-			x > slotX.center * 2 ||
-			depicted.rendered?.(sprite.assetId) === false
-		)
-			continue
-		if ((front.get(x)?.layer ?? -1) < sprite.layer) front.set(x, sprite)
-	}
+	const { cover, sprites } = stageView(state, depicted.rendered)
+	if (cover)
+		return depicted.available?.(cover) === false
+			? []
+			: pictureCast(cover, depicted)
 	const cast: string[] = []
-	for (const sprite of front.values())
+	for (const sprite of sprites)
 		if (depicted.available?.(sprite.assetId) !== false)
 			cast.push(sprite.assetId.split('/')[0])
 	return cast

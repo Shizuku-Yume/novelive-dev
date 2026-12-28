@@ -1,4 +1,4 @@
-import { direct, emptyStage } from '@novelive/format/playback'
+import { direct, emptyStage, stageView } from '@novelive/format/playback'
 import {
 	type CompiledAction,
 	compileEditorScript,
@@ -8,10 +8,17 @@ import {
 import type { ScreeningFinding } from '../../contract'
 import { contentRevision } from '../project'
 import type { ScreeningDraft } from './gaze'
+import { screeningDepicted } from './presence'
 
 export { gazeExchanges, type ScreeningDraft } from './gaze'
 export { checkNarration, type Narration } from './narration'
-export { checkPresence, screeningDepicted, visibleCast } from './presence'
+export {
+	checkPresence,
+	pictureCast,
+	type ScreeningImages,
+	screeningDepicted,
+	visibleCast,
+} from './presence'
 export {
 	type Aftermath,
 	eventStarts,
@@ -28,7 +35,10 @@ export {
 } from './visible'
 
 /** Keep one timeline across scene boundaries. Includes compiler-inserted clear/exit actions. */
-export function screeningTimeline(input: ScreeningDraft) {
+export function screeningTimeline(
+	input: ScreeningDraft,
+	depicted = screeningDepicted(undefined, input),
+) {
 	const { registry, speakerNames, paragraphIds, customMarks } = input
 	const compiled = compileEditorScript(input.scenes, {
 		assets: registry.entries,
@@ -48,12 +58,8 @@ export function screeningTimeline(input: ScreeningDraft) {
 		const rows = beats.flatMap(({ line, actions }, index) => {
 			for (const action of actions) state = direct(state, action)
 			pending.push(...actions)
-			const dark =
-				(!state.background &&
-					!state.cg &&
-					!state.foreground &&
-					!Object.keys(state.sprites).length) ||
-				(state.filter?.effect === 'brightness' && state.filter.value === 0)
+			const view = stageView(state, depicted.rendered)
+			const dark = !view.background && !view.cover && !view.sprites.length
 			if (line?.type !== 'text') {
 				if (line?.type === 'wait') {
 					waits.push({ afterActions: pending.length, seconds: line.seconds })
@@ -104,6 +110,7 @@ export function screeningTimeline(input: ScreeningDraft) {
 			const row = {
 				line,
 				state,
+				view,
 				used,
 				evidence,
 				actions: pending,

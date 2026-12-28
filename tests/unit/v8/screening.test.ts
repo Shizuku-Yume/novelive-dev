@@ -274,6 +274,12 @@ it('compares only verified two-way dialogue and changes just the two concrete en
 			),
 		).toBeUndefined()
 		expect(await check(`@cg cg-dock\n${script}`)).toBeUndefined()
+		for (const cue of ['@zoom 2 left', '@shadow ada on']) {
+			expect(await check(`${opening}\n${cue}\n${dialogue}`)).toBeUndefined()
+			expect(
+				await check(script.replace('@face', `${cue}\n@face`)),
+			).toBeUndefined()
+		}
 		expect(await check(script.replace('bob:', 'eve:'))).toBeUndefined()
 		expect(
 			await check(
@@ -429,6 +435,8 @@ it('does not turn a departure phrase, a return, deliberate direction or CG cover
 		'@hide ada',
 		'@cg cg-waves',
 		'@hide ada\n@show ada/coat/neutral center',
+		'@fg cg-waves',
+		'@move center right\n@zoom 2 left',
 		'@shadow ada on',
 		'ada: 回来了。 #0022',
 	]) {
@@ -469,6 +477,78 @@ ada: 没事。 #0013`)
 		input.scenes[0].nvs = nvs.replace('@face', `${cue}\n@face`)
 		expect(reaction()).toBeUndefined()
 	}
+})
+
+it.each([
+	'@fg cg-waves',
+	'@zoom 2 right',
+	'@show bob/coat/neutral right\n@move right left',
+])('does not move or compare faces hidden by %s', (cue) => {
+	const input = draft(`@show ada/coat/neutral left
+${cue}
+: 等了等。 #0011
+@face ada/coat/cry
+ada: 没事。 #0012
+: 她擦眼。 #0013
+@face ada/coat/neutral
+ada: 走吧。 #0014`)
+	const entries = input.registry.entries
+	entries[5].status = 'drawn'
+	entries.push({ ...entries[3], id: 'bob/coat/neutral', path: 'bob.webp' })
+	const clues = () =>
+		screenDraft(input).findings.filter(
+			(f) => f.kind === 'reaction' || f.comparison,
+		)
+	expect(clues()).toEqual([])
+	input.scenes[0].nvs = input.scenes[0].nvs.replace(cue, '')
+	expect(clues().map((f) => f.kind)).toEqual(['reaction', 'continuity'])
+})
+
+it('counts a real portrait fallback for presence but not as the requested expression', () => {
+	const input = draft(`${first}
+: 她点头。 #0012
+@face ada/coat/cry
+ada: 好。 #0013
+@cg cg-waves
+: 浪花。 #0014`)
+	const entries = input.registry.entries
+	entries[5].path = entries[3].path
+	entries[6].depicts = { characters: ['ada'] }
+	const findings = screenDraft(input).findings
+	expect(findings.some((f) => f.kind === 'reaction' || f.comparison)).toBe(
+		false,
+	)
+	expect(findings.some((f) => f.kind === 'placeholder')).toBe(true)
+	input.scenes[0].nvs = input.scenes[0].nvs.replace(
+		'@face',
+		'@show bob/coat/neutral right\n@face',
+	)
+	entries.push({ ...entries[3], id: 'bob/coat/neutral', path: 'bob.webp' })
+	const mistaken = () =>
+		screenDraft(input).findings.some((f) => f.kind === 'misattributed')
+	expect(mistaken()).toBe(false)
+	entries[5].path = 'bob.webp'
+	expect(mistaken()).toBe(true)
+})
+
+it('compares the foreground cast and ignores a CG change behind it until uncovered', () => {
+	const input = draft(`${first}
+@fg cg-waves
+: 浪花。 #0012
+@cg cg-shore
+: 仍在海上。 #0013
+@fg none
+: 岸边。 #0014`)
+	const cg = input.registry.entries[6]
+	cg.depicts = { characters: ['ada/coat'] }
+	input.registry.entries.push({ ...cg, id: 'cg-shore', path: 'shore.webp' })
+	const cuts = () =>
+		screenDraft(input)
+			.findings.filter((f) => f.comparison)
+			.map((f) => f.from)
+	expect(cuts()).toEqual(['0012', '0014'])
+	cg.path = 'editor/unavailable/waves.webp'
+	expect(cuts()).toEqual(['0013'])
 })
 
 it('distinguishes a held face from two changes before the same sentence', () => {
@@ -745,6 +825,11 @@ ada: 再等。 #0012`
 	const issues = (body: string) =>
 		screenDraft(draft(opening, body)).findings.map((f) => f.kind)
 	expect(issues(next)).not.toContain('covered')
+	expect(
+		screenDraft(
+			draft(`@fg hall/day\n${opening}`, `${next}\n@cg none\n: 天亮。 #0002`),
+		).findings.some((f) => f.kind === 'covered'),
+	).toBe(false)
 	expect(issues(`${next}\n@cg none\n: 天亮。 #0002`)).toEqual(
 		expect.arrayContaining(['covered', 'reverted']),
 	)

@@ -1,5 +1,9 @@
 import type { Character } from '@novelive/format/model'
-import { type StageState, slotX } from '@novelive/format/playback'
+import {
+	type StageState,
+	type StageView,
+	slotX,
+} from '@novelive/format/playback'
 import type {
 	Beat,
 	CompiledAction,
@@ -15,6 +19,7 @@ export type ScreeningDraft = CommandInput<'screening.check'>
 type Row = {
 	line: TextLine
 	state: StageState
+	view: StageView
 	actions: CompiledAction[]
 	waits: { seconds?: number }[]
 	dark: boolean
@@ -157,12 +162,11 @@ export function* gazeExchanges(
 	const positions: number[] = []
 	for (const [i, beat] of beats.entries())
 		if (beat.line?.type === 'text') positions.push(i)
-	function pair({ state, line, dark }: Row) {
-		if (dark || state.cg || state.foreground || line.kind !== 'dialogue') return
-		const sprites = Object.values(state.sprites)
-		if (sprites.length !== 2) return
-		const [a, b] = sprites.sort((a, b) => a.transform.x - b.transform.x)
-		if (a.transform.x === b.transform.x) return
+	function pair({ view, line, dark }: Row) {
+		if (dark || line.kind !== 'dialogue' || view.sprites.length !== 2) return
+		let [a, b] = view.sprites
+		if (a.shadow || b.shadow) return
+		if (a.transform.x > b.transform.x) [a, b] = [b, a]
 		const left = a.assetId.split('/')[0],
 			right = b.assetId.split('/')[0]
 		if (line.speaker !== left && line.speaker !== right) return

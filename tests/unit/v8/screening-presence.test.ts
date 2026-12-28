@@ -239,6 +239,37 @@ ma: 在。 #0003`,
 	expect(screen(input)).toMatchObject([{ lineId: '0003', kind: 'away' }])
 })
 
+it('a rendered placeholder occludes a real portrait but a missing layer does not', () => {
+	const input = draft({
+		'16d2e720': `@show ma/coat/neutral left
+@show general/coat/neutral right
+@move right left
+ma: 在。 #0001`,
+	})
+	const general = input.registry.entries[0]
+	general.status = 'placeholder'
+	expect(screen(input)).toMatchObject([
+		{ lineId: '0001', kind: 'away', visibleNames: [] },
+	])
+	general.path = 'editor/unavailable/general.webp'
+	expect(screen(input)).toEqual([])
+})
+
+it('keeps the frame edge inclusive but applies camera motion to the zoom', () => {
+	const input = draft({
+		'16d2e720': `@show ma/coat/neutral right
+@zoom 1.5 left
+ma: 在。 #0001
+@camera sway
+ma: 在。 #0002
+@camera reset
+@zoom 1.4 left
+@camera push-in
+ma: 在。 #0003`,
+	})
+	expect(screen(input).map((issue) => issue.lineId)).toEqual(['0002', '0003'])
+})
+
 it('advises a solo beat only on direct group replacement, not a two-person entrance or return from a solo', () => {
 	const input = draft({
 		'184af8af': `@show kong/coat/neutral left

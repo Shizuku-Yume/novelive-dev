@@ -1,4 +1,4 @@
-import { type StageState, slotX } from '@novelive/format/playback'
+import { type StageState, slotX, stageView } from '@novelive/format/playback'
 import {
 	actionSpec,
 	formatLine,
@@ -10,15 +10,18 @@ import type { DirectionOp } from '../../contract/direction'
 import { invalid } from '../rework'
 import type { Frame, Selection } from './timeline'
 
-export function spriteAt(stage: StageState, target: string) {
-	const slot = slots.find(
-		(key) => stage.sprites[key]?.assetId.split('/')[0] === target,
-	)
-	if (!slot) return
-	const sprite = stage.sprites[slot]
-	if (sprite)
+/** 退场和复位按原槽位；取景要见到人，表情还要能看清脸。 */
+export function spriteAt(
+	stage: StageState,
+	target: string,
+	scope: 'placed' | 'visible' | 'face' = 'placed',
+) {
+	const sprites =
+		scope === 'placed' ? Object.values(stage.sprites) : stageView(stage).sprites
+	const sprite = sprites.find((s) => s.assetId.split('/')[0] === target)
+	if (sprite && !(scope === 'face' && sprite.shadow))
 		return {
-			slot,
+			slot: sprite.position,
 			asset: sprite.assetId,
 			position: slots.find((key) => slotX[key] === sprite.transform.x),
 		}
@@ -129,7 +132,6 @@ export function expand(
 				!['character', 'expression'].includes(available(asset).type)
 			)
 				return fail('请选择已绘制的完整立绘。')
-			if (stage.cg) return fail('CG 正遮挡人物。')
 			if (op.op === 'enter') {
 				const place = slots.find((s) => s === slot)
 				if (!place) return fail('请选择有效站位。')
@@ -202,7 +204,8 @@ export function expand(
 			if (op.op === 'focus') {
 				if (!target || !sprite?.position)
 					return fail(`找不到已登场的焦点人物 ${target ?? ''}。`)
-				if (stage.cg) return fail('CG 正遮挡焦点人物。')
+				if (!spriteAt(stage, target, 'visible'))
+					return fail('焦点人物已出画或被 CG、前景或其他人物遮挡。')
 				available(sprite.asset)
 				focus = sprite.position
 				start.push(
@@ -246,19 +249,16 @@ function checkRetime(
 			.find(([key]) => key === slot)?.[1]
 			.assetId.split('/')[0]
 	if (name === 'zoom') {
-		const target = String(args.target ?? 'center')
+		const target = slots.find((slot) => slot === (args.target ?? 'center'))
+		if (!target) return
+		// 两端都按移走的运镜取景；此前的镜头可能恰好裁掉要推近的人。
+		const zoom = { target, scale: Number(args.scale) }
 		const occupant = (s: StageState) =>
-			Object.values(s.sprites)
-				.find(
-					(sprite) =>
-						sprite &&
-						slots.some(
-							(slot) => slot === target && slotX[slot] === sprite.transform.x,
-						),
-				)
+			stageView({ ...s, camera: { ...s.camera, zoom } })
+				.sprites.find((sprite) => sprite.transform.x === slotX[target])
 				?.assetId.split('/')[0]
 		const who = occupant(original)
-		if (who && !original.cg && (now.cg || occupant(now) !== who))
+		if (who && occupant(now) !== who)
 			invalid('移动镜头后焦点人物已离场、移动或被遮挡。')
 	} else if (name === 'move' || name === 'hide') {
 		const id = String(name === 'move' ? args.slot : args.target)
@@ -277,10 +277,9 @@ function checkRetime(
 		if (occupant && occupant !== who) invalid('移动登场指令后站位已被占用。')
 	} else if (name === 'face' || name === 'costume') {
 		const who = String(args.asset).split('/')[0]
-		const sprite = spriteAt(now, who)
+		const sprite = spriteAt(now, who, name === 'face' ? 'face' : 'visible')
 		if (
 			!sprite ||
-			now.cg ||
 			(name === 'face' &&
 				sprite.asset.split('/')[1] !==
 					spriteAt(original, who)?.asset.split('/')[1])
@@ -304,7 +303,17 @@ export function validateRange(
 	const target = op.target ?? op.asset?.split('/')[0]
 	for (let i = from; i < end; i++) {
 		const { stage, lineId, actions } = lines[i]
-		const sprite = target && spriteAt(stage, target)
+		const sprite =
+			target &&
+			spriteAt(
+				stage,
+				target,
+				op.op === 'exit'
+					? 'placed'
+					: op.op === 'expression'
+						? 'face'
+						: 'visible',
+			)
 		if (
 			shot &&
 			actions.some(
@@ -315,7 +324,6 @@ export function validateRange(
 		if (
 			focus &&
 			(!sprite ||
-				stage.cg ||
 				sprite.position !== focus ||
 				stage.camera.zoom.target !== focus ||
 				stage.camera.zoom.scale !== (op.scale ?? 1.18))
@@ -333,7 +341,6 @@ export function validateRange(
 			(op.op === 'expression' || op.op === 'enter') &&
 			(!sprite ||
 				sprite.asset !== op.asset ||
-				stage.cg ||
 				(op.slot && sprite.slot !== op.slot))
 		)
 			invalid(`#${lineId} 人物已离场、被遮挡或造型已改变。`)

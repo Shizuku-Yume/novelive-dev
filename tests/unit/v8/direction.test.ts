@@ -372,6 +372,39 @@ it('does not focus through a CG or automatically restore over an occupied slot',
 	).rejects.toMatchObject({ message: expect.stringContaining('站位') })
 })
 
+it('guards the projected portrait, not its original slot, and distinguishes a silhouette from a face', async () => {
+	const { manual, draft } = await fixture()
+	const original = draft.scenes[1].nvs
+	const expression: DirectionOp = {
+		op: 'expression',
+		atLineId: 'b001',
+		asset: smile,
+	}
+	for (const cue of [
+		'@fg cg-hall',
+		'@show left/dress/neutral right',
+		'@filter brightness value 0',
+	]) {
+		draft.scenes[1].nvs = original.replace(': 改口', `${cue}\r\n: 改口`)
+		for (const op of [focus, expression])
+			await expect(manual(op)).rejects.toMatchObject({
+				message: expect.stringContaining('遮挡'),
+			})
+	}
+	draft.scenes[1].nvs = original.replace(': 改口', '@shadow ada on\r\n: 改口')
+	await expect(manual(expression)).rejects.toMatchObject({
+		message: expect.stringContaining('遮挡'),
+	})
+	expect((await manual(focus)).scenes[1].nvs).toContain(
+		'@zoom 1.18 target right',
+	)
+	draft.scenes[1].nvs = original
+	draft.scenes[0].nvs = draft.scenes[0].nvs.replace('1.35', '2')
+	await expect(manual(expression)).rejects.toMatchObject({
+		message: expect.stringContaining('遮挡'),
+	})
+})
+
 it('allows an entrance and focus as one group; separately selected pauses retain their IDs', async () => {
 	const pauses = {
 		reason: '给反应留白',
@@ -439,6 +472,14 @@ it('retimes a native shot only if its path and destination are clear', async () 
 	await expect(manual(move)).rejects.toMatchObject({
 		message: expect.stringContaining('焦点人物'),
 	})
+	draft.scenes[0].nvs = draft.scenes[0].nvs.replace('1.35', '2')
+	await expect(manual(move)).rejects.toMatchObject({
+		message: expect.stringContaining('焦点人物'),
+	})
+	draft.scenes[1].nvs = draft.scenes[1].nvs.replace('@hide ada\r\n', '')
+	expect((await manual(move)).scenes[1].nvs).toContain(
+		'@zoom 1.4 target right duration 0.7\r\n: 杯子',
+	)
 })
 
 it('validates the effective start and whole range when a timed wait is replaced or removed', async () => {
