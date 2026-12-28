@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import {
 	defineCrewTool,
 	persistUiCard,
-	recordExecutedAction,
 	sanitizeCardText,
 	type UiCard,
 	type UiCardField,
@@ -10,7 +9,7 @@ import {
 import { proposalTargetDisplayLabel } from '../../../domain/assets'
 import type { ProposalTargetKind } from '../../../domain/project'
 import { freezeLegacy, planDispatch } from '../../../domain/rework'
-import { DISPATCH_ACTION_LABELS, WORK_STATUS_LABELS } from './helpers'
+import { DISPATCH_ACTION_LABELS } from './helpers'
 import { type WorkflowDispatchArgs, workflowDispatchSchema } from './params'
 import type {
 	WorkflowDispatchDetails,
@@ -26,8 +25,7 @@ export function createWorkflowDispatchTool(
 		{
 			name: 'workflow_dispatch',
 			label: '工作流任务调度',
-			description:
-				'把重写、重排、重画、重整设定这类大活交给成员在后台做，或收尾封版。',
+			description: '把重写、重排、重画、重整设定这类大活交给成员在后台做。',
 			parameters: workflowDispatchSchema,
 			executionMode: 'sequential',
 			replay: 'never',
@@ -235,59 +233,7 @@ export function createWorkflowDispatchTool(
 					}
 				}
 
-				const work = ctx.project.store.getWork(ctx.workId)
-				const previousStatus = work?.status ?? 'running'
-				signal?.throwIfAborted()
-				await ctx.controlHooks?.onFinalizeCanvas?.(ctx.workId, params.targetId)
-				signal?.throwIfAborted()
-				const revision = work
-					? ctx.project.store.bumpWorkRevision(ctx.workId)
-					: 1
-				const title = '画布封版收尾'
-				const finalizeLabel =
-					params.scopeLabel !== undefined && params.scopeLabel.trim().length > 0
-						? deps.resolveDisplayText(sanitizeCardText(params.scopeLabel))
-						: proposalTargetDisplayLabel(
-								ctx.project,
-								ctx.workId,
-								'work',
-								params.targetId,
-							)
-				const summary = `已完成${finalizeLabel}的封版收尾。`
-				const fields: UiCardField[] = [
-					{
-						label: '封版范围',
-						value: sanitizeCardText(finalizeLabel),
-					},
-				]
-				signal?.throwIfAborted()
-				const { proposal } = recordExecutedAction(ctx.project, {
-					workId: ctx.workId,
-					sessionId: ctx.sessionId,
-					actionKind: 'workflow.finalize_canvas',
-					targetKind: 'work',
-					targetId: ctx.workId,
-					targetRevision: revision,
-					title,
-					summary,
-					change: {
-						kind: 'text',
-						before: WORK_STATUS_LABELS[previousStatus],
-						after: '当前画布已定稿',
-					},
-				})
-				return {
-					content: [{ type: 'text', text: summary }],
-					details: {
-						mode: 'executed',
-						actionKind: 'finalize_canvas',
-						targetId: params.targetId,
-						proposalId: proposal.proposalId,
-						title,
-						summary,
-						fields,
-					},
-				}
+				throw new Error('不支持此工作流调度操作。')
 			},
 			present(_args, result, context) {
 				if (context.status === 'error' || result?.isError) {

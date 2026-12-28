@@ -22,7 +22,6 @@ export interface WorkflowControlHooks {
 		priority: number,
 		reason?: string,
 	) => Promise<void> | void
-	onFinalizeCanvas?: (workId: string, scopeId?: string) => Promise<void> | void
 }
 
 export interface WorkflowToolsContext {

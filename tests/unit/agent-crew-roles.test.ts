@@ -2956,6 +2956,38 @@ describe('agent-crew roles, tools, wiring, and safety audit', () => {
 			).toBe(true)
 		})
 
+		it('workflow tools: retired canvas finalization cannot revise the work or record a successful action', async () => {
+			const { project } = await makeTempProject('workflow-retired-dispatch')
+			project.store.updateWorkStatus(WORK_ID, 'idle')
+			const { sessionId } = createRoleSession(
+				project,
+				'producer',
+				'work',
+				WORK_ID,
+			)
+			const producer = makeToolbox({
+				project,
+				workId: WORK_ID,
+				volumeId: VOLUME_ID,
+				sessionId,
+				role: 'producer',
+			})
+			const before = project.store.getWork(WORK_ID)
+			const proposals = project.store.listProposals(WORK_ID)
+			const entries = project.store.listSessionEntries(sessionId)
+			await expect(
+				producer.exec('workflow_dispatch', 'retired', {
+					actionKind: 'finalize_canvas',
+					targetKind: 'work',
+					targetId: WORK_ID,
+					reason: '完成当前画布的定稿',
+				}),
+			).rejects.toThrow(/不支持/)
+			expect(project.store.getWork(WORK_ID)).toEqual(before)
+			expect(project.store.listProposals(WORK_ID)).toEqual(proposals)
+			expect(project.store.listSessionEntries(sessionId)).toEqual(entries)
+		})
+
 		it('workflow tools: read/update plan presets & chapter overrides, update work.json settings, control hooks, high-cost confirm proposal, and producer boundary', async () => {
 			const { project } = await makeTempProject('workflow-tools')
 			const producerSession = createRoleSession(
